@@ -1,0 +1,186 @@
+<?php
+
+namespace App\Http\Controllers\Web;
+
+use App\Http\Controllers\Controller;
+use App\Models\DiscordUser;
+use App\Services\Discord\DiscordRestService;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+
+class DiscordManagementController extends Controller
+{
+    // ─── MEMBERS ─────────────────────────────────────────────────────────────
+
+    public function members(DiscordRestService $discord)
+    {
+        $members = collect($discord->getMembers())
+            ->filter(fn ($m) => empty($m['isBot']))
+            ->values()
+            ->toArray();
+
+        $roles = collect($discord->getRoles())
+            ->filter(fn ($r) => ($r['name'] ?? '') !== '@everyone')
+            ->values()
+            ->toArray();
+
+        $verifiedUserIds = DiscordUser::pluck('user_id')->toArray();
+
+        return Inertia::render('Members/Index', [
+            'members' => $members,
+            'roles' => $roles,
+            'verifiedUserIds' => $verifiedUserIds,
+        ]);
+    }
+
+    public function assignMemberRole(Request $request, string $userId, DiscordRestService $discord)
+    {
+        $validated = $request->validate(['role_id' => ['required', 'string']]);
+        $ok = $discord->assignMemberRole($userId, $validated['role_id']);
+        return back()->with($ok ? 'success' : 'error', $ok ? 'Role assigned to member.' : 'Failed to assign Discord role.');
+    }
+
+    public function removeMemberRole(string $userId, string $roleId, DiscordRestService $discord)
+    {
+        $ok = $discord->removeMemberRole($userId, $roleId);
+        return back()->with($ok ? 'success' : 'error', $ok ? 'Role removed from member.' : 'Failed to remove Discord role.');
+    }
+
+    public function updateNickname(Request $request, string $userId, DiscordRestService $discord)
+    {
+        $validated = $request->validate(['nickname' => ['nullable', 'string', 'max:32']]);
+        $ok = $discord->setMemberNickname($userId, $validated['nickname'] ?? null);
+        return back()->with($ok ? 'success' : 'error', $ok ? 'Nickname updated.' : 'Failed to update nickname.');
+    }
+
+    public function timeoutMember(Request $request, string $userId, DiscordRestService $discord)
+    {
+        $validated = $request->validate([
+            'duration_minutes' => ['nullable', 'integer', 'min:0', 'max:40320'],
+            'reason' => ['nullable', 'string', 'max:255'],
+        ]);
+        $mins = (int) ($validated['duration_minutes'] ?? 0);
+        $ok = $discord->timeoutMember($userId, $mins > 0 ? $mins : null, $validated['reason'] ?? null);
+        return back()->with($ok ? 'success' : 'error', $ok ? ($mins > 0 ? "Member timed out for {$mins}m." : 'Member timeout cleared.') : 'Timeout action failed.');
+    }
+
+    public function kickMember(Request $request, string $userId, DiscordRestService $discord)
+    {
+        $ok = $discord->kickMember($userId, $request->input('reason'));
+        return back()->with($ok ? 'success' : 'error', $ok ? 'Member kicked from server.' : 'Failed to kick member.');
+    }
+
+    public function banMember(Request $request, string $userId, DiscordRestService $discord)
+    {
+        $ok = $discord->banMember($userId, $request->input('reason'));
+        return back()->with($ok ? 'success' : 'error', $ok ? 'Member banned from server.' : 'Failed to ban member.');
+    }
+
+    // ─── CHANNELS & CHAT ─────────────────────────────────────────────────────
+
+    public function channels(Request $request, DiscordRestService $discord)
+    {
+        $channels = $discord->getChannels();
+        $activeChannelId = $request->query('channel');
+
+        if (!$activeChannelId) {
+            $firstText = collect($channels)->first(fn ($c) => $c['type'] === 0);
+            $activeChannelId = $firstText['id'] ?? null;
+        }
+
+        $messages = $activeChannelId ? $discord->getChannelMessages($activeChannelId, 50) : [];
+
+        return Inertia::render('Channels/Index', [
+            'channels' => $channels,
+            'activeChannelId' => $activeChannelId,
+            'messages' => $messages,
+        ]);
+    }
+
+    public function storeChannel(Request $request, DiscordRestService $discord)
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:100'],
+            'type' => ['nullable', 'integer'],
+            'parent_id' => ['nullable', 'string'],
+            'topic' => ['nullable', 'string', 'max:1024'],
+        ]);
+
+        $created = $discord->createChannel([
+            'name' => $validated['name'],
+            'type' => $validated['type'] ?? 0,
+            'parentId' => $validated['parent_id'] ?? null,
+            'topic' => $validated['topic'] ?? '',
+        ]);
+
+        return back()->with($created ? 'success' : 'error', $created ? "Channel #{$validated['name']} created." : 'Failed to create channel.');
+    }
+
+    public function updateChannel(Request $request, string $channelId, DiscordRestService $discord)
+    {
+        $validated = $request->validate([
+            'name' => ['nullable', 'string', 'max:100'],
+            'topic' => ['nullable', 'string', 'max:1024'],
+            'rate_limit_per_user' => ['nullable', 'integer', 'min:0', 'max:21600'],
+        ]);
+
+        $ok = $discord->updateChannel($channelId, [
+            'name' => $validated['name'] ?? null,
+            'topic' => $validated['topic'] ?? '',
+            'rateLimitPerUser' => $validated['rate_limit_per_user'] ?? 0,
+        ]);
+
+        return back()->with($ok ? 'success' : 'error', $ok ? 'Channel updated.' : 'Failed to update channel.');
+    }
+
+    public function destroyChannel(string $channelId, DiscordRestService $discord)
+    {
+        $ok = $discord->deleteChannel($channelId);
+        return redirect('/channels')->with($ok ? 'success' : 'error', $ok ? 'Channel deleted.' : 'Failed to delete channel.');
+    }
+
+    public function sendMessage(Request $request, string $channelId, DiscordRestService $discord)
+    {
+        $validated = $request->validate([
+            'content' => ['nullable', 'string', 'max:2000'],
+            'embed' => ['nullable', 'array'],
+        ]);
+
+        if (empty($validated['content']) && empty($validated['embed'])) {
+            return back()->with('error', 'Message content or embed is required.');
+        }
+
+        $sent = $discord->sendChannelMessage($channelId, $validated);
+        return back()->with($sent ? 'success' : 'error', $sent ? 'Message sent to Discord.' : 'Failed to send message.');
+    }
+
+    public function deleteMessage(string $channelId, string $messageId, DiscordRestService $discord)
+    {
+        $ok = $discord->deleteChannelMessage($channelId, $messageId);
+        return back()->with($ok ? 'success' : 'error', $ok ? 'Message deleted.' : 'Failed to delete message.');
+    }
+
+    public function purgeMessages(Request $request, string $channelId, DiscordRestService $discord)
+    {
+        $count = (int) $request->input('count', 10);
+        $deleted = $discord->purgeChannelMessages($channelId, $count);
+        return back()->with('success', "Purged {$deleted} recent message(s).");
+    }
+
+    // ─── DISCORD USERS ───────────────────────────────────────────────────────
+
+    public function users()
+    {
+        $users = DiscordUser::orderBy('created_at', 'desc')
+            ->get()
+            ->map(fn ($u) => [
+                'user_id' => $u->user_id,
+                'username' => $u->username,
+                'joined_at' => $u->joined_at?->toIso8601String() ?? $u->created_at?->toIso8601String(),
+            ]);
+
+        return Inertia::render('Users/Index', [
+            'users' => $users,
+        ]);
+    }
+}

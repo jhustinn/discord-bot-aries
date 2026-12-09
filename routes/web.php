@@ -1,0 +1,137 @@
+<?php
+
+use App\Http\Controllers\Web\AuthController;
+use App\Http\Controllers\Web\ClanController;
+use App\Http\Controllers\Web\DashboardController;
+use App\Http\Controllers\Web\DiscordManagementController;
+use App\Http\Controllers\Web\RoleController;
+use App\Http\Controllers\Web\TicketController;
+use App\Services\MediaStorageService;
+use Illuminate\Support\Facades\Route;
+
+// ─── Public Media Uploads & Legacy Storage Serving ──────────────────────────
+Route::get('/uploads/{path}', function (string $path) {
+    $base = MediaStorageService::baseUploadsDir();
+    $fullPath = realpath($base . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $path));
+    $realBase = realpath($base);
+
+    if ($fullPath && $realBase && str_starts_with($fullPath, $realBase) && is_file($fullPath)) {
+        return response()->file($fullPath);
+    }
+    abort(404);
+})->where('path', '.*');
+
+Route::get('/storage/v1/object/public/{path}', function (string $path) {
+    $base = MediaStorageService::baseUploadsDir();
+    $realBase = realpath($base);
+    $candidates = [
+        $base . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $path),
+        $base . DIRECTORY_SEPARATOR . 'verification-attachments' . DIRECTORY_SEPARATOR . basename($path),
+        $base . DIRECTORY_SEPARATOR . 'kqpipzaqpcktuwuxfgno' . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $path),
+    ];
+
+    foreach ($candidates as $candidate) {
+        $resolved = realpath($candidate);
+        if ($resolved && $realBase && str_starts_with($resolved, $realBase) && is_file($resolved)) {
+            return response()->file($resolved);
+        }
+    }
+    abort(404);
+})->where('path', '.*');
+
+// ─── Public Routes (Auth & Ticket Transcript) ───────────────────────────────
+Route::middleware('guest')->group(function () {
+    Route::get('/signin', [AuthController::class, 'showLogin'])->name('login');
+    Route::post('/signin', [AuthController::class, 'login']);
+});
+
+Route::get('/transcript/{ticketId}', [TicketController::class, 'showTranscript'])->name('transcript.show');
+Route::get('/transcript/{ticketId}/raw', [TicketController::class, 'downloadTranscriptRaw'])->name('transcript.raw');
+
+// ─── Authenticated Inertia Admin Panel Routes ───────────────────────────────
+Route::middleware('auth')->group(function () {
+    Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+
+    // Dashboard, Monitor & Settings
+    Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/bot-monitor', [DashboardController::class, 'botMonitor'])->name('bot-monitor');
+    Route::get('/settings', [DashboardController::class, 'settings'])->name('settings');
+
+    // Verification Tickets
+    Route::get('/tickets', [TicketController::class, 'index'])->name('tickets.index');
+    Route::patch('/tickets/{ticketId}/status', [TicketController::class, 'updateStatus'])->name('tickets.status');
+    Route::post('/tickets/{ticketId}/archive', [TicketController::class, 'archive'])->name('tickets.archive');
+    Route::delete('/tickets/{ticketId}', [TicketController::class, 'destroy'])->name('tickets.destroy');
+
+    // Unified Discord & Web RBAC Roles
+    Route::get('/roles', [RoleController::class, 'index'])->name('roles.index');
+    Route::post('/roles/sync-discord', [RoleController::class, 'syncDiscord'])->name('roles.sync-discord');
+    Route::post('/roles', [RoleController::class, 'store'])->name('roles.store');
+    Route::put('/roles/{id}', [RoleController::class, 'update'])->name('roles.update');
+    Route::delete('/roles/{id}', [RoleController::class, 'destroy'])->name('roles.destroy');
+    Route::post('/roles/{id}/permissions', [RoleController::class, 'syncPermissions'])->name('roles.permissions');
+    Route::post('/roles/user-assignments', [RoleController::class, 'assignUserRoles'])->name('roles.assign');
+    Route::delete('/roles/user-assignments/{id}', [RoleController::class, 'revokeUserRole'])->name('roles.revoke');
+
+    // Discord Members & Moderation
+    Route::get('/members', [DiscordManagementController::class, 'members'])->name('members.index');
+    Route::post('/members/{userId}/roles', [DiscordManagementController::class, 'assignMemberRole']);
+    Route::delete('/members/{userId}/roles/{roleId}', [DiscordManagementController::class, 'removeMemberRole']);
+    Route::put('/members/{userId}/nickname', [DiscordManagementController::class, 'updateNickname']);
+    Route::post('/members/{userId}/timeout', [DiscordManagementController::class, 'timeoutMember']);
+    Route::post('/members/{userId}/kick', [DiscordManagementController::class, 'kickMember']);
+    Route::post('/members/{userId}/ban', [DiscordManagementController::class, 'banMember']);
+
+    // Discord Channels & Live Chat
+    Route::get('/channels', [DiscordManagementController::class, 'channels'])->name('channels.index');
+    Route::post('/channels', [DiscordManagementController::class, 'storeChannel']);
+    Route::put('/channels/{channelId}', [DiscordManagementController::class, 'updateChannel']);
+    Route::delete('/channels/{channelId}', [DiscordManagementController::class, 'destroyChannel']);
+    Route::post('/channels/{channelId}/messages', [DiscordManagementController::class, 'sendMessage']);
+    Route::delete('/channels/{channelId}/messages/{messageId}', [DiscordManagementController::class, 'deleteMessage']);
+    Route::post('/channels/{channelId}/purge', [DiscordManagementController::class, 'purgeMessages']);
+
+    // Discord Users
+    Route::get('/users', [DiscordManagementController::class, 'users'])->name('users.index');
+
+    // Clan: Ships
+    Route::get('/ships', [ClanController::class, 'ships'])->name('ships.index');
+    Route::post('/ships', [ClanController::class, 'storeShip']);
+    Route::put('/ships/{id}', [ClanController::class, 'updateShip']);
+    Route::delete('/ships/{id}', [ClanController::class, 'destroyShip']);
+
+    // Clan: Battle Records
+    Route::get('/records', [ClanController::class, 'records'])->name('records.index');
+    Route::post('/records/sync-leaderboards', [ClanController::class, 'syncRecordLeaderboards']);
+    Route::delete('/records/{id}', [ClanController::class, 'destroyRecord']);
+
+    // Clan: Players
+    Route::get('/players', [ClanController::class, 'players'])->name('players.index');
+    Route::post('/players', [ClanController::class, 'storePlayer']);
+    Route::put('/players/{playerId}', [ClanController::class, 'updatePlayer']);
+    Route::delete('/players/{playerId}', [ClanController::class, 'destroyPlayer']);
+
+    // Clan: Teams
+    Route::get('/teams', [ClanController::class, 'teams'])->name('teams.index');
+    Route::post('/teams', [ClanController::class, 'storeTeam']);
+    Route::delete('/teams/{teamId}', [ClanController::class, 'destroyTeam']);
+    Route::post('/teams/{teamId}/members', [ClanController::class, 'addTeamMember']);
+    Route::delete('/teams/{teamId}/members/{playerId}', [ClanController::class, 'removeTeamMember']);
+
+    // Clan: Wars
+    Route::get('/wars', [ClanController::class, 'wars'])->name('wars.index');
+    Route::post('/wars', [ClanController::class, 'storeWar']);
+    Route::put('/wars/{warId}', [ClanController::class, 'updateWar']);
+    Route::delete('/wars/{warId}', [ClanController::class, 'destroyWar']);
+
+    // Clan: Seasons & Rank History
+    Route::get('/seasons', [ClanController::class, 'seasons'])->name('seasons.index');
+    Route::post('/seasons', [ClanController::class, 'storeSeason']);
+    Route::delete('/seasons/ranks/{id}', [ClanController::class, 'destroyRankSubmission']);
+
+    // Notifications
+    Route::patch('/notifications/{id}/read', [ClanController::class, 'markNotificationRead']);
+    Route::post('/notifications/mark-all-read', [ClanController::class, 'markAllNotificationsRead']);
+    Route::delete('/notifications/{id}', [ClanController::class, 'destroyNotification']);
+    Route::post('/notifications/clear-all', [ClanController::class, 'clearReadNotifications']);
+});

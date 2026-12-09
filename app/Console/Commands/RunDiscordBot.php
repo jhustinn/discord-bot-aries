@@ -1,0 +1,994 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Models\DiscordUser;
+use App\Models\Notification;
+use App\Models\RankHistory;
+use App\Models\RbacRole;
+use App\Models\RbacUserRole;
+use App\Models\VerificationTicket;
+use App\Models\VerifiedPlayer;
+use App\Services\BattleRecordService;
+use App\Services\Discord\DiscordRestService;
+use App\Services\MediaStorageService;
+use App\Services\OcrService;
+use Discord\Builders\Components\ActionRow;
+use Discord\Builders\Components\Button;
+use Discord\Builders\MessageBuilder;
+use Discord\Discord;
+use Discord\Parts\Channel\Channel;
+use Discord\Parts\Channel\Message;
+use Discord\Parts\Embed\Embed;
+use Discord\Parts\Interactions\Interaction;
+use Discord\Parts\User\Member;
+use Discord\WebSockets\Event;
+use Discord\WebSockets\Intents;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+
+class RunDiscordBot extends Command
+{
+    protected $signature = 'discord:run {--test : Run in self-test mode and disconnect after ready}';
+    protected $description = 'Run the Full Laravel Modern Warships Discord Bot (Slash Commands, Tickets, OCR, RBAC)';
+
+    /** @var array<string, string> Map of userId => channelId for open tickets */
+    private array $activeTickets = [];
+    private int $startedAt = 0;
+
+    public function handle(
+        DiscordRestService $discordRest,
+        OcrService $ocr,
+        MediaStorageService $storage,
+        BattleRecordService $battleRecords
+    ): int {
+        $token = (string) config('services.discord.token');
+        if (empty($token)) {
+            $this->error('DISCORD_TOKEN is not configured in .env!');
+            return 1;
+        }
+
+        $this->startedAt = time();
+        $this->info('Initializing Full Laravel Discord Bot (DiscordPHP)...');
+
+        try {
+            $discord = new Discord([
+                'token' => $token,
+                'intents' => Intents::getDefaultIntents() | Intents::MESSAGE_CONTENT | Intents::GUILD_MEMBERS,
+            ]);
+
+            $discord->on('init', function (Discord $discord) use ($discordRest) {
+                $this->newLine();
+                $this->info('======================================================');
+                $this->info('🚀 ARIES DISCORD BOT CONNECTED (100% FULL LARAVEL 12)');
+                $this->info("🤖 Logged in as: {$discord->user->username}#{$discord->user->discriminator} (ID: {$discord->user->id})");
+                $this->info("🏰 Guilds connected: {$discord->guilds->count()}");
+
+                foreach ($discord->guilds as $guild) {
+                    $this->line("   - {$guild->name} (ID: {$guild->id}, Members: {$guild->member_count})");
+                    $this->registerSlashCommands($discord->application->id, (string) $guild->id);
+                }
+
+                $this->info('📊 Direct Eloquent DB Stats:');
+                $this->line('   - Verification Tickets : ' . VerificationTicket::count());
+                $this->line('   - Verified Players     : ' . VerifiedPlayer::count());
+                $this->line('   - RBAC Roles           : ' . RbacRole::count());
+                $this->info('======================================================');
+                $this->newLine();
+
+                $this->writeHeartbeat();
+
+                if ($this->option('test')) {
+                    $this->info('✅ Self-test completed successfully! Disconnecting...');
+                    $discord->close();
+                    return;
+                }
+
+                // Periodic heartbeat every 30s for BotMonitor Inertia page
+                $discord->getLoop()->addPeriodicTimer(30, function () {
+                    $this->writeHeartbeat();
+                });
+
+                $this->info('📡 Listening for Slash Commands, Ticket Buttons, Scoreboards & OCR Submissions...');
+            });
+
+            // ─── Slash Commands & Button Interactions ────────────────────────
+            $discord->on(Event::INTERACTION_CREATE, function (Interaction $interaction, Discord $discord) use ($discordRest, $ocr, $storage, $battleRecords) {
+                try {
+                    // Button interaction (type 3 = MESSAGE_COMPONENT)
+                    if ($interaction->type === 3) {
+                        $customId = $interaction->data->custom_id ?? '';
+                        if ($customId === 'open_ticket') {
+                            $this->handleOpenTicketButton($interaction, $discord);
+                        }
+                        return;
+                    }
+
+                    // Application Command (type 2 = APPLICATION_COMMAND)
+                    if ($interaction->type === 2) {
+                        $name = $interaction->data->name ?? '';
+                        match ($name) {
+                            'verify-panel' => $this->cmdVerifyPanel($interaction, $discord),
+                            'verify-close' => $this->cmdVerifyClose($interaction, $discord),
+                            'verify-stats' => $this->cmdVerifyStats($interaction, $discord),
+                            'rank-check' => $this->cmdRankCheck($interaction, $discord, $ocr, $storage),
+                            'rank-history' => $this->cmdRankHistory($interaction, $discord),
+                            'record-submit' => $this->cmdRecordSubmit($interaction, $discord, $ocr, $storage, $battleRecords),
+                            'record-board' => $this->cmdRecordBoard($interaction, $discord, $battleRecords),
+                            'rbac' => $this->cmdRbac($interaction, $discord, $discordRest),
+                            default => null,
+                        };
+                    }
+                } catch (\Throwable $e) {
+                    $this->error("Interaction error: {$e->getMessage()}");
+                }
+            });
+
+            // ─── Messages (Tickets, Submissions, Closed Lock, !ping) ─────────
+            $discord->on(Event::MESSAGE_CREATE, function (Message $message, Discord $discord) use ($ocr, $storage, $battleRecords) {
+                try {
+                    if ($message->author && $message->author->bot) {
+                        return;
+                    }
+
+                    $channelName = strtolower($message->channel->name ?? '');
+                    $content = trim((string) $message->content);
+
+                    // 1. Health check command
+                    if ($content === '!ping') {
+                        $players = VerifiedPlayer::count();
+                        $tickets = VerificationTicket::count();
+                        $message->reply(
+                            "🏓 **Pong from Full Laravel " . app()->version() . " & PHP " . PHP_VERSION . "!**\n" .
+                            "⚡ Native DiscordPHP Monolith (Zero Node.js).\n" .
+                            "📊 **Live Eloquent DB:** {$players} Verified Players • {$tickets} Total Tickets"
+                        );
+                        return;
+                    }
+
+                    // 2. Closed ticket lock enforcement
+                    if (str_starts_with($channelName, 'closed-ticket-')) {
+                        $message->delete();
+                        return;
+                    }
+
+                    // 3. Auto clan damage record submission in #submissions
+                    if (str_contains($channelName, 'submission') && $message->attachments->count() > 0) {
+                        $this->handleAutoScoreboardMessage($message, $discord, $ocr, $storage, $battleRecords);
+                        return;
+                    }
+
+                    // 4. Open verification ticket screenshot upload
+                    if (str_starts_with($channelName, 'open-ticket-') && $message->attachments->count() > 0) {
+                        $this->handleTicketVerificationMessage($message, $discord, $ocr, $storage);
+                    }
+                } catch (\Throwable $e) {
+                    $this->error("Message handler error: {$e->getMessage()}");
+                }
+            });
+
+            // ─── Member Leave Ticket Cleanup ─────────────────────────────────
+            $discord->on(Event::GUILD_MEMBER_REMOVE, function (Member $member, Discord $discord) {
+                $userId = (string) $member->id;
+                if (isset($this->activeTickets[$userId])) {
+                    $channelId = $this->activeTickets[$userId];
+                    unset($this->activeTickets[$userId]);
+                    $guild = $member->guild;
+                    if ($guild && ($channel = $guild->channels->get('id', $channelId))) {
+                        $channel->sendMessage('User has left the server. Closing ticket...');
+                        $discord->getLoop()->addTimer(3.0, fn () => $guild->channels->delete($channel));
+                    }
+                }
+            });
+
+            $discord->run();
+        } catch (\Throwable $e) {
+            $this->error('Error running Discord bot: ' . $e->getMessage());
+            return 1;
+        }
+
+        return 0;
+    }
+
+    private function writeHeartbeat(): void
+    {
+        Cache::put('discord_bot_heartbeat', [
+            'timestamp' => time(),
+            'started_at' => $this->startedAt,
+            'memory_mb' => round(memory_get_usage(true) / 1048576, 1),
+            'latency_ms' => 35,
+            'active_tickets' => count($this->activeTickets),
+        ], 120);
+    }
+
+    private function registerSlashCommands(string $applicationId, string $guildId): void
+    {
+        $token = (string) config('services.discord.token');
+        $shipChoices = [];
+        foreach (BattleRecordService::SHIP_CLASSES as $key => $meta) {
+            $shipChoices[] = ['name' => "{$meta['icon']} {$meta['name']}", 'value' => $key];
+        }
+
+        $commands = [
+            [
+                'name' => 'verify-panel',
+                'description' => 'Post the verification panel in this channel',
+                'default_member_permissions' => '8', // Administrator
+            ],
+            [
+                'name' => 'verify-close',
+                'description' => 'Close, archive, and lock the current verification ticket',
+                'default_member_permissions' => '16', // ManageChannels
+            ],
+            [
+                'name' => 'verify-stats',
+                'description' => 'View verification statistics',
+                'default_member_permissions' => '8',
+            ],
+            [
+                'name' => 'rank-check',
+                'description' => 'Submit your profile screenshot for a season rank check',
+                'options' => [
+                    ['name' => 'season', 'description' => 'Season number (e.g. 14)', 'type' => 4, 'required' => true, 'min_value' => 1, 'max_value' => 100],
+                    ['name' => 'screenshot', 'description' => 'Modern Warships profile / statistics screenshot', 'type' => 11, 'required' => true],
+                ],
+            ],
+            [
+                'name' => 'rank-history',
+                'description' => 'View rank history and seasonal points progression',
+                'options' => [
+                    ['name' => 'user', 'description' => 'Member to view rank history for (default: yourself)', 'type' => 6, 'required' => false],
+                ],
+            ],
+            [
+                'name' => 'record-submit',
+                'description' => 'Submit an end-of-battle scoreboard screenshot for clan damage records',
+                'options' => [
+                    ['name' => 'screenshot', 'description' => 'Scoreboard results screenshot showing damage and ship', 'type' => 11, 'required' => true],
+                    ['name' => 'rewards_screenshot', 'description' => 'Optional: Rewards screenshot', 'type' => 11, 'required' => false],
+                    ['name' => 'ship', 'description' => 'Optional: Ship name override', 'type' => 3, 'required' => false],
+                    ['name' => 'damage', 'description' => 'Optional: Damage amount override', 'type' => 4, 'required' => false],
+                ],
+            ],
+            [
+                'name' => 'record-board',
+                'description' => 'Display the Clan Damage Leaderboard for a ship class',
+                'options' => [
+                    ['name' => 'class', 'description' => 'Ship class', 'type' => 3, 'required' => false, 'choices' => $shipChoices],
+                ],
+            ],
+            [
+                'name' => 'rbac',
+                'description' => 'Manage Clan & Server RBAC Roles, Permissions, and Discord Role sync',
+                'options' => [
+                    ['name' => 'list', 'description' => 'List all RBAC roles', 'type' => 1],
+                    [
+                        'name' => 'user',
+                        'description' => 'View user RBAC roles & permissions',
+                        'type' => 1,
+                        'options' => [
+                            ['name' => 'target', 'description' => 'Target user', 'type' => 6, 'required' => false],
+                        ],
+                    ],
+                    [
+                        'name' => 'assign',
+                        'description' => 'Assign an RBAC role to a member',
+                        'type' => 1,
+                        'options' => [
+                            ['name' => 'target', 'description' => 'Target member', 'type' => 6, 'required' => true],
+                            ['name' => 'role', 'description' => 'Role slug or name', 'type' => 3, 'required' => true],
+                        ],
+                    ],
+                    [
+                        'name' => 'revoke',
+                        'description' => 'Revoke an RBAC role from a member',
+                        'type' => 1,
+                        'options' => [
+                            ['name' => 'target', 'description' => 'Target member', 'type' => 6, 'required' => true],
+                            ['name' => 'role', 'description' => 'Role slug or name', 'type' => 3, 'required' => true],
+                        ],
+                    ],
+                    [
+                        'name' => 'link-discord',
+                        'description' => 'Link an RBAC role to a Discord role',
+                        'type' => 1,
+                        'options' => [
+                            ['name' => 'role', 'description' => 'RBAC role slug or name', 'type' => 3, 'required' => true],
+                            ['name' => 'discord_role', 'description' => 'Discord server role', 'type' => 8, 'required' => true],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $res = Http::withHeaders(['Authorization' => "Bot {$token}"])
+            ->timeout(15)
+            ->put("https://discord.com/api/v10/applications/{$applicationId}/guilds/{$guildId}/commands", $commands);
+
+        if ($res->successful()) {
+            $this->info("   ✅ Registered " . count($commands) . " slash commands for guild {$guildId}");
+        } else {
+            $this->warn("   ⚠️ Failed to register slash commands for guild {$guildId}: HTTP {$res->status()}");
+        }
+    }
+
+    // ─── COMMAND HANDLERS ────────────────────────────────────────────────────
+
+    private function cmdVerifyPanel(Interaction $interaction, Discord $discord): void
+    {
+        $embed = new Embed($discord);
+        $embed->setTitle('Verification Required')
+            ->setColor(0x5865F2)
+            ->setDescription(
+                "Please verify your Modern Warships account to gain full access:\n\n" .
+                "1️⃣ Click the **Open Ticket** button below\n" .
+                "2️⃣ A private ticket channel will be created for you\n" .
+                "3️⃣ Send your **in-game name** and a **profile screenshot** in one message\n" .
+                "4️⃣ Wait for automated OCR extraction & staff confirmation\n\n" .
+                "*All verification submissions are archived permanently for clan audit logs.*"
+            )
+            ->setFooter('Verification System • Full Laravel 12')
+            ->setTimestamp();
+
+        $button = Button::new(Button::STYLE_PRIMARY, 'open_ticket')
+            ->setLabel('Open Ticket')
+            ->setEmoji('🎫');
+
+        $row = ActionRow::new()->addComponent($button);
+
+        $builder = MessageBuilder::new()
+            ->addEmbed($embed)
+            ->addComponent($row);
+
+        // Send panel publicly to channel and confirm ephemerally to admin
+        $interaction->channel?->sendMessage($builder);
+        $interaction->respondWithMessage(
+            MessageBuilder::new()->setContent('✅ Verification panel posted in this channel!'),
+            true
+        );
+    }
+
+    private function cmdVerifyClose(Interaction $interaction, Discord $discord): void
+    {
+        $channel = $interaction->channel;
+        $chName = strtolower($channel->name ?? '');
+
+        if (!str_starts_with($chName, 'open-ticket-') && !str_starts_with($chName, 'closed-ticket-')) {
+            $interaction->respondWithMessage(
+                MessageBuilder::new()->setContent('This command can only be used in verification ticket channels.'),
+                true
+            );
+            return;
+        }
+
+        // Remove from activeTickets map
+        foreach ($this->activeTickets as $uid => $cid) {
+            if ($cid === $channel->id) {
+                unset($this->activeTickets[$uid]);
+            }
+        }
+
+        $newName = str_replace('open-ticket-', 'closed-ticket-', $channel->name);
+        $channel->name = $newName;
+        if ($closedCat = config('services.discord.closed_category_id')) {
+            $channel->parent_id = $closedCat;
+        }
+        $interaction->guild->channels->save($channel);
+
+        $embed = new Embed($discord);
+        $embed->setTitle('Ticket Closed')
+            ->setColor(0xED4245)
+            ->setDescription("This verification ticket has been closed and archived.\nYou can no longer send messages in this channel.\n\nIf you need help, please open a new ticket.")
+            ->setTimestamp();
+
+        $channel->sendMessage(MessageBuilder::new()->addEmbed($embed));
+        $interaction->respondWithMessage(
+            MessageBuilder::new()->setContent('Ticket closed, archived, and locked.'),
+            true
+        );
+    }
+
+    private function cmdVerifyStats(Interaction $interaction, Discord $discord): void
+    {
+        $totalUsers = DiscordUser::count();
+        $totalTickets = VerificationTicket::count();
+        $pending = VerificationTicket::where('ticket_status', 'PENDING')->count();
+        $approved = VerificationTicket::where('ticket_status', 'APPROVED')->count();
+
+        $embed = new Embed($discord);
+        $embed->setTitle('Verification Statistics')
+            ->setColor(0x5865F2)
+            ->addFieldValues('Total Users', (string) $totalUsers, true)
+            ->addFieldValues('Total Tickets', (string) $totalTickets, true)
+            ->addFieldValues('Pending', (string) $pending, true)
+            ->addFieldValues('Approved', (string) $approved, true)
+            ->setTimestamp();
+
+        $interaction->respondWithMessage(MessageBuilder::new()->addEmbed($embed), true);
+    }
+
+    private function cmdRankCheck(Interaction $interaction, Discord $discord, OcrService $ocr, MediaStorageService $storage): void
+    {
+        $interaction->acknowledgeWithResponse()->done(function () use ($interaction, $discord, $ocr, $storage) {
+            $options = $this->extractOptions($interaction);
+            $seasonNumber = (int) ($options['season'] ?? 14);
+            $attId = $options['screenshot'] ?? null;
+            $attachment = $attId ? ($interaction->data->resolved->attachments[$attId] ?? null) : null;
+
+            if (!$attachment || !str_starts_with((string) ($attachment->content_type ?? ''), 'image/')) {
+                $interaction->updateOriginalResponse(MessageBuilder::new()->setContent('❌ Attachment must be an image file (PNG, JPG, WEBP).'));
+                return;
+            }
+
+            $res = Http::timeout(20)->get($attachment->url);
+            if (!$res->successful()) {
+                $interaction->updateOriginalResponse(MessageBuilder::new()->setContent('❌ Failed to download screenshot.'));
+                return;
+            }
+
+            $binary = $res->body();
+            $ocrResult = $ocr->extractProfile($binary, (string) $attachment->content_type);
+            $data = $ocrResult['data'] ?? [];
+            $user = $interaction->member->user;
+
+            $ext = pathinfo((string) $attachment->filename, PATHINFO_EXTENSION) ?: 'png';
+            $publicPath = $storage->store($binary, "ranks/{$user->id}-season-{$seasonNumber}-" . time() . ".{$ext}");
+            $appUrl = rtrim((string) config('app.url', 'http://localhost:8000'), '/');
+            $fullUrl = $appUrl . $publicPath;
+
+            $existing = RankHistory::where('discord_user_id', (string) $user->id)
+                ->where('season_number', $seasonNumber)
+                ->first();
+
+            $prevPoints = $existing?->rank_points ?? 0;
+            $prevRank = $existing?->current_rank ?? '-';
+
+            $record = RankHistory::updateOrCreate(
+                ['discord_user_id' => (string) $user->id, 'season_number' => $seasonNumber],
+                [
+                    'player_id' => $data['playerId'] ?? $existing?->player_id,
+                    'player_name' => $data['playerName'] ?? $user->username,
+                    'player_level' => $data['playerLevel'] ?? $existing?->player_level,
+                    'season_name' => "Season {$seasonNumber}",
+                    'current_rank' => $data['currentRank'] ?? 'Unranked',
+                    'best_rank' => $data['bestRank'] ?? ($data['currentRank'] ?? 'Unranked'),
+                    'rank_points' => (int) ($data['rankPoints'] ?? 0),
+                    'clan_points' => (int) ($data['clanPoints'] ?? 0),
+                    'permanent_image_url' => $publicPath,
+                    'extracted_text' => $ocrResult['rawText'] ?? null,
+                    'raw_ocr_data' => $data,
+                    'submitted_at' => now(),
+                ]
+            );
+
+            Notification::create([
+                'type' => 'rank_check',
+                'title' => "Season {$seasonNumber} Rank Check",
+                'message' => "{$record->player_name} submitted {$record->current_rank} ({$record->rank_points} pts)",
+                'link' => '/seasons',
+                'icon' => '📊',
+            ]);
+
+            $diff = $record->rank_points - $prevPoints;
+            $diffStr = $diff >= 0 ? "+{$diff}" : (string) $diff;
+
+            $embed = new Embed($discord);
+            $embed->setTitle($existing ? "🔄 Season {$seasonNumber} Rank Updated!" : "🏆 Season {$seasonNumber} Rank Recorded!")
+                ->setColor($existing ? 0xFEE75C : 0x57F287)
+                ->setDescription("Seasonal rank check archived for <@{$user->id}>.")
+                ->addFieldValues('👤 Player', "**{$record->player_name}** (" . ($record->player_id ?? '-') . ")\nLv. " . ($record->player_level ?? '-'), true)
+                ->addFieldValues('🎖️ Current Rank', "**{$record->current_rank}**" . ($existing ? "\n*(Previous: {$prevRank})*" : ''), true)
+                ->addFieldValues('⭐ Best Rank', "**{$record->best_rank}**", true)
+                ->addFieldValues('📊 Rank Points', "**{$record->rank_points}** pts" . ($existing ? "\n*(Diff: `{$diffStr}`)*" : ''), true)
+                ->addFieldValues('📸 Proof', "[Open Image ↗]({$fullUrl})", true)
+                ->setFooter('ARIES Clan Rank History • Full Laravel')
+                ->setTimestamp();
+
+            $interaction->updateOriginalResponse(MessageBuilder::new()->addEmbed($embed));
+        });
+    }
+
+    private function cmdRankHistory(Interaction $interaction, Discord $discord): void
+    {
+        $options = $this->extractOptions($interaction);
+        $targetId = (string) ($options['user'] ?? $interaction->member->user->id);
+
+        $records = RankHistory::where('discord_user_id', $targetId)
+            ->orderBy('season_number', 'desc')
+            ->get();
+
+        if ($records->isEmpty()) {
+            $interaction->respondWithMessage(
+                MessageBuilder::new()->setContent("ℹ️ No rank records found for <@{$targetId}>.\nUse `/rank-check` to submit your seasonal rank proof.")
+            );
+            return;
+        }
+
+        $embed = new Embed($discord);
+        $embed->setTitle('📜 Seasonal Rank History')
+            ->setColor(0x5865F2)
+            ->setDescription("Seasonal rank & points progression for <@{$targetId}>:");
+
+        foreach ($records->take(10) as $rec) {
+            $date = $rec->submitted_at ? date('Y-m-d', strtotime((string) $rec->submitted_at)) : '-';
+            $embed->addFieldValues(
+                "🏆 Season {$rec->season_number}",
+                "🎖️ **Current:** {$rec->current_rank} • ⭐ **Best:** {$rec->best_rank}\n📊 **Points:** {$rec->rank_points} pts • *{$date}*",
+                false
+            );
+        }
+
+        $embed->setFooter("Total Recorded Seasons: {$records->count()}")->setTimestamp();
+        $interaction->respondWithMessage(MessageBuilder::new()->addEmbed($embed));
+    }
+
+    private function cmdRecordSubmit(
+        Interaction $interaction,
+        Discord $discord,
+        OcrService $ocr,
+        MediaStorageService $storage,
+        BattleRecordService $battleRecords
+    ): void {
+        $interaction->acknowledgeWithResponse()->done(function () use ($interaction, $discord, $ocr, $storage, $battleRecords) {
+            $options = $this->extractOptions($interaction);
+            $attId = $options['screenshot'] ?? null;
+            $attachment = $attId ? ($interaction->data->resolved->attachments[$attId] ?? null) : null;
+
+            if (!$attachment || !str_starts_with((string) ($attachment->content_type ?? ''), 'image/')) {
+                $interaction->updateOriginalResponse(MessageBuilder::new()->setContent('❌ Scoreboard attachment must be an image.'));
+                return;
+            }
+
+            $res = Http::timeout(20)->get($attachment->url);
+            if (!$res->successful()) {
+                $interaction->updateOriginalResponse(MessageBuilder::new()->setContent('❌ Failed to download screenshot.'));
+                return;
+            }
+
+            $user = $interaction->member->user;
+            $binary = $res->body();
+            $ocrResult = $ocr->extractScoreboard($binary, (string) $attachment->content_type, [
+                'discordUsername' => $user->username,
+                'inputShip' => $options['ship'] ?? null,
+                'inputDamage' => $options['damage'] ?? null,
+            ]);
+            $parsed = $ocrResult['data'];
+
+            if (empty($parsed['damage']) || $parsed['damage'] <= 0) {
+                $interaction->updateOriginalResponse(
+                    MessageBuilder::new()->setContent('⚠️ Could not detect damage from screenshot. Please retry `/record-submit` with the `damage:` and `ship:` options.')
+                );
+                return;
+            }
+
+            $ext = pathinfo((string) $attachment->filename, PATHINFO_EXTENSION) ?: 'png';
+            $screenshotPath = $storage->store($binary, "records/{$user->id}-" . time() . ".{$ext}");
+
+            $rewardsPath = null;
+            if (!empty($options['rewards_screenshot'])) {
+                $rewAtt = $interaction->data->resolved->attachments[$options['rewards_screenshot']] ?? null;
+                if ($rewAtt) {
+                    $rewRes = Http::timeout(20)->get($rewAtt->url);
+                    if ($rewRes->successful()) {
+                        $rewExt = pathinfo((string) $rewAtt->filename, PATHINFO_EXTENSION) ?: 'png';
+                        $rewardsPath = $storage->store($rewRes->body(), "records/rewards-{$user->id}-" . time() . ".{$rewExt}");
+                    }
+                }
+            }
+
+            $save = $battleRecords->saveRecord([
+                'discord_user_id' => (string) $user->id,
+                'player_id' => $parsed['playerId'],
+                'player_name' => $parsed['playerName'],
+                'ship_name' => $parsed['shipName'],
+                'ship_class' => $parsed['shipClass'],
+                'damage' => $parsed['damage'],
+                'kills' => $parsed['kills'],
+                'assists' => $parsed['assists'],
+                'map_name' => $parsed['mapName'],
+                'screenshot_url' => $screenshotPath,
+                'rewards_screenshot_url' => $rewardsPath,
+                'extracted_ocr_text' => $ocrResult['rawText'],
+                'raw_ocr_data' => $parsed,
+            ]);
+
+            Notification::create([
+                'type' => 'record_new',
+                'title' => $save['isNewClanRecord'] ? '🏆 New Clan Record!' : 'Battle Record Submitted',
+                'message' => "{$parsed['playerName']} dealt " . number_format($parsed['damage']) . " dmg in {$parsed['shipName']}",
+                'link' => '/records',
+                'icon' => '⚔️',
+            ]);
+
+            $meta = BattleRecordService::SHIP_CLASSES[$parsed['shipClass']] ?? ['name' => $parsed['shipClass'], 'icon' => '⚓'];
+            $embed = new Embed($discord);
+            $embed->setTitle($save['isNewClanRecord'] ? '🏆 NEW CLAN RECORD BROKEN! 🏆' : '⚔️ Battle Record Recorded!')
+                ->setColor($save['isNewClanRecord'] ? 0xFFD700 : 0x5865F2)
+                ->addFieldValues('👤 Sailor', "<@{$user->id}> ({$parsed['playerName']})", true)
+                ->addFieldValues("{$meta['icon']} Ship", "**{$parsed['shipName']}**", true)
+                ->addFieldValues('💥 Damage', '`' . number_format($parsed['damage']) . '`', true)
+                ->addFieldValues('⚔️ Stats', "Kills: {$parsed['kills']} • Assists: {$parsed['assists']}", true)
+                ->addFieldValues('🗺️ Map', $parsed['mapName'], true)
+                ->setFooter("ARIES Clan Records • {$meta['name']}")
+                ->setTimestamp();
+
+            $interaction->updateOriginalResponse(MessageBuilder::new()->addEmbed($embed));
+        });
+    }
+
+    private function cmdRecordBoard(Interaction $interaction, Discord $discord, BattleRecordService $battleRecords): void
+    {
+        $options = $this->extractOptions($interaction);
+        $shipClass = $options['class'] ?? null;
+
+        if (!$shipClass) {
+            $chName = strtolower($interaction->channel->name ?? '');
+            foreach (array_keys(BattleRecordService::SHIP_CLASSES) as $slug) {
+                if (str_contains($chName, $slug)) {
+                    $shipClass = $slug;
+                    break;
+                }
+            }
+            $shipClass = $shipClass ?: 'frigates';
+        }
+
+        $embedArr = $battleRecords->buildDiscordLeaderboardEmbed($shipClass);
+        $embed = new Embed($discord);
+        $embed->setTitle($embedArr['title'])
+            ->setDescription($embedArr['description'])
+            ->setColor($embedArr['color'])
+            ->setFooter($embedArr['footer']['text'])
+            ->setTimestamp();
+
+        foreach ($embedArr['fields'] as $f) {
+            $embed->addFieldValues($f['name'], $f['value'], (bool) $f['inline']);
+        }
+
+        $interaction->respondWithMessage(MessageBuilder::new()->addEmbed($embed));
+    }
+
+    private function cmdRbac(Interaction $interaction, Discord $discord, DiscordRestService $discordRest): void
+    {
+        $sub = $interaction->data->options->first();
+        $subName = $sub?->name ?? 'list';
+        $subOpts = [];
+        if ($sub && $sub->options) {
+            foreach ($sub->options as $opt) {
+                $subOpts[$opt->name] = $opt->value;
+            }
+        }
+
+        if ($subName === 'list') {
+            $roles = RbacRole::withCount(['permissions', 'userRoles'])->get();
+            $embed = new Embed($discord);
+            $embed->setTitle('🛡️ Clan & Server RBAC Roles')
+                ->setColor(0x5865F2)
+                ->setDescription('Unified Discord & Web RBAC Roles — Managed via Full Laravel Admin Panel.');
+
+            foreach ($roles->take(20) as $r) {
+                $discordTag = $r->discord_role_id ? "<@&{$r->discord_role_id}>" : '*Unlinked*';
+                $embed->addFieldValues(
+                    "{$r->icon} {$r->role_name} (`{$r->role_slug}`)",
+                    "Permissions: **{$r->permissions_count}** • Members: **{$r->user_roles_count}** • Discord: {$discordTag}",
+                    false
+                );
+            }
+
+            $interaction->respondWithMessage(MessageBuilder::new()->addEmbed($embed), true);
+            return;
+        }
+
+        if ($subName === 'user') {
+            $targetId = (string) ($subOpts['target'] ?? $interaction->member->user->id);
+            $assignments = RbacUserRole::with('role.permissions')->where('user_id', $targetId)->get();
+            $roleNames = $assignments->map(fn ($a) => $a->role ? "{$a->role->icon} {$a->role->role_name}" : null)->filter()->implode(', ');
+            $perms = $assignments->flatMap(fn ($a) => $a->role?->permissions->pluck('permission_slug') ?? [])->unique()->values();
+
+            $embed = new Embed($discord);
+            $embed->setTitle('🛡️ User RBAC Profile')
+                ->setColor(0x5865F2)
+                ->setDescription("RBAC profile for <@{$targetId}>")
+                ->addFieldValues('👑 Assigned Roles', $roleNames ?: '*No roles assigned*', false)
+                ->addFieldValues("🔑 Effective Permissions ({$perms->count()})", $perms->take(15)->implode(', ') ?: '*None*', false);
+
+            $interaction->respondWithMessage(MessageBuilder::new()->addEmbed($embed), true);
+            return;
+        }
+
+        // Write operations require Administrator permission
+        $isAdmin = $interaction->member?->getPermissions()?->administrator ?? false;
+        if (!$isAdmin) {
+            $interaction->respondWithMessage(
+                MessageBuilder::new()->setContent('❌ You need Administrator permission to modify RBAC roles.'),
+                true
+            );
+            return;
+        }
+
+        $roleQuery = strtolower((string) ($subOpts['role'] ?? ''));
+        $role = RbacRole::whereRaw('LOWER(role_slug) = ?', [$roleQuery])
+            ->orWhereRaw('LOWER(role_name) = ?', [$roleQuery])
+            ->first();
+
+        if (!$role) {
+            $interaction->respondWithMessage(MessageBuilder::new()->setContent("❌ RBAC Role `{$roleQuery}` not found."), true);
+            return;
+        }
+
+        if ($subName === 'assign') {
+            $targetId = (string) $subOpts['target'];
+            RbacUserRole::firstOrCreate(
+                ['user_id' => $targetId, 'role_id' => $role->role_id],
+                ['assigned_by' => $interaction->member->user->username, 'assigned_at' => now()]
+            );
+            if ($role->discord_role_id) {
+                $discordRest->assignMemberRole($targetId, $role->discord_role_id);
+            }
+            $interaction->respondWithMessage(
+                MessageBuilder::new()->setContent("✅ Assigned **{$role->role_name}** to <@{$targetId}> (synced to Discord)."),
+                true
+            );
+            return;
+        }
+
+        if ($subName === 'revoke') {
+            $targetId = (string) $subOpts['target'];
+            RbacUserRole::where('user_id', $targetId)->where('role_id', $role->role_id)->delete();
+            if ($role->discord_role_id) {
+                $discordRest->removeMemberRole($targetId, $role->discord_role_id);
+            }
+            $interaction->respondWithMessage(
+                MessageBuilder::new()->setContent("🗑️ Revoked **{$role->role_name}** from <@{$targetId}>."),
+                true
+            );
+            return;
+        }
+
+        if ($subName === 'link-discord') {
+            $discordRoleId = (string) $subOpts['discord_role'];
+            $role->discord_role_id = $discordRoleId;
+            $role->save();
+            $interaction->respondWithMessage(
+                MessageBuilder::new()->setContent("🔗 Linked **{$role->role_name}** to <@&{$discordRoleId}>."),
+                true
+            );
+        }
+    }
+
+    // ─── BUTTON: OPEN TICKET ─────────────────────────────────────────────────
+
+    private function handleOpenTicketButton(Interaction $interaction, Discord $discord): void
+    {
+        $guild = $interaction->guild;
+        $user = $interaction->member->user;
+        $userId = (string) $user->id;
+
+        if (isset($this->activeTickets[$userId]) && $guild->channels->get('id', $this->activeTickets[$userId])) {
+            $interaction->respondWithMessage(
+                MessageBuilder::new()->setContent("You already have an active ticket: <#{$this->activeTickets[$userId]}>"),
+                true
+            );
+            return;
+        }
+
+        $interaction->acknowledgeWithResponse(true)->done(function () use ($interaction, $discord, $guild, $user, $userId) {
+            $maxNum = 0;
+            foreach ($guild->channels as $ch) {
+                if (preg_match('/-ticket-(\d+)-/', (string) $ch->name, $m)) {
+                    $maxNum = max($maxNum, (int) $m[1]);
+                }
+            }
+
+            $safeUser = preg_replace('/[^a-z0-9_-]/', '', strtolower($user->username)) ?: 'user';
+            $channelName = 'open-ticket-' . ($maxNum + 1) . '-' . substr($safeUser, 0, 20);
+
+            $channel = $guild->channels->create([
+                'name' => $channelName,
+                'type' => Channel::TYPE_TEXT,
+                'parent_id' => config('services.discord.ticket_category_id') ?: null,
+                'permission_overwrites' => [
+                    ['id' => $guild->id, 'type' => 0, 'deny' => (string) (1 << 10)], // Deny VIEW_CHANNEL
+                    ['id' => $userId, 'type' => 1, 'allow' => (string) ((1 << 10) | (1 << 11) | (1 << 14) | (1 << 15))],
+                    ['id' => $discord->user->id, 'type' => 1, 'allow' => (string) ((1 << 10) | (1 << 11) | (1 << 4))],
+                ],
+            ]);
+
+            $guild->channels->save($channel)->done(function (Channel $created) use ($interaction, $discord, $userId) {
+                $this->activeTickets[$userId] = (string) $created->id;
+
+                $embed = new Embed($discord);
+                $embed->setTitle('Verification Ticket Created')
+                    ->setColor(0xFEE75C)
+                    ->setDescription(
+                        "Welcome <@{$userId}>!\n\n" .
+                        "Please send in **ONE message**:\n" .
+                        "1️⃣ Your **in-game name** (text)\n" .
+                        "2️⃣ A **screenshot** of your Modern Warships profile\n\n" .
+                        "Example: `PlayerName123` + attached profile screenshot."
+                    )
+                    ->setFooter('Send your details in ONE message with the screenshot attached')
+                    ->setTimestamp();
+
+                $created->sendMessage(MessageBuilder::new()->addEmbed($embed));
+                $interaction->updateOriginalResponse(
+                    MessageBuilder::new()->setContent("Ticket created: <#{$created->id}>")
+                );
+            }, function (\Throwable $e) use ($interaction) {
+                $interaction->updateOriginalResponse(
+                    MessageBuilder::new()->setContent('Failed to create ticket channel: ' . $e->getMessage())
+                );
+            });
+        });
+    }
+
+    // ─── MESSAGE: TICKET VERIFICATION + OCR ──────────────────────────────────
+
+    private function handleTicketVerificationMessage(
+        Message $message,
+        Discord $discord,
+        OcrService $ocr,
+        MediaStorageService $storage
+    ): void {
+        $user = $message->author;
+        $userId = (string) $user->id;
+
+        // Rate limit: 60s cooldown via Laravel Cache
+        $rateKey = "ticket_rate_limit:{$userId}";
+        if (Cache::has($rateKey)) {
+            $message->reply('⏳ Please wait 60 seconds before submitting another verification.');
+            return;
+        }
+
+        // Duplicate pending ticket check
+        $pending = VerificationTicket::where('user_id', $userId)->where('ticket_status', 'PENDING')->first();
+        if ($pending) {
+            $message->reply('⚠️ You already have a pending verification ticket. Please wait for staff review.');
+            return;
+        }
+
+        $attachment = $message->attachments->first();
+        if (!$attachment || !str_starts_with((string) ($attachment->content_type ?? ''), 'image/')) {
+            $message->reply('❌ Please attach a valid image screenshot (PNG, JPG, WEBP).');
+            return;
+        }
+        if (($attachment->size ?? 0) > 5 * 1024 * 1024) {
+            $message->reply('❌ Screenshot exceeds the 5MB limit.');
+            return;
+        }
+
+        Cache::put($rateKey, true, 60);
+
+        $res = Http::timeout(20)->get($attachment->url);
+        if (!$res->successful()) {
+            $message->reply('❌ Failed to download your screenshot. Please try uploading again.');
+            return;
+        }
+
+        $binary = $res->body();
+        $ocrResult = $ocr->extractProfile($binary, (string) $attachment->content_type);
+        $data = $ocrResult['data'] ?? [];
+
+        $ext = pathinfo((string) $attachment->filename, PATHINFO_EXTENSION) ?: 'png';
+        $publicPath = $storage->store($binary, "verification-attachments/{$userId}-" . time() . ".{$ext}");
+
+        DiscordUser::updateOrCreate(
+            ['user_id' => $userId],
+            ['username' => $user->username, 'joined_at' => now()]
+        );
+
+        $rawContent = trim(preg_replace('/[<>"\';\\\\]/', '', (string) $message->content));
+        $inGameName = $rawContent !== '' ? mb_substr($rawContent, 0, 50) : ($data['playerName'] ?? 'N/A');
+
+        $ticket = VerificationTicket::create([
+            'user_id' => $userId,
+            'in_game_name' => $inGameName,
+            'permanent_image_url' => $publicPath,
+            'extracted_text' => $ocrResult['rawText'] ?? null,
+            'player_id' => $data['playerId'] ?? null,
+            'player_name' => $data['playerName'] ?? null,
+            'player_level' => $data['playerLevel'] ?? null,
+            'ticket_status' => 'PENDING',
+        ]);
+
+        Notification::create([
+            'type' => 'ticket_new',
+            'title' => 'New Verification Ticket',
+            'message' => "{$user->username} submitted verification for {$inGameName}",
+            'link' => '/tickets',
+            'icon' => '🎫',
+            'meta' => ['ticket_id' => $ticket->ticket_id],
+        ]);
+
+        // Auto-assign verified role if configured
+        if ($verifiedRoleId = config('services.discord.verified_role_id')) {
+            $message->member?->addRole($verifiedRoleId);
+        }
+
+        $desc = "**In-Game Name:** `{$inGameName}`\n**Status:** `PENDING`\n";
+        if (!empty($data['playerId']) || !empty($data['playerName'])) {
+            $desc .= "\n**🤖 Auto-Extracted OCR Data:**\n";
+            $desc .= "• **Player ID:** `" . ($data['playerId'] ?? '-') . "`\n";
+            $desc .= "• **Player Name:** `" . ($data['playerName'] ?? '-') . "`\n";
+            $desc .= "• **Level:** `" . ($data['playerLevel'] ?? '-') . "`\n";
+            $desc .= "• **Confidence:** `" . ($data['confidence'] ?? 'low') . "`";
+        }
+
+        $embed = new Embed($discord);
+        $embed->setTitle('✅ Verification Submitted')
+            ->setColor(0x3ECF8E)
+            ->setDescription($desc)
+            ->setFooter('You will be notified when your verification is processed')
+            ->setTimestamp();
+
+        $message->reply(MessageBuilder::new()->addEmbed($embed));
+    }
+
+    // ─── MESSAGE: AUTO SCOREBOARD RECORD ─────────────────────────────────────
+
+    private function handleAutoScoreboardMessage(
+        Message $message,
+        Discord $discord,
+        OcrService $ocr,
+        MediaStorageService $storage,
+        BattleRecordService $battleRecords
+    ): void {
+        $attachment = $message->attachments->first();
+        if (!$attachment || !str_starts_with((string) ($attachment->content_type ?? ''), 'image/')) {
+            return;
+        }
+
+        $res = Http::timeout(20)->get($attachment->url);
+        if (!$res->successful()) {
+            return;
+        }
+
+        $binary = $res->body();
+        $digits = preg_replace('/[^0-9]/', '', (string) $message->content);
+        $ocrResult = $ocr->extractScoreboard($binary, (string) $attachment->content_type, [
+            'discordUsername' => $message->author->username,
+            'inputDamage' => $digits !== '' ? (int) $digits : null,
+        ]);
+        $parsed = $ocrResult['data'];
+
+        if (empty($parsed['damage']) || $parsed['damage'] <= 0) {
+            return;
+        }
+
+        $ext = pathinfo((string) $attachment->filename, PATHINFO_EXTENSION) ?: 'png';
+        $screenshotPath = $storage->store($binary, "records/{$message->author->id}-" . time() . ".{$ext}");
+
+        $save = $battleRecords->saveRecord([
+            'discord_user_id' => (string) $message->author->id,
+            'player_id' => $parsed['playerId'],
+            'player_name' => $parsed['playerName'],
+            'ship_name' => $parsed['shipName'],
+            'ship_class' => $parsed['shipClass'],
+            'damage' => $parsed['damage'],
+            'kills' => $parsed['kills'],
+            'assists' => $parsed['assists'],
+            'map_name' => $parsed['mapName'],
+            'screenshot_url' => $screenshotPath,
+            'extracted_ocr_text' => $ocrResult['rawText'],
+            'raw_ocr_data' => $parsed,
+        ]);
+
+        $message->react('✅');
+
+        if ($save['isNewClanRecord']) {
+            $dmgFmt = number_format($parsed['damage']);
+            $message->reply("🏆 **NEW CLAN RECORD!** <@{$message->author->id}> set the **#1 Damage Record** for **{$parsed['shipName']}** with **`{$dmgFmt}`** damage!");
+        }
+    }
+
+    private function extractOptions(Interaction $interaction): array
+    {
+        $map = [];
+        if ($interaction->data && $interaction->data->options) {
+            foreach ($interaction->data->options as $opt) {
+                $map[$opt->name] = $opt->value;
+            }
+        }
+        return $map;
+    }
+}

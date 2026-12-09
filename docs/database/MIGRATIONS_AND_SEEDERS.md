@@ -1,42 +1,35 @@
 # 🔄 Migrations & Seeders Guide
 
-This guide details how to execute database migrations, apply updates, and seed initial demo/production data.
+All database migrations and seeders live at the repository root in `database/migrations/` and `database/seeders/`.
 
 ---
 
-## 🐘 1. Running Laravel Database Migrations
+## 🐘 1. Running Laravel Migrations
 
-Laravel migrations are located in `mw-api/database/migrations/`.
-
-### Run all pending migrations:
 ```bash
-cd mw-api
+# Apply all pending migrations
 php artisan migrate
-```
 
-### Run migrations with seeders:
-```bash
+# Apply migrations and populate initial data
 php artisan migrate --seed
 ```
 
-### Fresh Reset (Wipes all tables & rebuilds from scratch):
+### Fresh Rebuild (Development Only)
 > [!CAUTION]
-> This command will delete all existing data in the database. Use only in development or initial setup.
+> Destroys all existing tables and data before rebuilding from scratch.
 ```bash
 php artisan migrate:fresh --seed
 ```
 
 ---
 
-## 🌱 2. Available Seeders
+## 🌱 2. Available Seeders (`database/seeders/`)
 
-The seeders in `mw-api/database/seeders/` populate essential lookup records:
+1. **`DatabaseSeeder.php`**: Master seeder runner.
+2. **`ShipSeeder.php`**: Populates the `ships` table with 70+ Modern Warships vessels across all 10 ship classes, tiers, acquisition categories (`Market`, `Shop`, `Battle Pass`, `Gacha`), and OCR aliases.
+3. **`RestoreBackupSeeder.php`**: Restores backup records from the root `data/` directory into PostgreSQL/MySQL/SQLite.
 
-1. **`DatabaseSeeder.php`**: Orchestrates master seeding.
-2. **`ShipSeeder.php`**: Seeds 100+ Modern Warships naval vessels across Tier I, Tier II, and Tier III with accurate class and nationality tags.
-3. **`RestoreBackupSeeder.php`**: Imports default RBAC roles (`Super Admin`, `Clan Leader`, `Verified Member`) and assigns default admin access.
-
-To execute an individual seeder:
+Run individual seeders:
 ```bash
 php artisan db:seed --class=ShipSeeder
 php artisan db:seed --class=RestoreBackupSeeder
@@ -44,20 +37,13 @@ php artisan db:seed --class=RestoreBackupSeeder
 
 ---
 
-## 🗄️ 3. Direct SQL Scripts Execution (Supabase / PostgreSQL)
+## 🗄️ 3. Default Admin Account
 
-If you are using Supabase or direct PostgreSQL:
+On first login via `/signin`, if `admin@aries.com` does not yet exist in the `users` table, `AuthController` automatically creates it with:
+- **Email**: `admin@aries.com`
+- **Password**: `admin123`
 
-### Initial Setup
-1. Log in to [Supabase Dashboard](https://supabase.com/dashboard) > **SQL Editor**.
-2. Open and run [`schema.sql`](../../schema.sql) to create `verification_tickets` and base audit tables.
-3. Open and run [`schema_v2.sql`](../../schema_v2.sql) to add clan wars, teams, points, seasons, and RBAC tables.
-4. Run [`schema_battle_records.sql`](../../schema_battle_records.sql) and [`schema_rank_history.sql`](../../schema_rank_history.sql).
-
-### Using psql Command Line:
-```bash
-psql -U postgres -h db.your-supabase.co -d postgres -f schema.sql
-psql -U postgres -h db.your-supabase.co -d postgres -f schema_v2.sql
-psql -U postgres -h db.your-supabase.co -d postgres -f schema_battle_records.sql
-psql -U postgres -h db.your-supabase.co -d postgres -f schema_rank_history.sql
+Change or rotate this password in production via `php artisan tinker`:
+```php
+App\Models\User::where('email', 'admin@aries.com')->update(['password' => bcrypt('new-strong-password')]);
 ```

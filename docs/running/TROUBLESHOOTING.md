@@ -1,77 +1,61 @@
 # 🩺 Troubleshooting Guide
 
-Common issues, error codes, and step-by-step solutions for the Aries platform.
+Common errors and exact fixes for the **Full Laravel 12 + Inertia React + DiscordPHP Monolith**.
 
 ---
 
-## 1. Discord Bot Issues
+## 1. SSL / cURL Certificate Error (`cURL error 60: unable to get local issuer certificate`)
 
-### Error: `Disallowed Intents (Privileged Intent)`
-- **Symptom**: Bot crashes immediately on startup with `Error [DisallowedIntents]: Privileged intent provided is not allowed or requested`.
-- **Cause**: The bot code requests `GuildMembers` or `MessageContent`, but they are disabled in the Discord Developer Portal.
-- **Solution**:
-  1. Open [Discord Developer Portal](https://discord.com/developers/applications) > Select Application > **Bot**.
-  2. Toggle **ON** both **Server Members Intent** and **Message Content Intent**.
-  3. Save changes and restart the bot.
+- **Cause**: On Windows or behind corporate/local proxies, PHP's `curl.cainfo` may point to a missing/outdated certificate file.
+- **Built-in Fix**: [`app/Providers/AppServiceProvider.php`](../../app/Providers/AppServiceProvider.php) automatically configures Laravel's `Http::globalOptions()` using `CURL_CA_BUNDLE` / `SSL_CERT_FILE` environment variables if present, falling back to `composer/ca-bundle` (`CaBundle::getSystemCaRootBundlePath()`).
+- **If it still occurs**: Run `composer install` to ensure `composer/ca-bundle` is installed, then run `php artisan optimize:clear`.
 
 ---
 
-### Error: `DiscordAPIError[50013]: Missing Permissions`
-- **Symptom**: The bot fails to assign roles or create channels.
-- **Cause**: 
-  1. The bot's role in Discord is lower than the role it is trying to assign.
-  2. The bot does not have `Manage Roles` or `Manage Channels` permissions in the server or category.
-- **Solution**:
-  1. Go to Discord Server Settings > **Roles**.
-  2. Drag the bot's role to the top of the list (above all assignable roles).
-  3. Ensure the category settings allow the bot role to view, create, and manage channels.
+## 2. Discord Bot Issues
+
+### `DisallowedIntents` on `php artisan discord:run`
+- Enable **Server Members Intent** and **Message Content Intent** in the Discord Developer Portal → **Bot** tab, save, and restart `php artisan discord:run`.
+
+### `Missing Permissions` (HTTP 403 / Code 50013) when Syncing or Assigning Roles
+- Open Discord Server Settings → **Roles** and drag the Bot's role **above** all roles it needs to manage.
+
+### Bot Monitor Shows `REST Active (Daemon Stopped)`
+- The web panel can still query Discord REST API (`DiscordRestService`), but the real-time Gateway daemon is not running.
+- Start the daemon in a terminal or Supervisor:
+  ```bash
+  php artisan discord:run
+  ```
+- The daemon writes a heartbeat to Laravel Cache every 30 seconds (`discord_bot_heartbeat`).
 
 ---
 
-### Error: `Duplicate Ticket Numbering`
-- **Symptom**: Creating a new ticket attempts to recreate `open-ticket-1` or clashes with an existing channel name.
-- **Solution**: The bot uses intelligent scanning of both database records and active guild channels. Make sure `GUILD_ID` is set correctly in `.env` so the bot can fetch channel name suffixes accurately.
+## 3. Inertia & Frontend Build Issues
+
+### Blank Page or `Vite manifest not found`
+- Compile the Inertia React assets:
+  ```bash
+  npm install
+  npm run build
+  ```
+- Verify `public/build/manifest.json` exists.
+
+### Page Stays Cached After Updating Routes or `.env`
+```bash
+php artisan optimize:clear
+```
+
+### `CustomSelect` Dropdown Clipped Inside a Modal
+- Ensure modal containers use `overflow-visible` and pass `placement="top"` on `CustomSelect` when positioned near the bottom of a dialog.
 
 ---
 
-## 2. OCR Issues
+## 4. Database & Testing Issues
 
-### Issue: Modern Warships Player Names with Unicode Not Recognized
-- **Symptom**: Player names with symbols (e.g. `Ψ・Aries`, `『MVP』Dark`, `Ωmega`) get stripped or converted to empty strings.
-- **Solution**:
-  1. Use **Google Gemini 1.5 Flash Vision** (`GEMINI_API_KEY` in `.env`). Gemini natively handles UTF-8, Japanese, Cyrillic, and Greek symbols without stripping.
-  2. Test your Gemini API key in [Google AI Studio](https://aistudio.google.com/) to ensure it has valid quota.
+### `could not find driver` on `php artisan test`
+- Ensure your PHP CLI has the PDO driver enabled (`pdo_pgsql` for PostgreSQL, `pdo_mysql` for MySQL, or `pdo_sqlite` for SQLite) matching `DB_CONNECTION` in `.env`.
+- Check `phpunit.xml` does not override `DB_CONNECTION` to a driver not installed on your PHP binary.
 
----
-
-## 3. Laravel API & Database Issues
-
-### Error: `database.sqlite does not exist` or `database file is locked`
-- **Symptom**: `Illuminate\Database\QueryException: database file does not exist` or `database is locked`.
-- **Solution**:
-  1. Create the SQLite file:
-     ```bash
-     touch mw-api/database/database.sqlite
-     ```
-  2. In Windows PowerShell:
-     ```powershell
-     New-Item -ItemType File -Path mw-api\database\database.sqlite -Force
-     ```
-  3. Run `php artisan migrate --seed` inside `mw-api/`.
-  4. If experiencing SQLite locking under heavy concurrency, run Laravel with `--no-reload` and set `PHP_CLI_SERVER_WORKERS=4`.
-
----
-
-### Error: `CORS (Cross-Origin Resource Sharing) blocked`
-- **Symptom**: Frontend console displays `Access to XMLHttpRequest at 'http://localhost:8000/api/...' from origin 'http://localhost:5173' has been blocked by CORS policy`.
-- **Solution**:
-  - Check `mw-api/config/cors.php`. Ensure `'allowed_origins' => ['*']` or includes `http://localhost:5173`.
-  - Alternatively, build the frontend (`npm run build`) and serve directly from Laravel on the same origin (`http://localhost:8000`).
-
----
-
-## 4. Admin Frontend & Vite Issues
-
-### Error: `CustomSelect dropdown clipped inside modal dialog`
-- **Symptom**: Dropdown menu opens but gets cut off at the bottom of the modal popup.
-- **Solution**: The updated `CustomSelect` component includes dynamic placement detection (`placement="auto" | "top" | "bottom"`). For modal forms, pass `placement="top"` and ensure modal wrapper has `overflow-visible` and high z-index (`z-[999999]`).
+### Login Issues on `/signin`
+- Default admin credentials (`admin@aries.com` / `admin123`) are automatically seeded on first login attempt if no `admin@aries.com` user exists in the `users` table.
+- Ensure `SESSION_DRIVER=file` (or run `php artisan migrate` for `sessions` table) and `storage/framework/sessions/` is writable.

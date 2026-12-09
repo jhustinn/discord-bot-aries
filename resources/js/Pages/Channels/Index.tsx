@@ -1,0 +1,316 @@
+import React, { useState } from 'react';
+import { router } from '@inertiajs/react';
+import AppLayout from '../../layout/AppLayout';
+
+interface ChannelItem {
+    id: string;
+    name: string;
+    type: number;
+    parentId: string | null;
+    parent: string | null;
+    topic: string;
+}
+
+interface ChatMessage {
+    id: string;
+    content: string;
+    author: { id: string; username: string; displayName: string; avatar: string; isBot: boolean };
+    timestamp: string;
+    attachments: { id: string; name: string; url: string; contentType: string }[];
+    embeds: { title?: string; description?: string; color?: string }[];
+}
+
+interface Props {
+    channels: ChannelItem[];
+    activeChannelId: string | null;
+    messages: ChatMessage[];
+}
+
+export default function ChannelsIndex({ channels, activeChannelId, messages }: Props) {
+    const [messageText, setMessageText] = useState('');
+    const [embedMode, setEmbedMode] = useState(false);
+    const [embedTitle, setEmbedTitle] = useState('');
+    const [embedDesc, setEmbedDesc] = useState('');
+    const [embedColor, setEmbedColor] = useState('#5865F2');
+    const [createModal, setCreateModal] = useState(false);
+    const [newName, setNewName] = useState('');
+    const [newTopic, setNewTopic] = useState('');
+
+    const textChannels = channels.filter((c) => c.type === 0);
+    const activeChannel = textChannels.find((c) => c.id === activeChannelId);
+
+    const selectChannel = (channelId: string) => {
+        router.get('/channels', { channel: channelId }, {
+            preserveState: true,
+            preserveScroll: true,
+            only: ['activeChannelId', 'messages'],
+        });
+    };
+
+    const handleSend = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!activeChannelId) return;
+
+        const payload: any = {};
+        if (embedMode) {
+            payload.embed = { title: embedTitle, description: embedDesc, color: embedColor };
+        } else {
+            payload.content = messageText;
+        }
+
+        router.post(`/channels/${activeChannelId}/messages`, payload, {
+            preserveScroll: true,
+            onSuccess: () => {
+                setMessageText('');
+                setEmbedTitle('');
+                setEmbedDesc('');
+            },
+        });
+    };
+
+    const handleDeleteMsg = (msgId: string) => {
+        if (!activeChannelId) return;
+        router.delete(`/channels/${activeChannelId}/messages/${msgId}`, { preserveScroll: true });
+    };
+
+    const handlePurge = () => {
+        if (!activeChannelId || !confirm('Purge last 10 messages in this channel?')) return;
+        router.post(`/channels/${activeChannelId}/purge`, { count: 10 }, { preserveScroll: true });
+    };
+
+    const handleCreateChannel = (e: React.FormEvent) => {
+        e.preventDefault();
+        router.post('/channels', { name: newName, topic: newTopic, type: 0 }, {
+            onSuccess: () => {
+                setCreateModal(false);
+                setNewName('');
+                setNewTopic('');
+            },
+        });
+    };
+
+    const handleDeleteChannel = () => {
+        if (!activeChannel || !confirm(`Delete channel #${activeChannel.name}?`)) return;
+        router.delete(`/channels/${activeChannel.id}`);
+    };
+
+    return (
+        <AppLayout title="Channels & Chat">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 h-[calc(100vh-140px)]">
+                {/* Channels Sidebar */}
+                <div className="lg:col-span-3 rounded-2xl bg-white dark:bg-white/[0.03] border border-gray-200 dark:border-gray-800 flex flex-col overflow-hidden">
+                    <div className="p-4 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
+                        <h2 className="font-bold text-sm text-gray-900 dark:text-white">Channels ({textChannels.length})</h2>
+                        <button
+                            onClick={() => setCreateModal(true)}
+                            className="px-2.5 py-1 rounded-lg bg-brand-500 text-white text-xs font-semibold"
+                        >
+                            + New
+                        </button>
+                    </div>
+                    <div className="flex-1 overflow-y-auto p-2 space-y-1 custom-scrollbar">
+                        {textChannels.map((c) => (
+                            <button
+                                key={c.id}
+                                onClick={() => selectChannel(c.id)}
+                                className={`w-full text-left px-3 py-2 rounded-xl text-sm flex items-center gap-2 transition-colors ${
+                                    c.id === activeChannelId
+                                        ? 'bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400 font-semibold'
+                                        : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5'
+                                }`}
+                            >
+                                <span className="text-gray-400">#</span>
+                                <span className="truncate">{c.name}</span>
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                {/* Live Chat Area */}
+                <div className="lg:col-span-9 rounded-2xl bg-white dark:bg-white/[0.03] border border-gray-200 dark:border-gray-800 flex flex-col overflow-hidden">
+                    <div className="p-4 border-b border-gray-100 dark:border-gray-800 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 className="font-bold text-gray-900 dark:text-white">
+                                #{activeChannel?.name || 'Select a channel'}
+                            </h3>
+                            {activeChannel?.topic && (
+                                <p className="text-xs text-gray-400 truncate max-w-md">{activeChannel.topic}</p>
+                            )}
+                        </div>
+                        {activeChannel && (
+                            <div className="flex gap-2">
+                                <button
+                                    onClick={() => router.reload({ only: ['messages'] })}
+                                    className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-medium"
+                                >
+                                    🔄 Refresh
+                                </button>
+                                <button
+                                    onClick={handlePurge}
+                                    className="px-3 py-1.5 rounded-lg bg-warning-50 dark:bg-warning-500/15 text-warning-700 dark:text-warning-400 text-xs font-medium"
+                                >
+                                    🧹 Purge 10
+                                </button>
+                                <button
+                                    onClick={handleDeleteChannel}
+                                    className="px-3 py-1.5 rounded-lg bg-error-50 dark:bg-error-500/15 text-error-600 text-xs font-medium"
+                                >
+                                    🗑️ Delete
+                                </button>
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar">
+                        {messages.length === 0 ? (
+                            <p className="text-center text-sm text-gray-400 py-12">No messages in this channel.</p>
+                        ) : (
+                            messages.map((m) => (
+                                <div key={m.id} className="group flex items-start gap-3">
+                                    <img src={m.author.avatar} alt={m.author.username} className="w-9 h-9 rounded-full object-cover" />
+                                    <div className="flex-1 min-w-0">
+                                        <div className="flex items-center gap-2">
+                                            <span className="font-semibold text-sm text-gray-900 dark:text-white">
+                                                {m.author.displayName}
+                                            </span>
+                                            {m.author.isBot && (
+                                                <span className="px-1.5 py-0.5 rounded bg-[#5865F2] text-white text-[10px] font-bold">BOT</span>
+                                            )}
+                                            <span className="text-[11px] text-gray-400">
+                                                {new Date(m.timestamp).toLocaleString()}
+                                            </span>
+                                            <button
+                                                onClick={() => handleDeleteMsg(m.id)}
+                                                className="ml-auto opacity-0 group-hover:opacity-100 text-xs text-error-500"
+                                            >
+                                                Delete
+                                            </button>
+                                        </div>
+                                        {m.content && (
+                                            <p className="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-wrap mt-0.5">
+                                                {m.content}
+                                            </p>
+                                        )}
+                                        {m.attachments.map((a) => (
+                                            <div key={a.id} className="mt-2">
+                                                {a.contentType?.startsWith('image/') ? (
+                                                    <img src={a.url} alt={a.name} className="max-h-56 rounded-lg border border-gray-200 dark:border-gray-700" />
+                                                ) : (
+                                                    <a href={a.url} target="_blank" rel="noreferrer" className="text-xs text-brand-500 underline">
+                                                        📎 {a.name}
+                                                    </a>
+                                                )}
+                                            </div>
+                                        ))}
+                                        {m.embeds.map((e, i) => (
+                                            <div
+                                                key={i}
+                                                className="mt-2 p-3 rounded-lg bg-gray-50 dark:bg-gray-800/80 border-l-4 max-w-lg"
+                                                style={{ borderLeftColor: e.color || '#5865F2' }}
+                                            >
+                                                {e.title && <p className="font-semibold text-sm text-gray-900 dark:text-white">{e.title}</p>}
+                                                {e.description && <p className="text-xs text-gray-600 dark:text-gray-300 whitespace-pre-wrap mt-1">{e.description}</p>}
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            ))
+                        )}
+                    </div>
+
+                    {/* Composer */}
+                    {activeChannel && (
+                        <form onSubmit={handleSend} className="p-4 border-t border-gray-100 dark:border-gray-800 space-y-2">
+                            <div className="flex items-center justify-between text-xs">
+                                <button
+                                    type="button"
+                                    onClick={() => setEmbedMode(!embedMode)}
+                                    className="text-brand-500 font-semibold hover:underline"
+                                >
+                                    {embedMode ? '← Switch to Plain Message' : '✨ Switch to Rich Embed Builder'}
+                                </button>
+                            </div>
+                            {embedMode ? (
+                                <div className="space-y-2">
+                                    <div className="flex gap-2">
+                                        <input
+                                            type="text"
+                                            value={embedTitle}
+                                            onChange={(e) => setEmbedTitle(e.target.value)}
+                                            placeholder="Embed Title"
+                                            required
+                                            className="flex-1 px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
+                                        />
+                                        <input
+                                            type="color"
+                                            value={embedColor}
+                                            onChange={(e) => setEmbedColor(e.target.value)}
+                                            className="w-12 h-10 rounded-xl border border-gray-200 dark:border-gray-700"
+                                        />
+                                    </div>
+                                    <div className="flex gap-2">
+                                        <input
+                                            type="text"
+                                            value={embedDesc}
+                                            onChange={(e) => setEmbedDesc(e.target.value)}
+                                            placeholder="Embed Description..."
+                                            required
+                                            className="flex-1 px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
+                                        />
+                                        <button type="submit" className="px-5 py-2 rounded-xl bg-brand-500 text-white text-sm font-semibold">
+                                            Send Embed
+                                        </button>
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className="flex gap-2">
+                                    <input
+                                        type="text"
+                                        value={messageText}
+                                        onChange={(e) => setMessageText(e.target.value)}
+                                        placeholder={`Message #${activeChannel.name}...`}
+                                        className="flex-1 px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                    />
+                                    <button type="submit" className="px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold">
+                                        Send
+                                    </button>
+                                </div>
+                            )}
+                        </form>
+                    )}
+                </div>
+            </div>
+
+            {createModal && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setCreateModal(false)}>
+                    <form
+                        onSubmit={handleCreateChannel}
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-full max-w-md rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 space-y-4"
+                    >
+                        <h3 className="text-lg font-bold text-gray-900 dark:text-white">Create Discord Text Channel</h3>
+                        <input
+                            type="text"
+                            required
+                            value={newName}
+                            onChange={(e) => setNewName(e.target.value)}
+                            placeholder="channel-name"
+                            className="w-full px-3.5 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
+                        />
+                        <input
+                            type="text"
+                            value={newTopic}
+                            onChange={(e) => setNewTopic(e.target.value)}
+                            placeholder="Topic (optional)"
+                            className="w-full px-3.5 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
+                        />
+                        <div className="flex justify-end gap-2">
+                            <button type="button" onClick={() => setCreateModal(false)} className="px-4 py-2 rounded-xl border text-sm">Cancel</button>
+                            <button type="submit" className="px-4 py-2 rounded-xl bg-brand-500 text-white text-sm font-semibold">Create</button>
+                        </div>
+                    </form>
+                </div>
+            )}
+        </AppLayout>
+    );
+}

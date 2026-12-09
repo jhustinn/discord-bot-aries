@@ -1,0 +1,647 @@
+<?php
+
+namespace App\Services\Discord;
+
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use App\Models\VerificationTicket;
+use App\Models\VerifiedPlayer;
+
+class DiscordRestService
+{
+    private const API_BASE = 'https://discord.com/api/v10';
+
+    private function token(): string
+    {
+        return (string) config('services.discord.token', '');
+    }
+
+    private function client(array $extraHeaders = [])
+    {
+        return Http::baseUrl(self::API_BASE)
+            ->withHeaders(array_merge([
+                'Authorization' => 'Bot ' . $this->token(),
+                'User-Agent' => 'AriesMWBot (Laravel 12, 2.0)',
+            ], $extraHeaders))
+            ->timeout(15);
+    }
+
+    public function isConfigured(): bool
+    {
+        return !empty($this->token());
+    }
+
+    public function getGuildId(): ?string
+    {
+        $configured = config('services.discord.guild_id');
+        if (!empty($configured)) {
+            return (string) $configured;
+        }
+
+        return Cache::remember('discord_default_guild_id', 300, function () {
+            if (!$this->isConfigured()) {
+                return null;
+            }
+            $res = $this->client()->get('/users/@me/guilds');
+            if ($res->successful()) {
+                $guilds = $res->json();
+                if (is_array($guilds) && !empty($guilds[0]['id'])) {
+                    return (string) $guilds[0]['id'];
+                }
+            }
+            return null;
+        });
+    }
+
+    public function getBotUser(): ?array
+    {
+        if (!$this->isConfigured()) {
+            return null;
+        }
+
+        return Cache::remember('discord_bot_user', 120, function () {
+            $res = $this->client()->get('/users/@me');
+            return $res->successful() ? $res->json() : null;
+        });
+    }
+
+    public function getGuild(?string $guildId = null): ?array
+    {
+        $guildId = $guildId ?: $this->getGuildId();
+        if (!$guildId || !$this->isConfigured()) {
+            return null;
+        }
+
+        $res = $this->client()->get("/guilds/{$guildId}", ['with_counts' => 'true']);
+        if (!$res->successful()) {
+            return null;
+        }
+
+        $g = $res->json();
+        return [
+            'id' => $g['id'] ?? $guildId,
+            'name' => $g['name'] ?? 'Unknown Server',
+            'icon' => !empty($g['icon'])
+                ? "https://cdn.discordapp.com/icons/{$g['id']}/{$g['icon']}.png?size=256"
+                : null,
+            'memberCount' => $g['approximate_member_count'] ?? 0,
+            'onlineCount' => $g['approximate_presence_count'] ?? 0,
+            'ownerId' => $g['owner_id'] ?? null,
+        ];
+    }
+
+    public static function intToHexColor(?int $color): string
+    {
+        if (!$color) {
+            return '#99AAB5';
+        }
+        return sprintf('#%06X', $color);
+    }
+
+    public static function hexToIntColor(?string $hex): int
+    {
+        if (!$hex) {
+            return 0;
+        }
+        $clean = ltrim(trim($hex), '#');
+        return ctype_xdigit($clean) ? hexdec($clean) : 0;
+    }
+
+    public static function avatarUrl(array $user, ?string $guildId = null, ?string $memberAvatar = null): string
+    {
+        $id = $user['id'] ?? '0';
+        if ($guildId && $memberAvatar) {
+            return "https://cdn.discordapp.com/guilds/{$guildId}/users/{$id}/avatars/{$memberAvatar}.png?size=128";
+        }
+        if (!empty($user['avatar'])) {
+            return "https://cdn.discordapp.com/avatars/{$id}/{$user['avatar']}.png?size=128";
+        }
+        $index = is_numeric($id) ? ((int) substr($id, -2) % 5) : 0;
+        return "https://cdn.discordapp.com/embed/avatars/{$index}.png";
+    }
+
+    // ─── ROLES ───────────────────────────────────────────────────────────────
+
+    public function getRoles(?string $guildId = null): array
+    {
+        $guildId = $guildId ?: $this->getGuildId();
+        if (!$guildId || !$this->isConfigured()) {
+            return [];
+        }
+
+        $res = $this->client()->get("/guilds/{$guildId}/roles");
+        if (!$res->successful()) {
+            Log::warning('Discord getRoles failed', ['status' => $res->status(), 'body' => $res->body()]);
+            return [];
+        }
+
+        $roles = collect($res->json())
+            ->sortByDesc('position')
+            ->values()
+            ->map(fn ($r) => [
+                'id' => (string) $r['id'],
+                'name' => $r['name'],
+                'color' => self::intToHexColor($r['color'] ?? 0),
+                'position' => (int) ($r['position'] ?? 0),
+                'hoist' => (bool) ($r['hoist'] ?? false),
+                'mentionable' => (bool) ($r['mentionable'] ?? false),
+                'managed' => (bool) ($r['managed'] ?? false),
+                'permissions' => (string) ($r['permissions'] ?? '0'),
+            ])
+            ->toArray();
+
+        return $roles;
+    }
+
+    public function createRole(array $data, ?string $guildId = null): ?array
+    {
+        $guildId = $guildId ?: $this->getGuildId();
+        if (!$guildId || !$this->isConfigured()) {
+            return null;
+        }
+
+        $payload = [
+            'name' => $data['name'],
+            'color' => self::hexToIntColor($data['color'] ?? '#99AAB5'),
+            'hoist' => (bool) ($data['hoist'] ?? false),
+            'mentionable' => (bool) ($data['mentionable'] ?? false),
+        ];
+
+        $res = $this->client()->post("/guilds/{$guildId}/roles", $payload);
+        if (!$res->successful()) {
+            Log::warning('Discord createRole failed', ['status' => $res->status(), 'body' => $res->body()]);
+            return null;
+        }
+
+        $r = $res->json();
+        return [
+            'id' => (string) $r['id'],
+            'name' => $r['name'],
+            'color' => self::intToHexColor($r['color'] ?? 0),
+            'position' => (int) ($r['position'] ?? 0),
+        ];
+    }
+
+    public function updateRole(string $roleId, array $data, ?string $guildId = null): ?array
+    {
+        $guildId = $guildId ?: $this->getGuildId();
+        if (!$guildId || !$this->isConfigured()) {
+            return null;
+        }
+
+        $payload = [];
+        if (isset($data['name'])) {
+            $payload['name'] = $data['name'];
+        }
+        if (isset($data['color'])) {
+            $payload['color'] = self::hexToIntColor($data['color']);
+        }
+        if (isset($data['hoist'])) {
+            $payload['hoist'] = (bool) $data['hoist'];
+        }
+        if (isset($data['mentionable'])) {
+            $payload['mentionable'] = (bool) $data['mentionable'];
+        }
+
+        $res = $this->client()->patch("/guilds/{$guildId}/roles/{$roleId}", $payload);
+        if (!$res->successful()) {
+            Log::warning('Discord updateRole failed', ['status' => $res->status(), 'body' => $res->body()]);
+            return null;
+        }
+
+        return $res->json();
+    }
+
+    public function deleteRole(string $roleId, ?string $guildId = null): bool
+    {
+        $guildId = $guildId ?: $this->getGuildId();
+        if (!$guildId || !$this->isConfigured()) {
+            return false;
+        }
+
+        $res = $this->client()->delete("/guilds/{$guildId}/roles/{$roleId}");
+        return $res->successful() || $res->status() === 404;
+    }
+
+    // ─── MEMBERS ─────────────────────────────────────────────────────────────
+
+    public function getMembers(int $limit = 1000, ?string $guildId = null): array
+    {
+        $guildId = $guildId ?: $this->getGuildId();
+        if (!$guildId || !$this->isConfigured()) {
+            return [];
+        }
+
+        $rolesById = collect($this->getRoles($guildId))->keyBy('id');
+
+        $res = $this->client()->get("/guilds/{$guildId}/members", ['limit' => min($limit, 1000)]);
+        if (!$res->successful()) {
+            Log::warning('Discord getMembers failed', ['status' => $res->status(), 'body' => $res->body()]);
+            return [];
+        }
+
+        return collect($res->json())->map(function ($m) use ($guildId, $rolesById) {
+            $user = $m['user'] ?? [];
+            $roleIds = $m['roles'] ?? [];
+            $mappedRoles = collect($roleIds)
+                ->map(fn ($rid) => $rolesById->get((string) $rid))
+                ->filter()
+                ->values()
+                ->map(fn ($r) => [
+                    'id' => $r['id'],
+                    'name' => $r['name'],
+                    'color' => $r['color'],
+                ])
+                ->toArray();
+
+            return [
+                'id' => (string) ($user['id'] ?? ''),
+                'username' => $user['username'] ?? 'unknown',
+                'displayName' => $m['nick'] ?? $user['global_name'] ?? $user['username'] ?? 'Unknown',
+                'avatar' => self::avatarUrl($user, $guildId, $m['avatar'] ?? null),
+                'joinedAt' => $m['joined_at'] ?? null,
+                'roles' => $mappedRoles,
+                'isBot' => (bool) ($user['bot'] ?? false),
+                'timedOutUntil' => $m['communication_disabled_until'] ?? null,
+            ];
+        })->values()->toArray();
+    }
+
+    public function assignMemberRole(string $userId, string $roleId, ?string $guildId = null): bool
+    {
+        $guildId = $guildId ?: $this->getGuildId();
+        if (!$guildId || !$this->isConfigured()) {
+            return false;
+        }
+        $res = $this->client()->put("/guilds/{$guildId}/members/{$userId}/roles/{$roleId}");
+        return $res->successful();
+    }
+
+    public function removeMemberRole(string $userId, string $roleId, ?string $guildId = null): bool
+    {
+        $guildId = $guildId ?: $this->getGuildId();
+        if (!$guildId || !$this->isConfigured()) {
+            return false;
+        }
+        $res = $this->client()->delete("/guilds/{$guildId}/members/{$userId}/roles/{$roleId}");
+        return $res->successful();
+    }
+
+    public function setMemberNickname(string $userId, ?string $nickname, ?string $guildId = null): bool
+    {
+        $guildId = $guildId ?: $this->getGuildId();
+        if (!$guildId || !$this->isConfigured()) {
+            return false;
+        }
+        $res = $this->client()->patch("/guilds/{$guildId}/members/{$userId}", [
+            'nick' => $nickname ?: null,
+        ]);
+        return $res->successful();
+    }
+
+    public function timeoutMember(string $userId, ?int $durationMinutes, ?string $reason = null, ?string $guildId = null): bool
+    {
+        $guildId = $guildId ?: $this->getGuildId();
+        if (!$guildId || !$this->isConfigured()) {
+            return false;
+        }
+        $until = $durationMinutes && $durationMinutes > 0
+            ? now()->addMinutes($durationMinutes)->toIso8601String()
+            : null;
+
+        $headers = $reason ? ['X-Audit-Log-Reason' => rawurlencode($reason)] : [];
+        $res = $this->client($headers)->patch("/guilds/{$guildId}/members/{$userId}", [
+            'communication_disabled_until' => $until,
+        ]);
+        return $res->successful();
+    }
+
+    public function kickMember(string $userId, ?string $reason = null, ?string $guildId = null): bool
+    {
+        $guildId = $guildId ?: $this->getGuildId();
+        if (!$guildId || !$this->isConfigured()) {
+            return false;
+        }
+        $headers = $reason ? ['X-Audit-Log-Reason' => rawurlencode($reason)] : [];
+        $res = $this->client($headers)->delete("/guilds/{$guildId}/members/{$userId}");
+        return $res->successful();
+    }
+
+    public function banMember(string $userId, ?string $reason = null, ?string $guildId = null): bool
+    {
+        $guildId = $guildId ?: $this->getGuildId();
+        if (!$guildId || !$this->isConfigured()) {
+            return false;
+        }
+        $headers = $reason ? ['X-Audit-Log-Reason' => rawurlencode($reason)] : [];
+        $res = $this->client($headers)->put("/guilds/{$guildId}/bans/{$userId}", [
+            'delete_message_seconds' => 0,
+        ]);
+        return $res->successful();
+    }
+
+    // ─── CHANNELS & MESSAGES ─────────────────────────────────────────────────
+
+    public function getChannels(?string $guildId = null): array
+    {
+        $guildId = $guildId ?: $this->getGuildId();
+        if (!$guildId || !$this->isConfigured()) {
+            return [];
+        }
+
+        $res = $this->client()->get("/guilds/{$guildId}/channels");
+        if (!$res->successful()) {
+            return [];
+        }
+
+        $raw = collect($res->json());
+        $parents = $raw->where('type', 4)->keyBy('id');
+
+        return $raw->sortBy('position')->values()->map(function ($c) use ($parents) {
+            $parentId = $c['parent_id'] ?? null;
+            return [
+                'id' => (string) $c['id'],
+                'name' => $c['name'] ?? '',
+                'type' => (int) ($c['type'] ?? 0),
+                'parentId' => $parentId ? (string) $parentId : null,
+                'parent' => $parentId && $parents->has($parentId) ? $parents->get($parentId)['name'] : null,
+                'position' => (int) ($c['position'] ?? 0),
+                'topic' => $c['topic'] ?? '',
+                'rateLimitPerUser' => (int) ($c['rate_limit_per_user'] ?? 0),
+                'permissionOverwrites' => $c['permission_overwrites'] ?? [],
+            ];
+        })->toArray();
+    }
+
+    public function createChannel(array $data, ?string $guildId = null): ?array
+    {
+        $guildId = $guildId ?: $this->getGuildId();
+        if (!$guildId || !$this->isConfigured()) {
+            return null;
+        }
+
+        $payload = [
+            'name' => $data['name'],
+            'type' => (int) ($data['type'] ?? 0),
+        ];
+        if (!empty($data['parentId'])) {
+            $payload['parent_id'] = $data['parentId'];
+        }
+        if (isset($data['topic']) && $data['topic'] !== '') {
+            $payload['topic'] = $data['topic'];
+        }
+        if (!empty($data['permission_overwrites'])) {
+            $payload['permission_overwrites'] = $data['permission_overwrites'];
+        }
+
+        $res = $this->client()->post("/guilds/{$guildId}/channels", $payload);
+        return $res->successful() ? $res->json() : null;
+    }
+
+    public function updateChannel(string $channelId, array $data): ?array
+    {
+        if (!$this->isConfigured()) {
+            return null;
+        }
+
+        $payload = [];
+        if (isset($data['name'])) $payload['name'] = $data['name'];
+        if (array_key_exists('topic', $data)) $payload['topic'] = $data['topic'];
+        if (isset($data['rateLimitPerUser'])) $payload['rate_limit_per_user'] = (int) $data['rateLimitPerUser'];
+        if (array_key_exists('parentId', $data)) $payload['parent_id'] = $data['parentId'] ?: null;
+        if (isset($data['permission_overwrites'])) $payload['permission_overwrites'] = $data['permission_overwrites'];
+
+        $res = $this->client()->patch("/channels/{$channelId}", $payload);
+        return $res->successful() ? $res->json() : null;
+    }
+
+    public function deleteChannel(string $channelId): bool
+    {
+        if (!$this->isConfigured()) {
+            return false;
+        }
+        $res = $this->client()->delete("/channels/{$channelId}");
+        return $res->successful() || $res->status() === 404;
+    }
+
+    public function getChannelMessages(string $channelId, int $limit = 50): array
+    {
+        if (!$this->isConfigured()) {
+            return [];
+        }
+
+        $res = $this->client()->get("/channels/{$channelId}/messages", [
+            'limit' => min(max($limit, 1), 100),
+        ]);
+        if (!$res->successful()) {
+            return [];
+        }
+
+        return collect($res->json())
+            ->reverse()
+            ->values()
+            ->map(function ($m) {
+                $author = $m['author'] ?? [];
+                return [
+                    'id' => (string) $m['id'],
+                    'content' => $m['content'] ?? '',
+                    'author' => [
+                        'id' => (string) ($author['id'] ?? ''),
+                        'username' => $author['username'] ?? 'unknown',
+                        'displayName' => $author['global_name'] ?? $author['username'] ?? 'Unknown',
+                        'avatar' => self::avatarUrl($author),
+                        'isBot' => (bool) ($author['bot'] ?? false),
+                    ],
+                    'timestamp' => $m['timestamp'] ?? now()->toIso8601String(),
+                    'attachments' => collect($m['attachments'] ?? [])->map(fn ($a) => [
+                        'id' => (string) ($a['id'] ?? ''),
+                        'name' => $a['filename'] ?? 'file',
+                        'url' => $a['url'] ?? '',
+                        'contentType' => $a['content_type'] ?? '',
+                        'size' => (int) ($a['size'] ?? 0),
+                    ])->toArray(),
+                    'embeds' => collect($m['embeds'] ?? [])->map(fn ($e) => [
+                        'title' => $e['title'] ?? null,
+                        'description' => $e['description'] ?? null,
+                        'color' => isset($e['color']) ? self::intToHexColor((int) $e['color']) : null,
+                        'fields' => $e['fields'] ?? [],
+                        'footer' => $e['footer']['text'] ?? null,
+                        'image' => $e['image']['url'] ?? null,
+                    ])->toArray(),
+                ];
+            })->toArray();
+    }
+
+    public function sendChannelMessage(string $channelId, array $payload): ?array
+    {
+        if (!$this->isConfigured()) {
+            return null;
+        }
+
+        $body = [];
+        if (!empty($payload['content'])) {
+            $body['content'] = (string) $payload['content'];
+        }
+        if (!empty($payload['embed']) && is_array($payload['embed'])) {
+            $e = $payload['embed'];
+            $embedObj = [];
+            if (!empty($e['title'])) $embedObj['title'] = $e['title'];
+            if (!empty($e['description'])) $embedObj['description'] = $e['description'];
+            if (!empty($e['color'])) $embedObj['color'] = is_int($e['color']) ? $e['color'] : self::hexToIntColor($e['color']);
+            if (!empty($e['url'])) $embedObj['url'] = $e['url'];
+            if (!empty($e['image'])) $embedObj['image'] = is_array($e['image']) ? $e['image'] : ['url' => $e['image']];
+            if (!empty($e['thumbnail'])) $embedObj['thumbnail'] = is_array($e['thumbnail']) ? $e['thumbnail'] : ['url' => $e['thumbnail']];
+            if (!empty($e['footer'])) $embedObj['footer'] = is_array($e['footer']) ? $e['footer'] : ['text' => $e['footer']];
+            if (!empty($e['fields'])) $embedObj['fields'] = $e['fields'];
+            $embedObj['timestamp'] = now()->toIso8601String();
+            $body['embeds'] = [$embedObj];
+        }
+        if (!empty($payload['embeds'])) {
+            $body['embeds'] = $payload['embeds'];
+        }
+
+        $res = $this->client()->post("/channels/{$channelId}/messages", $body);
+        if (!$res->successful()) {
+            Log::warning('Discord sendChannelMessage failed', ['status' => $res->status(), 'body' => $res->body()]);
+            return null;
+        }
+        return $res->json();
+    }
+
+    public function deleteChannelMessage(string $channelId, string $messageId): bool
+    {
+        if (!$this->isConfigured()) {
+            return false;
+        }
+        $res = $this->client()->delete("/channels/{$channelId}/messages/{$messageId}");
+        return $res->successful() || $res->status() === 404;
+    }
+
+    public function purgeChannelMessages(string $channelId, int $count = 10): int
+    {
+        if (!$this->isConfigured()) {
+            return 0;
+        }
+
+        $count = min(max($count, 1), 100);
+        $messages = $this->client()->get("/channels/{$channelId}/messages", ['limit' => $count]);
+        if (!$messages->successful()) {
+            return 0;
+        }
+
+        $twoWeeksAgo = now()->subDays(14);
+        $ids = collect($messages->json())
+            ->filter(fn ($m) => isset($m['timestamp']) && \Carbon\Carbon::parse($m['timestamp'])->gt($twoWeeksAgo))
+            ->pluck('id')
+            ->values()
+            ->toArray();
+
+        if (count($ids) === 0) {
+            return 0;
+        }
+        if (count($ids) === 1) {
+            $this->deleteChannelMessage($channelId, $ids[0]);
+            return 1;
+        }
+
+        $res = $this->client()->post("/channels/{$channelId}/messages/bulk-delete", [
+            'messages' => $ids,
+        ]);
+
+        return $res->successful() ? count($ids) : 0;
+    }
+
+    // ─── BOT STATUS / MONITOR ────────────────────────────────────────────────
+
+    public function getBotStatus(): array
+    {
+        $heartbeat = Cache::get('discord_bot_heartbeat');
+        $isDaemonOnline = is_array($heartbeat)
+            && isset($heartbeat['timestamp'])
+            && (time() - (int) $heartbeat['timestamp']) < 90;
+
+        $botUser = $this->getBotUser();
+        $guild = $this->getGuild();
+        $channels = $guild ? $this->getChannels($guild['id']) : [];
+        $roles = $guild ? $this->getRoles($guild['id']) : [];
+
+        $textCount = collect($channels)->where('type', 0)->count();
+        $voiceCount = collect($channels)->where('type', 2)->count();
+        $catCount = collect($channels)->where('type', 4)->count();
+
+        $ocrEngine = config('services.ocr.gemini_api_key')
+            ? 'Google Gemini 1.5 Flash Vision'
+            : 'OCR.space Engine 2';
+
+        $uptimeSeconds = $isDaemonOnline && isset($heartbeat['started_at'])
+            ? max(0, time() - (int) $heartbeat['started_at'])
+            : 0;
+
+        $days = intdiv($uptimeSeconds, 86400);
+        $hours = intdiv($uptimeSeconds % 86400, 3600);
+        $minutes = intdiv($uptimeSeconds % 3600, 60);
+        $secs = $uptimeSeconds % 60;
+
+        $memoryRssMb = $isDaemonOnline && isset($heartbeat['memory_mb'])
+            ? (float) $heartbeat['memory_mb']
+            : round(memory_get_usage(true) / 1048576, 1);
+
+        return [
+            'status' => $isDaemonOnline ? 'online' : ($botUser ? 'rest-only' : 'offline'),
+            'daemonRunning' => $isDaemonOnline,
+            'bot' => $botUser ? [
+                'id' => $botUser['id'] ?? '',
+                'username' => $botUser['username'] ?? 'Bot',
+                'tag' => ($botUser['username'] ?? 'Bot') . '#' . ($botUser['discriminator'] ?? '0000'),
+                'avatar' => self::avatarUrl($botUser),
+            ] : null,
+            'uptime' => [
+                'seconds' => $uptimeSeconds,
+                'formatted' => $isDaemonOnline
+                    ? "{$days}d {$hours}h {$minutes}m {$secs}s"
+                    : 'Daemon Offline (Run php artisan discord:run)',
+            ],
+            'latency' => [
+                'ws' => $isDaemonOnline ? ($heartbeat['latency_ms'] ?? 45) : -1,
+            ],
+            'system' => [
+                'phpVersion' => PHP_VERSION,
+                'laravelVersion' => app()->version(),
+                'discordPhpVersion' => 'v10.45 (Native Laravel)',
+                'platform' => PHP_OS_FAMILY,
+                'memoryMb' => $memoryRssMb,
+                'architecture' => 'Full Laravel 12 + Inertia React Monolith',
+            ],
+            'guild' => $guild ? [
+                'id' => $guild['id'],
+                'name' => $guild['name'],
+                'icon' => $guild['icon'],
+                'memberCount' => $guild['memberCount'],
+                'channels' => [
+                    'total' => count($channels),
+                    'text' => $textCount,
+                    'voice' => $voiceCount,
+                    'categories' => $catCount,
+                ],
+                'rolesCount' => count($roles),
+            ] : null,
+            'stats' => [
+                'activeTickets' => VerificationTicket::where('ticket_status', 'PENDING')->count(),
+                'verifiedPlayers' => VerifiedPlayer::count(),
+            ],
+            'ocrEngine' => $ocrEngine,
+            'commands' => [
+                ['name' => '/verify-panel', 'description' => 'Post verification panel with Open Ticket button'],
+                ['name' => '/verify-close', 'description' => 'Close, archive, and lock current ticket channel'],
+                ['name' => '/verify-stats', 'description' => 'View verification statistics'],
+                ['name' => '/rank-check', 'description' => 'Submit profile screenshot for seasonal rank check'],
+                ['name' => '/rank-history', 'description' => 'View seasonal rank & points history'],
+                ['name' => '/record-submit', 'description' => 'Submit end-of-battle scoreboard for clan damage records'],
+                ['name' => '/record-board', 'description' => 'Display Clan Damage Leaderboard by ship class'],
+                ['name' => '/rbac', 'description' => 'Manage Clan & Server RBAC roles and Discord sync'],
+                ['name' => '!ping', 'description' => 'Quick health & Eloquent DB connectivity check'],
+            ],
+        ];
+    }
+}

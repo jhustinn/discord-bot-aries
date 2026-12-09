@@ -1,91 +1,58 @@
-# 🏛️ System Architecture
+# 🏛️ System Architecture — Full Laravel 12 + Inertia React Monolith
 
-This document outlines the high-level architecture, design patterns, and cross-service communication flows of the Aries Modern Warships Platform.
-
----
-
-## 📐 Dual-Engine Architecture: Full Laravel vs Hybrid Node.js
-
-The ecosystem supports two operational modes:
-
-### Mode 1: Full Laravel Monolith (Zero-Node.js Backend)
-
-```mermaid
-flowchart TD
-    subgraph Discord["Discord Community"]
-        DU["Discord Users"]
-        DC["Verification Channels"]
-        DG["Guild Server"]
-    end
-
-    subgraph LaravelApp["Laravel 12.71.0 Application (mw-api)"]
-        ArtisanBot["Native Bot Daemon (php artisan discord:run)"]
-        Eloquent["Eloquent ORM Models (Ticket, Player, Role, Ship)"]
-        REST["REST API Controllers (:8000)"]
-        DB[(Database: SQLite / MySQL / PostgreSQL)]
-    end
-
-    subgraph AdminDashboard["Admin Frontend (React 18)"]
-        UI["Tailwind CSS UI / Dark Mode"]
-        CS["CustomSelect Multi-Role Picker"]
-        Tabs["Unified Roles & Member Matrix"]
-    end
-
-    DU -->|Interactions / !ping| ArtisanBot
-    ArtisanBot -->|Direct In-Memory Access| Eloquent
-    Eloquent -->|Queries| DB
-    AdminDashboard -->|HTTP REST Calls| REST
-    REST -->|Queries| Eloquent
-```
-
-In this architecture:
-- Both the Discord Bot and the REST API live inside **Laravel 12.71.0**.
-- The bot accesses Eloquent models directly in PHP without HTTP networking overhead or JSON serialization.
-- Server maintenance is simplified: you only need PHP 8.2+ and Composer.
+The ARIES Modern Warships platform is built as a **single-project Modern Monolith**: **Laravel 12.71.0** + **Inertia.js (React 19 + TypeScript + Tailwind CSS v4)** + **Native DiscordPHP Bot Daemon**.
 
 ---
 
-### Mode 2: Hybrid Stack (Node.js Bot + Laravel API)
+## 📐 Monolith Architecture Overview
 
 ```mermaid
 flowchart TD
-    subgraph Discord["Discord Ecosystem"]
-        DU["Discord Users"]
-        DC["Verification Channels"]
-        DG["Guild Server"]
+    subgraph Discord["Discord Server & Gateway"]
+        User["Discord Member"]
+        Gateway["Discord Gateway v10 (WSS)"]
+        DiscordAPI["Discord REST API v10 (HTTPS)"]
     end
 
-    subgraph BotEngine["Bot Service (Node.js) :3000"]
-        DH["Interaction Handlers (Slash & Buttons)"]
-        OCR["Dual OCR Engine (Gemini / Cloud Vision)"]
-        BApi["Bot Internal REST API"]
+    subgraph LaravelMonolith["Full Laravel 12 Monolith (Repository Root)"]
+        BotDaemon["Native Bot Daemon (php artisan discord:run)"]
+        DiscordRest["DiscordRestService (Direct API v10)"]
+        OCR["OcrService (Gemini Vision + OCR.space)"]
+        Transcript["TranscriptService & BattleRecordService"]
+        WebCtrls["Inertia Web Controllers (routes/web.php)"]
+        Middleware["HandleInertiaRequests (Session Auth, Flash, Notifications)"]
+        Eloquent["Eloquent ORM (20 Models)"]
+        DB[("PostgreSQL / MySQL / SQLite")]
     end
 
-    subgraph LaravelBackend["Backend API (Laravel 12) :8000"]
-        Auth["Sanctum Auth"]
-        RbacCtrl["RBAC Controller (Syncs Roles)"]
-        TicketCtrl["Ticket Controller"]
-        WarCtrl["Clan War Controller"]
-        DB[(Database: SQLite / PG)]
+    subgraph Browser["Browser (Inertia.js React 19)"]
+        Pages["16 React Pages (resources/js/Pages/)"]
+        CustomSelect["Zero-Dep CustomSelect Multi-Role"]
     end
 
-    subgraph AdminDashboard["Admin Frontend (React 18)"]
-        UI["Tailwind CSS UI / Dark Mode"]
-        CS["CustomSelect Multi-Role Picker"]
-        Tabs["Unified Roles & Member Matrix"]
-    end
+    User <-->|Slash Commands, Buttons, Screenshots| Gateway
+    Gateway <--> BotDaemon
+    BotDaemon --> OCR
+    BotDaemon --> Eloquent
+    BotDaemon --> DiscordRest
 
-    DU -->|Clicks Verifikasi| DC
-    DC -->|Events| DH
-    DH -->|Sends Screenshot| OCR
-    OCR -->|Extracted Name & ID| DH
-    DH -->|Saves Verification Ticket| LaravelBackend
-    
-    AdminDashboard -->|HTTP REST Requests| LaravelBackend
-    LaravelBackend -->|Eloquent ORM| DB
-    LaravelBackend -->|Provisions Discord Roles via API| BApi
-    BApi -->|Assigns Roles to Members| DG
+    Browser <-->|Inertia Page Visits & Forms (Session + CSRF)| Middleware
+    Middleware --> WebCtrls
+    WebCtrls --> Eloquent
+    WebCtrls --> DiscordRest
+    WebCtrls --> Transcript
+    DiscordRest <-->|Bot Token over Verified TLS| DiscordAPI
+    Eloquent <--> DB
 ```
+
+---
+
+## ⚡ Why Inertia.js (Zero REST API)?
+
+1. **Server-Loaded Page Content**: Every route in [`routes/web.php`](../../routes/web.php) resolves through a Laravel Web Controller that queries PostgreSQL/Discord and returns `Inertia::render('Page/Name', [...])`. The initial HTML response already embeds the page payload (`<script data-page="app">`), eliminating empty client-side loading states and `useEffect(fetch(...))` waterfalls.
+2. **SPA Speed Without API Boilerplate**: Navigating via Inertia `<Link>` or submitting forms via `useForm` / `router.post` swaps only the page content JSON without full browser reloads.
+3. **Native Laravel Security**: Uses Laravel's built-in **HTTP-only Session Cookies + CSRF tokens** instead of JWTs in `localStorage` or cross-origin CORS configurations.
+4. **Shared Real-Time Context**: [`HandleInertiaRequests.php`](../../app/Http/Middleware/HandleInertiaRequests.php) automatically shares `auth.user`, `notifications`, and `flash` toasts on every response.
 
 ---
 
@@ -94,34 +61,25 @@ flowchart TD
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Discord Member
-    participant Bot as Discord Bot (Laravel / Node)
-    participant OCR as Gemini Vision OCR
-    participant API as Laravel Backend
-    actor Staff as Admin / Clan Staff
+    actor Member as Discord User
+    participant Bot as RunDiscordBot (Laravel)
+    participant OCR as OcrService (Gemini/OCR.space)
+    participant DB as PostgreSQL (Eloquent)
+    actor Admin as Admin (Inertia Dashboard)
 
-    User->>Bot: Clicks 'Verifikasi Akun' in #welcome
-    Bot->>User: Spawns private channel open-ticket-XX
-    User->>Bot: Uploads in-game profile screenshot
-    Bot->>OCR: Sends image buffer for analysis
-    OCR-->>Bot: Returns { player_name, player_id, player_level }
-    Bot->>API: Stores ticket & OCR metadata (Direct ORM or REST)
-    Bot->>User: Confirms extracted data & notifies staff
-    Staff->>API: Approves ticket via Admin Dashboard
-    API->>Bot: Grant Verified Role to member
-    Bot->>User: Grants Discord role & announces welcome message
-    Bot->>Bot: Archives channel to closed-ticket-XX
+    Member->>Bot: Clicks 'Open Ticket' button
+    Bot->>Member: Creates private channel open-ticket-XX
+    Member->>Bot: Uploads profile screenshot + IGN
+    Bot->>OCR: extractProfile(imageBinary)
+    OCR-->>Bot: { playerName, playerId, playerLevel, rank }
+    Bot->>DB: Creates VerificationTicket + DiscordUser + Notification
+    Bot->>Member: Replies with Verification Submitted embed
+    Admin->>DB: Reviews & clicks Approve on /tickets (Inertia PATCH)
+    Admin->>Member: DiscordRestService grants VERIFIED_ROLE_ID
 ```
 
 ---
 
-## ⚡ Internal API Bridge Authentication (Hybrid Mode)
+## 🔒 Secure Cross-Platform TLS (`AppServiceProvider`)
 
-When running in Hybrid Mode, the Discord Bot exposes a local REST API on `http://localhost:3000/api/discord/*` allowing Laravel to inspect guild channels, read live server roles, fetch server members, and modify member roles.
-
-All requests between Laravel and the Bot require an authentication header:
-```http
-x-api-key: aries-admin-2024
-```
-If the header is missing or does not match `API_SECRET_KEY`, the request is rejected with `401 Unauthorized`.
-In Full Laravel mode, this HTTP bridge is bypassed because the bot has direct internal access to the models and gateway.
+[`app/Providers/AppServiceProvider.php`](../../app/Providers/AppServiceProvider.php) configures `Http::globalOptions(['verify' => ...])` automatically using `CURL_CA_BUNDLE` / `SSL_CERT_FILE` when present in the environment, falling back to `composer/ca-bundle` — guaranteeing verified HTTPS requests to Discord API v10 and Google Gemini across Windows, Linux, and macOS.
