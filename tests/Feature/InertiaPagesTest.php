@@ -3,11 +3,13 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class InertiaPagesTest extends TestCase
 {
+    use RefreshDatabase;
     public function test_guest_is_redirected_to_signin(): void
     {
         $response = $this->get('/');
