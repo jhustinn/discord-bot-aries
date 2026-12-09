@@ -61,16 +61,16 @@ class RunDiscordBot extends Command
             $discord->on('init', function (Discord $discord) use ($discordRest) {
                 $this->newLine();
                 $this->info('======================================================');
-                $this->info('🚀 ARIES DISCORD BOT CONNECTED (100% FULL LARAVEL 12)');
-                $this->info("🤖 Logged in as: {$discord->user->username}#{$discord->user->discriminator} (ID: {$discord->user->id})");
-                $this->info("🏰 Guilds connected: {$discord->guilds->count()}");
+                $this->info('ðŸš€ ARIES DISCORD BOT CONNECTED (100% FULL Laravel 13)');
+                $this->info("ðŸ¤– Logged in as: {$discord->user->username}#{$discord->user->discriminator} (ID: {$discord->user->id})");
+                $this->info("ðŸ° Guilds connected: {$discord->guilds->count()}");
 
                 foreach ($discord->guilds as $guild) {
                     $this->line("   - {$guild->name} (ID: {$guild->id}, Members: {$guild->member_count})");
                     $this->registerSlashCommands($discord->application->id, (string) $guild->id);
                 }
 
-                $this->info('📊 Direct Eloquent DB Stats:');
+                $this->info('ðŸ“Š Direct Eloquent DB Stats:');
                 $this->line('   - Verification Tickets : ' . VerificationTicket::count());
                 $this->line('   - Verified Players     : ' . VerifiedPlayer::count());
                 $this->line('   - RBAC Roles           : ' . RbacRole::count());
@@ -80,7 +80,7 @@ class RunDiscordBot extends Command
                 $this->writeHeartbeat();
 
                 if ($this->option('test')) {
-                    $this->info('✅ Self-test completed successfully! Disconnecting...');
+                    $this->info('âœ… Self-test completed successfully! Disconnecting...');
                     $discord->close();
                     return;
                 }
@@ -90,10 +90,10 @@ class RunDiscordBot extends Command
                     $this->writeHeartbeat();
                 });
 
-                $this->info('📡 Listening for Slash Commands, Ticket Buttons, Scoreboards & OCR Submissions...');
+                $this->info('ðŸ“¡ Listening for Slash Commands, Ticket Buttons, Scoreboards & OCR Submissions...');
             });
 
-            // ─── Slash Commands & Button Interactions ────────────────────────
+            // â”€â”€â”€ Slash Commands & Button Interactions â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             $discord->on(Event::INTERACTION_CREATE, function (Interaction $interaction, Discord $discord) use ($discordRest, $ocr, $storage, $battleRecords) {
                 try {
                     // Button interaction (type 3 = MESSAGE_COMPONENT)
@@ -125,7 +125,7 @@ class RunDiscordBot extends Command
                 }
             });
 
-            // ─── Messages (Tickets, Submissions, Closed Lock, !ping) ─────────
+            // â”€â”€â”€ Messages (Tickets, Submissions, Closed Lock, !ping) â”€â”€â”€â”€â”€â”€â”€â”€â”€
             $discord->on(Event::MESSAGE_CREATE, function (Message $message, Discord $discord) use ($ocr, $storage, $battleRecords) {
                 try {
                     if ($message->author && $message->author->bot) {
@@ -140,9 +140,9 @@ class RunDiscordBot extends Command
                         $players = VerifiedPlayer::count();
                         $tickets = VerificationTicket::count();
                         $message->reply(
-                            "🏓 **Pong from Full Laravel " . app()->version() . " & PHP " . PHP_VERSION . "!**\n" .
-                            "⚡ Native DiscordPHP Monolith (Zero Node.js).\n" .
-                            "📊 **Live Eloquent DB:** {$players} Verified Players • {$tickets} Total Tickets"
+                            "ðŸ“ **Pong from Full Laravel " . app()->version() . " & PHP " . PHP_VERSION . "!**\n" .
+                            "âš¡ Native DiscordPHP Monolith (Zero Node.js).\n" .
+                            "ðŸ“Š **Live Eloquent DB:** {$players} Verified Players â€¢ {$tickets} Total Tickets"
                         );
                         return;
                     }
@@ -168,7 +168,7 @@ class RunDiscordBot extends Command
                 }
             });
 
-            // ─── Member Leave Ticket Cleanup ─────────────────────────────────
+            // â”€â”€â”€ Member Leave Ticket Cleanup â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             $discord->on(Event::GUILD_MEMBER_REMOVE, function (Member $member, Discord $discord) {
                 $userId = (string) $member->id;
                 if (isset($this->activeTickets[$userId])) {
@@ -307,13 +307,13 @@ class RunDiscordBot extends Command
             ->put("https://discord.com/api/v10/applications/{$applicationId}/guilds/{$guildId}/commands", $commands);
 
         if ($res->successful()) {
-            $this->info("   ✅ Registered " . count($commands) . " slash commands for guild {$guildId}");
+            $this->info("   âœ… Registered " . count($commands) . " slash commands for guild {$guildId}");
         } else {
-            $this->warn("   ⚠️ Failed to register slash commands for guild {$guildId}: HTTP {$res->status()}");
+            $this->warn("   âš ï¸ Failed to register slash commands for guild {$guildId}: HTTP {$res->status()}");
         }
     }
 
-    // ─── COMMAND HANDLERS ────────────────────────────────────────────────────
+    // â”€â”€â”€ COMMAND HANDLERS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     private function cmdVerifyPanel(Interaction $interaction, Discord $discord): void
     {
@@ -322,18 +322,18 @@ class RunDiscordBot extends Command
             ->setColor(0x5865F2)
             ->setDescription(
                 "Please verify your Modern Warships account to gain full access:\n\n" .
-                "1️⃣ Click the **Open Ticket** button below\n" .
-                "2️⃣ A private ticket channel will be created for you\n" .
-                "3️⃣ Send your **in-game name** and a **profile screenshot** in one message\n" .
-                "4️⃣ Wait for automated OCR extraction & staff confirmation\n\n" .
+                "1ï¸âƒ£ Click the **Open Ticket** button below\n" .
+                "2ï¸âƒ£ A private ticket channel will be created for you\n" .
+                "3ï¸âƒ£ Send your **in-game name** and a **profile screenshot** in one message\n" .
+                "4ï¸âƒ£ Wait for automated OCR extraction & staff confirmation\n\n" .
                 "*All verification submissions are archived permanently for clan audit logs.*"
             )
-            ->setFooter('Verification System • Full Laravel 12')
+            ->setFooter('Verification System â€¢ Full Laravel 13')
             ->setTimestamp();
 
         $button = Button::new(Button::STYLE_PRIMARY, 'open_ticket')
             ->setLabel('Open Ticket')
-            ->setEmoji('🎫');
+            ->setEmoji('ðŸŽ«');
 
         $row = ActionRow::new()->addComponent($button);
 
@@ -344,7 +344,7 @@ class RunDiscordBot extends Command
         // Send panel publicly to channel and confirm ephemerally to admin
         $interaction->channel?->sendMessage($builder);
         $interaction->respondWithMessage(
-            MessageBuilder::new()->setContent('✅ Verification panel posted in this channel!'),
+            MessageBuilder::new()->setContent('âœ… Verification panel posted in this channel!'),
             true
         );
     }
@@ -417,13 +417,13 @@ class RunDiscordBot extends Command
             $attachment = $attId ? ($interaction->data->resolved->attachments[$attId] ?? null) : null;
 
             if (!$attachment || !str_starts_with((string) ($attachment->content_type ?? ''), 'image/')) {
-                $interaction->updateOriginalResponse(MessageBuilder::new()->setContent('❌ Attachment must be an image file (PNG, JPG, WEBP).'));
+                $interaction->updateOriginalResponse(MessageBuilder::new()->setContent('âŒ Attachment must be an image file (PNG, JPG, WEBP).'));
                 return;
             }
 
             $res = Http::timeout(20)->get($attachment->url);
             if (!$res->successful()) {
-                $interaction->updateOriginalResponse(MessageBuilder::new()->setContent('❌ Failed to download screenshot.'));
+                $interaction->updateOriginalResponse(MessageBuilder::new()->setContent('âŒ Failed to download screenshot.'));
                 return;
             }
 
@@ -467,22 +467,22 @@ class RunDiscordBot extends Command
                 'title' => "Season {$seasonNumber} Rank Check",
                 'message' => "{$record->player_name} submitted {$record->current_rank} ({$record->rank_points} pts)",
                 'link' => '/seasons',
-                'icon' => '📊',
+                'icon' => 'ðŸ“Š',
             ]);
 
             $diff = $record->rank_points - $prevPoints;
             $diffStr = $diff >= 0 ? "+{$diff}" : (string) $diff;
 
             $embed = new Embed($discord);
-            $embed->setTitle($existing ? "🔄 Season {$seasonNumber} Rank Updated!" : "🏆 Season {$seasonNumber} Rank Recorded!")
+            $embed->setTitle($existing ? "ðŸ”„ Season {$seasonNumber} Rank Updated!" : "ðŸ† Season {$seasonNumber} Rank Recorded!")
                 ->setColor($existing ? 0xFEE75C : 0x57F287)
                 ->setDescription("Seasonal rank check archived for <@{$user->id}>.")
-                ->addFieldValues('👤 Player', "**{$record->player_name}** (" . ($record->player_id ?? '-') . ")\nLv. " . ($record->player_level ?? '-'), true)
-                ->addFieldValues('🎖️ Current Rank', "**{$record->current_rank}**" . ($existing ? "\n*(Previous: {$prevRank})*" : ''), true)
-                ->addFieldValues('⭐ Best Rank', "**{$record->best_rank}**", true)
-                ->addFieldValues('📊 Rank Points', "**{$record->rank_points}** pts" . ($existing ? "\n*(Diff: `{$diffStr}`)*" : ''), true)
-                ->addFieldValues('📸 Proof', "[Open Image ↗]({$fullUrl})", true)
-                ->setFooter('ARIES Clan Rank History • Full Laravel')
+                ->addFieldValues('ðŸ‘¤ Player', "**{$record->player_name}** (" . ($record->player_id ?? '-') . ")\nLv. " . ($record->player_level ?? '-'), true)
+                ->addFieldValues('ðŸŽ–ï¸ Current Rank', "**{$record->current_rank}**" . ($existing ? "\n*(Previous: {$prevRank})*" : ''), true)
+                ->addFieldValues('â­ Best Rank', "**{$record->best_rank}**", true)
+                ->addFieldValues('ðŸ“Š Rank Points', "**{$record->rank_points}** pts" . ($existing ? "\n*(Diff: `{$diffStr}`)*" : ''), true)
+                ->addFieldValues('ðŸ“¸ Proof', "[Open Image â†—]({$fullUrl})", true)
+                ->setFooter('ARIES Clan Rank History â€¢ Full Laravel')
                 ->setTimestamp();
 
             $interaction->updateOriginalResponse(MessageBuilder::new()->addEmbed($embed));
@@ -500,21 +500,21 @@ class RunDiscordBot extends Command
 
         if ($records->isEmpty()) {
             $interaction->respondWithMessage(
-                MessageBuilder::new()->setContent("ℹ️ No rank records found for <@{$targetId}>.\nUse `/rank-check` to submit your seasonal rank proof.")
+                MessageBuilder::new()->setContent("â„¹ï¸ No rank records found for <@{$targetId}>.\nUse `/rank-check` to submit your seasonal rank proof.")
             );
             return;
         }
 
         $embed = new Embed($discord);
-        $embed->setTitle('📜 Seasonal Rank History')
+        $embed->setTitle('ðŸ“œ Seasonal Rank History')
             ->setColor(0x5865F2)
             ->setDescription("Seasonal rank & points progression for <@{$targetId}>:");
 
         foreach ($records->take(10) as $rec) {
             $date = $rec->submitted_at ? date('Y-m-d', strtotime((string) $rec->submitted_at)) : '-';
             $embed->addFieldValues(
-                "🏆 Season {$rec->season_number}",
-                "🎖️ **Current:** {$rec->current_rank} • ⭐ **Best:** {$rec->best_rank}\n📊 **Points:** {$rec->rank_points} pts • *{$date}*",
+                "ðŸ† Season {$rec->season_number}",
+                "ðŸŽ–ï¸ **Current:** {$rec->current_rank} â€¢ â­ **Best:** {$rec->best_rank}\nðŸ“Š **Points:** {$rec->rank_points} pts â€¢ *{$date}*",
                 false
             );
         }
@@ -536,13 +536,13 @@ class RunDiscordBot extends Command
             $attachment = $attId ? ($interaction->data->resolved->attachments[$attId] ?? null) : null;
 
             if (!$attachment || !str_starts_with((string) ($attachment->content_type ?? ''), 'image/')) {
-                $interaction->updateOriginalResponse(MessageBuilder::new()->setContent('❌ Scoreboard attachment must be an image.'));
+                $interaction->updateOriginalResponse(MessageBuilder::new()->setContent('âŒ Scoreboard attachment must be an image.'));
                 return;
             }
 
             $res = Http::timeout(20)->get($attachment->url);
             if (!$res->successful()) {
-                $interaction->updateOriginalResponse(MessageBuilder::new()->setContent('❌ Failed to download screenshot.'));
+                $interaction->updateOriginalResponse(MessageBuilder::new()->setContent('âŒ Failed to download screenshot.'));
                 return;
             }
 
@@ -557,7 +557,7 @@ class RunDiscordBot extends Command
 
             if (empty($parsed['damage']) || $parsed['damage'] <= 0) {
                 $interaction->updateOriginalResponse(
-                    MessageBuilder::new()->setContent('⚠️ Could not detect damage from screenshot. Please retry `/record-submit` with the `damage:` and `ship:` options.')
+                    MessageBuilder::new()->setContent('âš ï¸ Could not detect damage from screenshot. Please retry `/record-submit` with the `damage:` and `ship:` options.')
                 );
                 return;
             }
@@ -595,22 +595,22 @@ class RunDiscordBot extends Command
 
             Notification::create([
                 'type' => 'record_new',
-                'title' => $save['isNewClanRecord'] ? '🏆 New Clan Record!' : 'Battle Record Submitted',
+                'title' => $save['isNewClanRecord'] ? 'ðŸ† New Clan Record!' : 'Battle Record Submitted',
                 'message' => "{$parsed['playerName']} dealt " . number_format($parsed['damage']) . " dmg in {$parsed['shipName']}",
                 'link' => '/records',
-                'icon' => '⚔️',
+                'icon' => 'âš”ï¸',
             ]);
 
-            $meta = BattleRecordService::SHIP_CLASSES[$parsed['shipClass']] ?? ['name' => $parsed['shipClass'], 'icon' => '⚓'];
+            $meta = BattleRecordService::SHIP_CLASSES[$parsed['shipClass']] ?? ['name' => $parsed['shipClass'], 'icon' => 'âš“'];
             $embed = new Embed($discord);
-            $embed->setTitle($save['isNewClanRecord'] ? '🏆 NEW CLAN RECORD BROKEN! 🏆' : '⚔️ Battle Record Recorded!')
+            $embed->setTitle($save['isNewClanRecord'] ? 'ðŸ† NEW CLAN RECORD BROKEN! ðŸ†' : 'âš”ï¸ Battle Record Recorded!')
                 ->setColor($save['isNewClanRecord'] ? 0xFFD700 : 0x5865F2)
-                ->addFieldValues('👤 Sailor', "<@{$user->id}> ({$parsed['playerName']})", true)
+                ->addFieldValues('ðŸ‘¤ Sailor', "<@{$user->id}> ({$parsed['playerName']})", true)
                 ->addFieldValues("{$meta['icon']} Ship", "**{$parsed['shipName']}**", true)
-                ->addFieldValues('💥 Damage', '`' . number_format($parsed['damage']) . '`', true)
-                ->addFieldValues('⚔️ Stats', "Kills: {$parsed['kills']} • Assists: {$parsed['assists']}", true)
-                ->addFieldValues('🗺️ Map', $parsed['mapName'], true)
-                ->setFooter("ARIES Clan Records • {$meta['name']}")
+                ->addFieldValues('ðŸ’¥ Damage', '`' . number_format($parsed['damage']) . '`', true)
+                ->addFieldValues('âš”ï¸ Stats', "Kills: {$parsed['kills']} â€¢ Assists: {$parsed['assists']}", true)
+                ->addFieldValues('ðŸ—ºï¸ Map', $parsed['mapName'], true)
+                ->setFooter("ARIES Clan Records â€¢ {$meta['name']}")
                 ->setTimestamp();
 
             $interaction->updateOriginalResponse(MessageBuilder::new()->addEmbed($embed));
@@ -662,15 +662,15 @@ class RunDiscordBot extends Command
         if ($subName === 'list') {
             $roles = RbacRole::withCount(['permissions', 'userRoles'])->get();
             $embed = new Embed($discord);
-            $embed->setTitle('🛡️ Clan & Server RBAC Roles')
+            $embed->setTitle('ðŸ›¡ï¸ Clan & Server RBAC Roles')
                 ->setColor(0x5865F2)
-                ->setDescription('Unified Discord & Web RBAC Roles — Managed via Full Laravel Admin Panel.');
+                ->setDescription('Unified Discord & Web RBAC Roles â€” Managed via Full Laravel Admin Panel.');
 
             foreach ($roles->take(20) as $r) {
                 $discordTag = $r->discord_role_id ? "<@&{$r->discord_role_id}>" : '*Unlinked*';
                 $embed->addFieldValues(
                     "{$r->icon} {$r->role_name} (`{$r->role_slug}`)",
-                    "Permissions: **{$r->permissions_count}** • Members: **{$r->user_roles_count}** • Discord: {$discordTag}",
+                    "Permissions: **{$r->permissions_count}** â€¢ Members: **{$r->user_roles_count}** â€¢ Discord: {$discordTag}",
                     false
                 );
             }
@@ -686,11 +686,11 @@ class RunDiscordBot extends Command
             $perms = $assignments->flatMap(fn ($a) => $a->role?->permissions->pluck('permission_slug') ?? [])->unique()->values();
 
             $embed = new Embed($discord);
-            $embed->setTitle('🛡️ User RBAC Profile')
+            $embed->setTitle('ðŸ›¡ï¸ User RBAC Profile')
                 ->setColor(0x5865F2)
                 ->setDescription("RBAC profile for <@{$targetId}>")
-                ->addFieldValues('👑 Assigned Roles', $roleNames ?: '*No roles assigned*', false)
-                ->addFieldValues("🔑 Effective Permissions ({$perms->count()})", $perms->take(15)->implode(', ') ?: '*None*', false);
+                ->addFieldValues('ðŸ‘‘ Assigned Roles', $roleNames ?: '*No roles assigned*', false)
+                ->addFieldValues("ðŸ”‘ Effective Permissions ({$perms->count()})", $perms->take(15)->implode(', ') ?: '*None*', false);
 
             $interaction->respondWithMessage(MessageBuilder::new()->addEmbed($embed), true);
             return;
@@ -700,7 +700,7 @@ class RunDiscordBot extends Command
         $isAdmin = $interaction->member?->getPermissions()?->administrator ?? false;
         if (!$isAdmin) {
             $interaction->respondWithMessage(
-                MessageBuilder::new()->setContent('❌ You need Administrator permission to modify RBAC roles.'),
+                MessageBuilder::new()->setContent('âŒ You need Administrator permission to modify RBAC roles.'),
                 true
             );
             return;
@@ -712,7 +712,7 @@ class RunDiscordBot extends Command
             ->first();
 
         if (!$role) {
-            $interaction->respondWithMessage(MessageBuilder::new()->setContent("❌ RBAC Role `{$roleQuery}` not found."), true);
+            $interaction->respondWithMessage(MessageBuilder::new()->setContent("âŒ RBAC Role `{$roleQuery}` not found."), true);
             return;
         }
 
@@ -726,7 +726,7 @@ class RunDiscordBot extends Command
                 $discordRest->assignMemberRole($targetId, $role->discord_role_id);
             }
             $interaction->respondWithMessage(
-                MessageBuilder::new()->setContent("✅ Assigned **{$role->role_name}** to <@{$targetId}> (synced to Discord)."),
+                MessageBuilder::new()->setContent("âœ… Assigned **{$role->role_name}** to <@{$targetId}> (synced to Discord)."),
                 true
             );
             return;
@@ -739,7 +739,7 @@ class RunDiscordBot extends Command
                 $discordRest->removeMemberRole($targetId, $role->discord_role_id);
             }
             $interaction->respondWithMessage(
-                MessageBuilder::new()->setContent("🗑️ Revoked **{$role->role_name}** from <@{$targetId}>."),
+                MessageBuilder::new()->setContent("ðŸ—‘ï¸ Revoked **{$role->role_name}** from <@{$targetId}>."),
                 true
             );
             return;
@@ -750,13 +750,13 @@ class RunDiscordBot extends Command
             $role->discord_role_id = $discordRoleId;
             $role->save();
             $interaction->respondWithMessage(
-                MessageBuilder::new()->setContent("🔗 Linked **{$role->role_name}** to <@&{$discordRoleId}>."),
+                MessageBuilder::new()->setContent("ðŸ”— Linked **{$role->role_name}** to <@&{$discordRoleId}>."),
                 true
             );
         }
     }
 
-    // ─── BUTTON: OPEN TICKET ─────────────────────────────────────────────────
+    // â”€â”€â”€ BUTTON: OPEN TICKET â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     private function handleOpenTicketButton(Interaction $interaction, Discord $discord): void
     {
@@ -803,8 +803,8 @@ class RunDiscordBot extends Command
                     ->setDescription(
                         "Welcome <@{$userId}>!\n\n" .
                         "Please send in **ONE message**:\n" .
-                        "1️⃣ Your **in-game name** (text)\n" .
-                        "2️⃣ A **screenshot** of your Modern Warships profile\n\n" .
+                        "1ï¸âƒ£ Your **in-game name** (text)\n" .
+                        "2ï¸âƒ£ A **screenshot** of your Modern Warships profile\n\n" .
                         "Example: `PlayerName123` + attached profile screenshot."
                     )
                     ->setFooter('Send your details in ONE message with the screenshot attached')
@@ -822,7 +822,7 @@ class RunDiscordBot extends Command
         });
     }
 
-    // ─── MESSAGE: TICKET VERIFICATION + OCR ──────────────────────────────────
+    // â”€â”€â”€ MESSAGE: TICKET VERIFICATION + OCR â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     private function handleTicketVerificationMessage(
         Message $message,
@@ -836,24 +836,24 @@ class RunDiscordBot extends Command
         // Rate limit: 60s cooldown via Laravel Cache
         $rateKey = "ticket_rate_limit:{$userId}";
         if (Cache::has($rateKey)) {
-            $message->reply('⏳ Please wait 60 seconds before submitting another verification.');
+            $message->reply('â³ Please wait 60 seconds before submitting another verification.');
             return;
         }
 
         // Duplicate pending ticket check
         $pending = VerificationTicket::where('user_id', $userId)->where('ticket_status', 'PENDING')->first();
         if ($pending) {
-            $message->reply('⚠️ You already have a pending verification ticket. Please wait for staff review.');
+            $message->reply('âš ï¸ You already have a pending verification ticket. Please wait for staff review.');
             return;
         }
 
         $attachment = $message->attachments->first();
         if (!$attachment || !str_starts_with((string) ($attachment->content_type ?? ''), 'image/')) {
-            $message->reply('❌ Please attach a valid image screenshot (PNG, JPG, WEBP).');
+            $message->reply('âŒ Please attach a valid image screenshot (PNG, JPG, WEBP).');
             return;
         }
         if (($attachment->size ?? 0) > 5 * 1024 * 1024) {
-            $message->reply('❌ Screenshot exceeds the 5MB limit.');
+            $message->reply('âŒ Screenshot exceeds the 5MB limit.');
             return;
         }
 
@@ -861,7 +861,7 @@ class RunDiscordBot extends Command
 
         $res = Http::timeout(20)->get($attachment->url);
         if (!$res->successful()) {
-            $message->reply('❌ Failed to download your screenshot. Please try uploading again.');
+            $message->reply('âŒ Failed to download your screenshot. Please try uploading again.');
             return;
         }
 
@@ -896,7 +896,7 @@ class RunDiscordBot extends Command
             'title' => 'New Verification Ticket',
             'message' => "{$user->username} submitted verification for {$inGameName}",
             'link' => '/tickets',
-            'icon' => '🎫',
+            'icon' => 'ðŸŽ«',
             'meta' => ['ticket_id' => $ticket->ticket_id],
         ]);
 
@@ -907,15 +907,15 @@ class RunDiscordBot extends Command
 
         $desc = "**In-Game Name:** `{$inGameName}`\n**Status:** `PENDING`\n";
         if (!empty($data['playerId']) || !empty($data['playerName'])) {
-            $desc .= "\n**🤖 Auto-Extracted OCR Data:**\n";
-            $desc .= "• **Player ID:** `" . ($data['playerId'] ?? '-') . "`\n";
-            $desc .= "• **Player Name:** `" . ($data['playerName'] ?? '-') . "`\n";
-            $desc .= "• **Level:** `" . ($data['playerLevel'] ?? '-') . "`\n";
-            $desc .= "• **Confidence:** `" . ($data['confidence'] ?? 'low') . "`";
+            $desc .= "\n**ðŸ¤– Auto-Extracted OCR Data:**\n";
+            $desc .= "â€¢ **Player ID:** `" . ($data['playerId'] ?? '-') . "`\n";
+            $desc .= "â€¢ **Player Name:** `" . ($data['playerName'] ?? '-') . "`\n";
+            $desc .= "â€¢ **Level:** `" . ($data['playerLevel'] ?? '-') . "`\n";
+            $desc .= "â€¢ **Confidence:** `" . ($data['confidence'] ?? 'low') . "`";
         }
 
         $embed = new Embed($discord);
-        $embed->setTitle('✅ Verification Submitted')
+        $embed->setTitle('âœ… Verification Submitted')
             ->setColor(0x3ECF8E)
             ->setDescription($desc)
             ->setFooter('You will be notified when your verification is processed')
@@ -924,7 +924,7 @@ class RunDiscordBot extends Command
         $message->reply(MessageBuilder::new()->addEmbed($embed));
     }
 
-    // ─── MESSAGE: AUTO SCOREBOARD RECORD ─────────────────────────────────────
+    // â”€â”€â”€ MESSAGE: AUTO SCOREBOARD RECORD â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     private function handleAutoScoreboardMessage(
         Message $message,
@@ -973,11 +973,11 @@ class RunDiscordBot extends Command
             'raw_ocr_data' => $parsed,
         ]);
 
-        $message->react('✅');
+        $message->react('âœ…');
 
         if ($save['isNewClanRecord']) {
             $dmgFmt = number_format($parsed['damage']);
-            $message->reply("🏆 **NEW CLAN RECORD!** <@{$message->author->id}> set the **#1 Damage Record** for **{$parsed['shipName']}** with **`{$dmgFmt}`** damage!");
+            $message->reply("ðŸ† **NEW CLAN RECORD!** <@{$message->author->id}> set the **#1 Damage Record** for **{$parsed['shipName']}** with **`{$dmgFmt}`** damage!");
         }
     }
 

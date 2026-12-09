@@ -48,7 +48,7 @@ export default function SettingsIndex({ botConfig }: Props) {
                 <div>
                     <h1 className="text-2xl font-bold text-gray-900 dark:text-white">System Settings</h1>
                     <p className="text-sm text-gray-500 dark:text-gray-400">
-                        Active Full Laravel 12 + Inertia React Monolith configuration
+                        Active Full Laravel 13 + Inertia React Monolith configuration
                     </p>
                 </div>
 
@@ -91,7 +91,7 @@ export default function SettingsIndex({ botConfig }: Props) {
                                     onClick={() => copyValue(item.label, item.value)}
                                     className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800"
                                 >
-                                    {copiedKey === item.label ? 'Copied ✓' : 'Copy'}
+                                    {copiedKey === item.label ? 'Copied âœ“' : 'Copy'}
                                 </button>
                             </div>
                         ))}

@@ -22,7 +22,7 @@ class DiscordRestService
         return Http::baseUrl(self::API_BASE)
             ->withHeaders(array_merge([
                 'Authorization' => 'Bot ' . $this->token(),
-                'User-Agent' => 'AriesMWBot (Laravel 12, 2.0)',
+                'User-Agent' => 'AriesMWBot (Laravel 13, 2.0)',
             ], $extraHeaders))
             ->timeout(15);
     }
@@ -121,7 +121,7 @@ class DiscordRestService
         return "https://cdn.discordapp.com/embed/avatars/{$index}.png";
     }
 
-    // ─── ROLES ───────────────────────────────────────────────────────────────
+    // â”€â”€â”€ ROLES â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     public function getRoles(?string $guildId = null): array
     {
@@ -224,7 +224,7 @@ class DiscordRestService
         return $res->successful() || $res->status() === 404;
     }
 
-    // ─── MEMBERS ─────────────────────────────────────────────────────────────
+    // â”€â”€â”€ MEMBERS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     public function getMembers(int $limit = 1000, ?string $guildId = null): array
     {
@@ -341,7 +341,7 @@ class DiscordRestService
         return $res->successful();
     }
 
-    // ─── CHANNELS & MESSAGES ─────────────────────────────────────────────────
+    // â”€â”€â”€ CHANNELS & MESSAGES â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     public function getChannels(?string $guildId = null): array
     {
@@ -552,7 +552,7 @@ class DiscordRestService
         return $res->successful() ? count($ids) : 0;
     }
 
-    // ─── BOT STATUS / MONITOR ────────────────────────────────────────────────
+    // â”€â”€â”€ BOT STATUS / MONITOR â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     public function getBotStatus(): array
     {
@@ -608,10 +608,10 @@ class DiscordRestService
             'system' => [
                 'phpVersion' => PHP_VERSION,
                 'laravelVersion' => app()->version(),
-                'discordPhpVersion' => 'v10.45 (Native Laravel)',
+                'discordPhpVersion' => 'v10.78 (Native Laravel)',
                 'platform' => PHP_OS_FAMILY,
                 'memoryMb' => $memoryRssMb,
-                'architecture' => 'Full Laravel 12 + Inertia React Monolith',
+                'architecture' => 'Full Laravel 13 + Inertia React Monolith',
             ],
             'guild' => $guild ? [
                 'id' => $guild['id'],

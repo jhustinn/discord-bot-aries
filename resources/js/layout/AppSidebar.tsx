@@ -73,12 +73,12 @@ const AppSidebar: React.FC = () => {
             <div className={`py-7 flex ${!expanded ? 'lg:justify-center' : 'justify-start'}`}>
                 <Link href="/" className="flex items-center gap-3">
                     <div className="w-9 h-9 rounded-xl bg-brand-500 text-white font-bold flex items-center justify-center shadow-sm">
-                        ⚡
+                        âš¡
                     </div>
                     {expanded && (
                         <div>
                             <p className="text-base font-bold text-gray-900 dark:text-white leading-tight">ARIES Admin</p>
-                            <p className="text-[11px] text-gray-400">Full Laravel 12 • Inertia</p>
+                            <p className="text-[11px] text-gray-400">Full Laravel 13 â€¢ Inertia</p>
                         </div>
                     )}
                 </Link>
@@ -171,7 +171,7 @@ const AppSidebar: React.FC = () => {
                     <div className="mt-auto mb-6 p-4 rounded-2xl bg-gray-50 dark:bg-white/[0.03] border border-gray-200 dark:border-gray-800">
                         <p className="text-xs font-semibold text-gray-800 dark:text-white">ARIES Verification Hub</p>
                         <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5 mb-3">
-                            Monolith v2.0 • Zero REST API
+                            Monolith v2.0 â€¢ Zero REST API
                         </p>
                         <button
                             onClick={() => router.post('/logout')}

@@ -1,10 +1,10 @@
-# 💾 Database Architecture & Multi-Driver Guide
+# ðŸ’¾ Database Architecture & Multi-Driver Guide
 
-In the **Full Laravel 12 + Inertia React Monolith**, all persistence flows cleanly through **Laravel Eloquent ORM** — shared directly between the Inertia Web Controllers and the Native Discord Bot Daemon (`php artisan discord:run`).
+In the **Full Laravel 13 + Inertia React Monolith**, all persistence flows cleanly through **Laravel Eloquent ORM** â€” shared directly between the Inertia Web Controllers and the Native Discord Bot Daemon (`php artisan discord:run`).
 
 ---
 
-## 🏗️ Direct Eloquent Architecture (Single Source of Truth)
+## ðŸ—ï¸ Direct Eloquent Architecture (Single Source of Truth)
 
 ```mermaid
 graph TD
@@ -13,7 +13,7 @@ graph TD
     ORM["Laravel Eloquent ORM (18 Models)"]
 
     subgraph Supported Databases
-        PG[("PostgreSQL 14–17 (Primary)")]
+        PG[("PostgreSQL 14â€“17 (Primary)")]
         MySQL[("MySQL 8.0+ / MariaDB")]
         SQLite[("SQLite (Local Testing)")]
     end
@@ -29,7 +29,7 @@ No Supabase JS client, no duplicate JSON sync, and no REST API proxy layer are r
 
 ---
 
-## 🔧 Configuring Database Drivers in `.env`
+## ðŸ”§ Configuring Database Drivers in `.env`
 
 ### Option 1: PostgreSQL (Primary / Recommended)
 ```env
@@ -59,8 +59,8 @@ DB_DATABASE=database/database.sqlite
 
 ---
 
-## 🗄️ Migrations & Legacy SQL Archive
+## ðŸ—„ï¸ Migrations & Legacy SQL Archive
 
-- **Active Schema Source**: [`database/migrations/`](../../database/migrations/) — driver-agnostic Laravel migrations covering all 18 domain tables + Laravel framework tables (`users`, `sessions`, `cache`, `jobs`).
-- **Historical SQL Reference**: [`docs/database/sql/`](sql/) — archived SQL scripts (`schema.sql`, `schema_v2.sql`, `schema_battle_records.sql`, `schema_rank_history.sql`) preserved for reference.
-- **Seed Backup Snapshots**: [`data/`](../../data/) — optional JSON backup dataset imported by `RestoreBackupSeeder`.
+- **Active Schema Source**: [`database/migrations/`](../../database/migrations/) â€” driver-agnostic Laravel migrations covering all 18 domain tables + Laravel framework tables (`users`, `sessions`, `cache`, `jobs`).
+- **Historical SQL Reference**: [`docs/database/sql/`](sql/) â€” archived SQL scripts (`schema.sql`, `schema_v2.sql`, `schema_battle_records.sql`, `schema_rank_history.sql`) preserved for reference.
+- **Seed Backup Snapshots**: [`data/`](../../data/) â€” optional JSON backup dataset imported by `RestoreBackupSeeder`.

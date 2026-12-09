@@ -1,6 +1,6 @@
-# 🩺 Troubleshooting Guide
+# ðŸ©º Troubleshooting Guide
 
-Common errors and exact fixes for the **Full Laravel 12 + Inertia React + DiscordPHP Monolith**.
+Common errors and exact fixes for the **Full Laravel 13 + Inertia React + DiscordPHP Monolith**.
 
 ---
 
@@ -15,10 +15,10 @@ Common errors and exact fixes for the **Full Laravel 12 + Inertia React + Discor
 ## 2. Discord Bot Issues
 
 ### `DisallowedIntents` on `php artisan discord:run`
-- Enable **Server Members Intent** and **Message Content Intent** in the Discord Developer Portal → **Bot** tab, save, and restart `php artisan discord:run`.
+- Enable **Server Members Intent** and **Message Content Intent** in the Discord Developer Portal â†’ **Bot** tab, save, and restart `php artisan discord:run`.
 
 ### `Missing Permissions` (HTTP 403 / Code 50013) when Syncing or Assigning Roles
-- Open Discord Server Settings → **Roles** and drag the Bot's role **above** all roles it needs to manage.
+- Open Discord Server Settings â†’ **Roles** and drag the Bot's role **above** all roles it needs to manage.
 
 ### Bot Monitor Shows `REST Active (Daemon Stopped)`
 - The web panel can still query Discord REST API (`DiscordRestService`), but the real-time Gateway daemon is not running.

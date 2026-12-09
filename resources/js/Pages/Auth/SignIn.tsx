@@ -29,11 +29,11 @@ export default function SignIn() {
             <div className="w-full max-w-md bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl shadow-2xl p-8">
                 <div className="text-center mb-8">
                     <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-brand-500 text-white text-2xl font-bold shadow-lg mb-4">
-                        ⚡
+                        âš¡
                     </div>
                     <h1 className="text-2xl font-bold text-gray-900 dark:text-white">ARIES Admin Panel</h1>
                     <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                        Full Laravel 12 + Inertia React Monolith
+                        Full Laravel 13 + Inertia React Monolith
                     </p>
                 </div>
 
@@ -67,7 +67,7 @@ export default function SignIn() {
                                 type={showPassword ? 'text' : 'password'}
                                 value={data.password}
                                 onChange={(e) => setData('password', e.target.value)}
-                                placeholder="••••••••"
+                                placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
                                 required
                                 className="w-full px-4 py-2.5 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none text-sm pr-16"
                             />

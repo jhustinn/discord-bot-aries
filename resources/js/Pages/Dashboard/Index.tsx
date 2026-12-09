@@ -36,11 +36,11 @@ export default function DashboardIndex({ stats, weeklyData, recentTickets }: Pro
     const rejectedPct = Math.max(0, 100 - approvedPct - pendingPct);
 
     const cards = [
-        { label: 'Total Tickets', value: stats.totalTickets, icon: '🎫', color: 'bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400', href: '/tickets' },
-        { label: 'Pending Review', value: stats.pendingTickets, icon: '⏳', color: 'bg-warning-50 text-warning-600 dark:bg-warning-500/15 dark:text-warning-400', href: '/tickets' },
-        { label: 'Approved', value: stats.approvedTickets, icon: '✅', color: 'bg-success-50 text-success-600 dark:bg-success-500/15 dark:text-success-400', href: '/players' },
-        { label: 'Verified Players', value: stats.totalPlayers, icon: '⚓', color: 'bg-blue-light-50 text-blue-light-600 dark:bg-blue-light-500/15 dark:text-blue-light-400', href: '/players' },
-        { label: 'Battle Records', value: stats.totalRecords, icon: '🏆', color: 'bg-orange-50 text-orange-600 dark:bg-orange-500/15 dark:text-orange-400', href: '/records' },
+        { label: 'Total Tickets', value: stats.totalTickets, icon: 'ðŸŽ«', color: 'bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400', href: '/tickets' },
+        { label: 'Pending Review', value: stats.pendingTickets, icon: 'â³', color: 'bg-warning-50 text-warning-600 dark:bg-warning-500/15 dark:text-warning-400', href: '/tickets' },
+        { label: 'Approved', value: stats.approvedTickets, icon: 'âœ…', color: 'bg-success-50 text-success-600 dark:bg-success-500/15 dark:text-success-400', href: '/players' },
+        { label: 'Verified Players', value: stats.totalPlayers, icon: 'âš“', color: 'bg-blue-light-50 text-blue-light-600 dark:bg-blue-light-500/15 dark:text-blue-light-400', href: '/players' },
+        { label: 'Battle Records', value: stats.totalRecords, icon: 'ðŸ†', color: 'bg-orange-50 text-orange-600 dark:bg-orange-500/15 dark:text-orange-400', href: '/records' },
     ];
 
     return (
@@ -50,7 +50,7 @@ export default function DashboardIndex({ stats, weeklyData, recentTickets }: Pro
                     <div>
                         <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Verification & Clan Overview</h1>
                         <p className="text-sm text-gray-500 dark:text-gray-400">
-                            Server-rendered directly from Laravel 12 + Inertia.js (Zero REST API calls)
+                            Server-rendered directly from Laravel 13 + Inertia.js (Zero REST API calls)
                         </p>
                     </div>
                     <div className="flex gap-2">
@@ -93,21 +93,21 @@ export default function DashboardIndex({ stats, weeklyData, recentTickets }: Pro
                             <p className="text-xs text-gray-500 dark:text-gray-400">Discord Users Logged</p>
                             <p className="text-xl font-bold text-gray-900 dark:text-white">{stats.totalUsers}</p>
                         </div>
-                        <Link href="/users" className="text-xs font-medium text-brand-500 hover:underline">View →</Link>
+                        <Link href="/users" className="text-xs font-medium text-brand-500 hover:underline">View â†’</Link>
                     </div>
                     <div className="p-4 rounded-2xl bg-white dark:bg-white/[0.03] border border-gray-200 dark:border-gray-800 flex items-center justify-between">
                         <div>
                             <p className="text-xs text-gray-500 dark:text-gray-400">Master Ships Catalog</p>
                             <p className="text-xl font-bold text-gray-900 dark:text-white">{stats.totalShips}</p>
                         </div>
-                        <Link href="/ships" className="text-xs font-medium text-brand-500 hover:underline">Manage →</Link>
+                        <Link href="/ships" className="text-xs font-medium text-brand-500 hover:underline">Manage â†’</Link>
                     </div>
                     <div className="p-4 rounded-2xl bg-white dark:bg-white/[0.03] border border-gray-200 dark:border-gray-800 flex items-center justify-between">
                         <div>
                             <p className="text-xs text-gray-500 dark:text-gray-400">Scheduled / Active Wars</p>
                             <p className="text-xl font-bold text-gray-900 dark:text-white">{stats.activeWars}</p>
                         </div>
-                        <Link href="/wars" className="text-xs font-medium text-brand-500 hover:underline">Open Wars →</Link>
+                        <Link href="/wars" className="text-xs font-medium text-brand-500 hover:underline">Open Wars â†’</Link>
                     </div>
                 </div>
 
@@ -188,7 +188,7 @@ export default function DashboardIndex({ stats, weeklyData, recentTickets }: Pro
                     <div className="p-5 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
                         <h3 className="text-base font-semibold text-gray-900 dark:text-white">Recent Verification Activity</h3>
                         <Link href="/tickets" className="text-sm font-medium text-brand-500 hover:underline">
-                            View All Tickets →
+                            View All Tickets â†’
                         </Link>
                     </div>
                     <div className="overflow-x-auto">

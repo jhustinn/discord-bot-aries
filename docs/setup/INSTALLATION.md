@@ -1,4 +1,4 @@
-# 🛠️ Step-by-Step Installation Guide (Full Laravel 12 + Inertia React Monolith)
+# ðŸ› ï¸ Step-by-Step Installation Guide (Full Laravel 13 + Inertia React Monolith)
 
 Follow these steps to install and run the entire platform from a single Laravel project at the repository root.
 

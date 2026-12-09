@@ -1,10 +1,10 @@
-# 🏛️ System Architecture — Full Laravel 12 + Inertia React Monolith
+# ðŸ›ï¸ System Architecture â€” Full Laravel 13 + Inertia React Monolith
 
-The ARIES Modern Warships platform is built as a **single-project Modern Monolith**: **Laravel 12.71.0** + **Inertia.js (React 19 + TypeScript + Tailwind CSS v4)** + **Native DiscordPHP Bot Daemon**.
+The ARIES Modern Warships platform is built as a **single-project Modern Monolith**: **Laravel 13.46.0** + **Inertia.js (React 19 + TypeScript + Tailwind CSS v4)** + **Native DiscordPHP Bot Daemon**.
 
 ---
 
-## 📐 Monolith Architecture Overview
+## ðŸ“ Monolith Architecture Overview
 
 ```mermaid
 flowchart TD
@@ -14,7 +14,7 @@ flowchart TD
         DiscordAPI["Discord REST API v10 (HTTPS)"]
     end
 
-    subgraph LaravelMonolith["Full Laravel 12 Monolith (Repository Root)"]
+    subgraph LaravelMonolith["Full Laravel 13 Monolith (Repository Root)"]
         BotDaemon["Native Bot Daemon (php artisan discord:run)"]
         DiscordRest["DiscordRestService (Direct API v10)"]
         OCR["OcrService (Gemini Vision + OCR.space)"]
@@ -47,7 +47,7 @@ flowchart TD
 
 ---
 
-## ⚡ Why Inertia.js (Zero REST API)?
+## âš¡ Why Inertia.js (Zero REST API)?
 
 1. **Server-Loaded Page Content**: Every route in [`routes/web.php`](../../routes/web.php) resolves through a Laravel Web Controller that queries PostgreSQL/Discord and returns `Inertia::render('Page/Name', [...])`. The initial HTML response already embeds the page payload (`<script data-page="app">`), eliminating empty client-side loading states and `useEffect(fetch(...))` waterfalls.
 2. **SPA Speed Without API Boilerplate**: Navigating via Inertia `<Link>` or submitting forms via `useForm` / `router.post` swaps only the page content JSON without full browser reloads.
@@ -56,7 +56,7 @@ flowchart TD
 
 ---
 
-## 🔄 Verification & Auto-OCR Sequence
+## ðŸ”„ Verification & Auto-OCR Sequence
 
 ```mermaid
 sequenceDiagram
@@ -80,6 +80,6 @@ sequenceDiagram
 
 ---
 
-## 🔒 Secure Cross-Platform TLS (`AppServiceProvider`)
+## ðŸ”’ Secure Cross-Platform TLS (`AppServiceProvider`)
 
-[`app/Providers/AppServiceProvider.php`](../../app/Providers/AppServiceProvider.php) configures `Http::globalOptions(['verify' => ...])` automatically using `CURL_CA_BUNDLE` / `SSL_CERT_FILE` when present in the environment, falling back to `composer/ca-bundle` — guaranteeing verified HTTPS requests to Discord API v10 and Google Gemini across Windows, Linux, and macOS.
+[`app/Providers/AppServiceProvider.php`](../../app/Providers/AppServiceProvider.php) configures `Http::globalOptions(['verify' => ...])` automatically using `CURL_CA_BUNDLE` / `SSL_CERT_FILE` when present in the environment, falling back to `composer/ca-bundle` â€” guaranteeing verified HTTPS requests to Discord API v10 and Google Gemini across Windows, Linux, and macOS.

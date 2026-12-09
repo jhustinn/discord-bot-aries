@@ -1,10 +1,10 @@
-# 🚀 Running the Full Laravel + Inertia React Platform
+# ðŸš€ Running the Full Laravel + Inertia React Platform
 
 Everything runs from the repository root with zero Node.js backend or REST API bridge.
 
 ---
 
-## 1. Start the Web Admin Panel (Laravel 12 + Inertia React)
+## 1. Start the Web Admin Panel (Laravel 13 + Inertia React)
 
 ```bash
 php artisan serve --port=8000

@@ -1,21 +1,21 @@
-# 📋 System Prerequisites
+# ðŸ“‹ System Prerequisites
 
-Before setting up the **ARIES Full Laravel 12 + Inertia React Monolith**, ensure your environment meets the following requirements.
+Before setting up the **ARIES Full Laravel 13 + Inertia React Monolith**, ensure your environment meets the following requirements.
 
 ---
 
-## 💻 Operating System Support
+## ðŸ’» Operating System Support
 - **Windows**: Windows 10/11 or Windows Server (PowerShell 5.1+ or 7+).
 - **Linux**: Ubuntu 20.04/22.04/24.04, Debian 11/12, or RHEL/CentOS 8+.
 - **macOS**: macOS Monterey (12.0) or newer.
 
 ---
 
-## 📦 Required Software Runtimes
+## ðŸ“¦ Required Software Runtimes
 
 | Tool / Runtime | Minimum Version | Tested Version | Purpose |
 | :--- | :--- | :--- | :--- |
-| **PHP** | `8.2.0` | `8.2.4` / `8.3.x` | Laravel 12.71.0 Web Server, Inertia Backend & Native DiscordPHP Bot |
+| **PHP** | `8.3.0` | `8.4.25` | Laravel 13.46.0 Web Server, Inertia Backend & Native DiscordPHP Bot |
 | **Composer** | `2.5.0` | `2.6.6+` | PHP package manager (`laravel/framework`, `inertiajs/inertia-laravel`, `team-reflex/discord-php`) |
 | **Node.js** | `v18.0.0` | `v20.x` / `v22.x LTS` | **Build-time only** for compiling React + Tailwind v4 assets via Vite |
 | **npm** | `v9.0.0` | `v10.x` | Frontend asset package manager |
@@ -26,7 +26,7 @@ Before setting up the **ARIES Full Laravel 12 + Inertia React Monolith**, ensure
 
 ---
 
-## 🐘 Required PHP Extensions
+## ðŸ˜ Required PHP Extensions
 
 Ensure these extensions are enabled in your `php.ini`:
 
@@ -36,7 +36,7 @@ extension=curl           ; Required for Discord REST API v10 & Gemini Vision HTT
 extension=fileinfo       ; Required for image MIME validation
 extension=gd             ; Image processing support
 extension=intl           ; Unicode string formatting
-extension=mbstring       ; Multi-byte Unicode IGN preservation (Ψ, Ω, Σ, etc.)
+extension=mbstring       ; Multi-byte Unicode IGN preservation (Î¨, Î©, Î£, etc.)
 extension=openssl        ; Required for Discord Gateway WSS & HTTPS TLS
 extension=pdo_pgsql      ; PostgreSQL driver (default)
 extension=pgsql          ; PostgreSQL native extension
@@ -53,7 +53,7 @@ php -m
 
 ---
 
-## 🔑 External Accounts & API Keys
+## ðŸ”‘ External Accounts & API Keys
 
 1. **Discord Application & Bot Token**: Created in the [Discord Developer Portal](https://discord.com/developers/applications) with **Server Members Intent** and **Message Content Intent** enabled.
 2. **Google Gemini API Key (Recommended for OCR)**: Free key from [Google AI Studio](https://aistudio.google.com/) for Gemini 1.5 Flash Vision.
