@@ -1,16 +1,18 @@
 import React from 'react';
 import { useTheme } from '../../context/ThemeContext';
+import { useLanguage } from '../../context/LanguageContext';
 
 export const ThemeToggleButton: React.FC = () => {
     const { isDark, toggleTheme } = useTheme();
+    const { t } = useLanguage();
 
     return (
         <button
             type="button"
             onClick={toggleTheme}
             className="p-2 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors"
-            title={isDark ? 'Light mode' : 'Dark mode'}
-            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={isDark ? t('common.lightMode') : t('common.darkMode')}
+            aria-label={isDark ? t('common.lightMode') : t('common.darkMode')}
         >
             {isDark ? (
                 <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>

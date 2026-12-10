@@ -1,7 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
 import { useSidebar } from '../context/SidebarContext';
+import { useLanguage } from '../context/LanguageContext';
 import { ThemeToggleButton } from '../components/common/ThemeToggleButton';
+import LanguageSwitcher from '../components/common/LanguageSwitcher';
 import NotificationDropdown from '../components/header/NotificationDropdown';
 import UserDropdown from '../components/header/UserDropdown';
 
@@ -19,6 +21,7 @@ interface AppHeaderProps {
 
 const AppHeader: React.FC<AppHeaderProps> = ({ title }) => {
     const { toggleMobileSidebar } = useSidebar();
+    const { t } = useLanguage();
     const { props } = usePage<{
         departemen?: {
             can_switch: boolean;
@@ -57,7 +60,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({ title }) => {
                     type="button"
                     onClick={toggleMobileSidebar}
                     className="md:hidden p-2 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors"
-                    aria-label="Buka Menu"
+                    aria-label="Menu"
                 >
                     <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                         <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
@@ -65,7 +68,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({ title }) => {
                 </button>
 
                 <h1 className="text-base sm:text-lg font-semibold text-gray-900 dark:text-white truncate">
-                    {title || 'Dashboard'}
+                    {title || t('nav.dashboard')}
                 </h1>
 
                 {/* Client / Departemen Switcher */}
@@ -96,7 +99,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({ title }) => {
                             {depOpen && (
                                 <div className="absolute left-0 mt-2 w-64 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-lg py-1.5 z-50">
                                     <p className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
-                                        Switch Client (Super Admin)
+                                        {t('header.switchClient')}
                                     </p>
                                     {depList.map((dep) => {
                                         const selected =
@@ -125,7 +128,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({ title }) => {
                                         onClick={() => setDepOpen(false)}
                                         className="block px-3 py-2 text-xs font-medium text-[#435ebe] dark:text-blue-400 hover:bg-gray-50 dark:hover:bg-gray-800"
                                     >
-                                        Kelola Clients / Departemen &rarr;
+                                        {t('header.manageClients')}
                                     </Link>
                                 </div>
                             )}
@@ -133,7 +136,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({ title }) => {
                     ) : (
                         <div
                             className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs font-medium text-gray-700 dark:text-gray-300"
-                            title="Akun Anda terkunci pada departemen ini"
+                            title={t('header.lockedDeptTooltip')}
                         >
                             <span className="inline-block w-2 h-2 rounded-full bg-amber-500" />
                             <span>{currentDep.name}</span>
@@ -144,8 +147,9 @@ const AppHeader: React.FC<AppHeaderProps> = ({ title }) => {
                     ))}
             </div>
 
-            {/* Right: Notifications, Theme Toggle, User Menu */}
-            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            {/* Right: Language Switcher, Notifications, Theme Toggle, User Menu */}
+            <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+                <LanguageSwitcher />
                 <NotificationDropdown />
                 <ThemeToggleButton />
                 <UserDropdown />

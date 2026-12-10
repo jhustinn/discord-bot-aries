@@ -22,6 +22,7 @@ export interface AppNotification {
 }
 
 export interface SharedPageProps {
+    locale?: 'id' | 'en';
     auth: {
         user: AuthUser | null;
     };

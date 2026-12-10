@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
 import { Head, useForm } from '@inertiajs/react';
+import { useLanguage } from '../../context/LanguageContext';
+import LanguageSwitcher from '../../components/common/LanguageSwitcher';
 
 export default function SignIn() {
+    const { t } = useLanguage();
     const [showPassword, setShowPassword] = useState(false);
     const { data, setData, post, processing, errors } = useForm({
         email: '',
@@ -24,7 +27,7 @@ export default function SignIn() {
 
     return (
         <div className="min-h-screen flex bg-white dark:bg-gray-950">
-            <Head title="Sign In" />
+            <Head title={t('auth.signIn')} />
 
             {/* Left: SpotV3 Brand Info Panel */}
             <div className="hidden lg:flex lg:w-1/2 bg-[#435ebe] text-white p-12 flex-col justify-between relative overflow-hidden">
@@ -39,12 +42,8 @@ export default function SignIn() {
                     </div>
 
                     <div className="mb-8 max-w-md">
-                        <h2 className="text-3xl font-bold mb-3 leading-tight">
-                            Kelola Discord Bot & Clan Operations
-                        </h2>
-                        <p className="text-blue-100 leading-relaxed text-sm">
-                            Monitoring verifikasi member, battle records, RBAC 1:1 Discord, serta konfigurasi bot real-time dari satu dashboard terpadu.
-                        </p>
+                        <h2 className="text-3xl font-bold mb-3 leading-tight">{t('auth.heroTitle')}</h2>
+                        <p className="text-blue-100 leading-relaxed text-sm">{t('auth.heroDesc')}</p>
                     </div>
                 </div>
 
@@ -58,7 +57,12 @@ export default function SignIn() {
             </div>
 
             {/* Right: SpotV3 Clean Login Form */}
-            <div className="w-full lg:w-1/2 flex items-center justify-center p-8 bg-white dark:bg-gray-950">
+            <div className="w-full lg:w-1/2 flex items-center justify-center p-8 bg-white dark:bg-gray-950 relative">
+                {/* Language Switcher Top-Right */}
+                <div className="absolute top-6 right-6">
+                    <LanguageSwitcher />
+                </div>
+
                 <div className="w-full max-w-sm">
                     {/* Mobile Brand Header */}
                     <div className="flex items-center justify-center gap-2.5 mb-8 lg:hidden">
@@ -70,8 +74,8 @@ export default function SignIn() {
                         <span className="text-lg font-bold text-gray-900 dark:text-white">ARIES Command</span>
                     </div>
 
-                    <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-1">Sign In</h2>
-                    <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">Masuk ke akun Anda</p>
+                    <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-1">{t('auth.signIn')}</h2>
+                    <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">{t('auth.signInDesc')}</p>
 
                     <form onSubmit={handleSubmit} className="space-y-4">
                         {errors.email && (
@@ -82,7 +86,7 @@ export default function SignIn() {
 
                         <div>
                             <label htmlFor="email" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Email
+                                {t('auth.email')}
                             </label>
                             <input
                                 id="email"
@@ -91,14 +95,14 @@ export default function SignIn() {
                                 onChange={(e) => setData('email', e.target.value)}
                                 required
                                 autoComplete="email"
-                                placeholder="email@domain.com"
+                                placeholder={t('auth.emailPlaceholder')}
                                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-md text-sm bg-white dark:bg-gray-900 text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-[#435ebe] focus:border-[#435ebe]"
                             />
                         </div>
 
                         <div>
                             <label htmlFor="password" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                                Password
+                                {t('auth.password')}
                             </label>
                             <div className="relative">
                                 <input
@@ -108,14 +112,13 @@ export default function SignIn() {
                                     onChange={(e) => setData('password', e.target.value)}
                                     required
                                     autoComplete="current-password"
-                                    placeholder="Password"
+                                    placeholder={t('auth.passwordPlaceholder')}
                                     className="w-full px-3 py-2 pr-10 border border-gray-300 dark:border-gray-700 rounded-md text-sm bg-white dark:bg-gray-900 text-gray-900 dark:text-white placeholder:text-gray-400 focus:outline-none focus:ring-1 focus:ring-[#435ebe] focus:border-[#435ebe]"
                                 />
                                 <button
                                     type="button"
                                     onClick={() => setShowPassword(!showPassword)}
                                     className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
-                                    aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
                                 >
                                     {!showPassword ? (
                                         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
@@ -139,14 +142,14 @@ export default function SignIn() {
                                     onChange={(e) => setData('remember', e.target.checked)}
                                     className="rounded border-gray-300 text-[#435ebe] focus:ring-[#435ebe]"
                                 />
-                                Ingat saya
+                                {t('auth.rememberMe')}
                             </label>
                             <button
                                 type="button"
                                 onClick={fillDefault}
                                 className="text-[#435ebe] hover:underline font-medium"
                             >
-                                Auto Fill Admin
+                                {t('auth.autoFill')}
                             </button>
                         </div>
 
@@ -155,7 +158,7 @@ export default function SignIn() {
                             disabled={processing}
                             className="w-full py-2.5 px-4 bg-[#435ebe] hover:bg-[#3a51a8] text-white text-sm font-medium rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#435ebe] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                         >
-                            {processing ? 'Loading...' : 'Sign In'}
+                            {processing ? t('auth.signingIn') : t('auth.signIn')}
                         </button>
                     </form>
                 </div>

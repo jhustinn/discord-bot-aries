@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link, usePage } from '@inertiajs/react';
 import { NAV_ITEMS } from './navConfig';
+import { useLanguage } from '../context/LanguageContext';
 
 interface BreadcrumbProps {
     pageTitle?: string;
@@ -8,17 +9,18 @@ interface BreadcrumbProps {
 
 const Breadcrumb: React.FC<BreadcrumbProps> = ({ pageTitle }) => {
     const { url } = usePage();
+    const { t } = useLanguage();
     const currentPath = url.split('?')[0];
 
-    const crumbs: { name: string; url: string | null }[] = [{ name: 'Home', url: '/' }];
+    const crumbs: { name: string; url: string | null }[] = [{ name: t('common.home'), url: '/' }];
 
     if (currentPath === '/') {
-        crumbs.push({ name: 'Dashboard', url: null });
+        crumbs.push({ name: t('nav.dashboard'), url: null });
     } else {
         let matched = false;
         for (const item of NAV_ITEMS) {
             if (item.path === currentPath) {
-                crumbs.push({ name: item.name, url: null });
+                crumbs.push({ name: t(item.labelKey), url: null });
                 matched = true;
                 break;
             }
@@ -27,8 +29,8 @@ const Breadcrumb: React.FC<BreadcrumbProps> = ({ pageTitle }) => {
                     (c) => c.path === currentPath || currentPath.startsWith(c.path + '/')
                 );
                 if (sub) {
-                    crumbs.push({ name: item.name, url: null });
-                    crumbs.push({ name: sub.name, url: null });
+                    crumbs.push({ name: t(item.labelKey), url: null });
+                    crumbs.push({ name: t(sub.labelKey), url: null });
                     matched = true;
                     break;
                 }

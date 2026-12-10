@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Head, router, useForm } from '@inertiajs/react';
 import AppLayout from '../../layout/AppLayout';
 import CustomSelect, { CustomSelectOption } from '../../components/ui/select/CustomSelect';
+import { useLanguage } from '../../context/LanguageContext';
 
 interface BotStatus {
     status: 'online' | 'connecting' | 'rest-only' | 'offline';
@@ -112,6 +113,7 @@ export default function BotMonitorIndex({
     botLogs,
     phpCliBinary,
 }: Props) {
+    const { t } = useLanguage();
     const [activeTab, setActiveTab] = useState<ActiveTab>(
         !botConfig.has_discord_token ? 'config' : 'monitor'
     );
@@ -401,10 +403,10 @@ export default function BotMonitorIndex({
                 <div className="flex flex-wrap items-center justify-between gap-4">
                     <div>
                         <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
-                            Discord Bot Studio &amp; Monitor
+                            {t('bot.title')}
                         </h1>
                         <p className="text-sm text-gray-500 dark:text-gray-400">
-                            Kelola koneksi bot, profil (nama, logo, banner, bio), slash commands &amp; fungsinya langsung dari panel ini.
+                            {t('bot.subtitle')}
                         </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -415,13 +417,13 @@ export default function BotMonitorIndex({
                                 onChange={(e) => setAutoRefresh(e.target.checked)}
                                 className="rounded border-gray-300 text-brand-500"
                             />
-                            Live Auto-Refresh
+                            {t('bot.autoRefresh')}
                         </label>
                         <button
                             onClick={() => router.reload({ only: ['botStatus', 'botLogs', 'botProfile', 'botCommands'] })}
                             className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold"
                         >
-                            🔄 Refresh
+                            🔄 {t('common.refresh')}
                         </button>
                     </div>
                 </div>
@@ -476,7 +478,7 @@ export default function BotMonitorIndex({
                                     disabled={busyAction !== null || !botConfig.has_discord_token}
                                     className="px-4 py-2 rounded-lg bg-success-600 hover:bg-success-700 disabled:opacity-50 text-white text-xs font-semibold shadow-sm"
                                 >
-                                    {busyAction === 'connect' ? '⏳ Connecting...' : '⚡ Connect Bot'}
+                                    {busyAction === 'connect' ? `⏳ ${t('bot.connecting')}` : `⚡ ${t('bot.connect')}`}
                                 </button>
                             ) : (
                                 <>
@@ -485,14 +487,14 @@ export default function BotMonitorIndex({
                                         disabled={busyAction !== null}
                                         className="px-3.5 py-2 rounded-lg bg-warning-500 hover:bg-warning-600 disabled:opacity-50 text-white text-xs font-semibold"
                                     >
-                                        {busyAction === 'restart' ? '⏳ Restarting...' : '🔄 Restart'}
+                                        {busyAction === 'restart' ? '⏳ Restarting...' : `🔄 ${t('bot.restart')}`}
                                     </button>
                                     <button
                                         onClick={() => runAction('disconnect', '/bot-monitor/disconnect')}
                                         disabled={busyAction !== null}
                                         className="px-3.5 py-2 rounded-lg bg-error-600 hover:bg-error-700 disabled:opacity-50 text-white text-xs font-semibold"
                                     >
-                                        {busyAction === 'disconnect' ? '⏳ Stopping...' : '⏹ Disconnect'}
+                                        {busyAction === 'disconnect' ? '⏳ Stopping...' : `⏹ ${t('bot.disconnect')}`}
                                     </button>
                                 </>
                             )}
@@ -508,7 +510,7 @@ export default function BotMonitorIndex({
                                 disabled={busyAction !== null || !botConfig.has_discord_token}
                                 className="px-3.5 py-2 rounded-lg border border-brand-200 dark:border-brand-700 bg-brand-50 dark:bg-brand-500/15 hover:bg-brand-100 disabled:opacity-50 text-xs font-semibold text-brand-700 dark:text-brand-300"
                             >
-                                {busyAction === 'sync' ? '⏳ Syncing...' : '✨ Sync Slash Commands'}
+                                {busyAction === 'sync' ? `⏳ ${t('bot.syncing')}` : `✨ ${t('bot.syncCommands')}`}
                             </button>
                         </div>
                     </div>
@@ -517,10 +519,10 @@ export default function BotMonitorIndex({
                     <div className="pt-3 border-t border-gray-100 dark:border-gray-800">
                         <div className="inline-flex flex-wrap gap-1 bg-gray-100 dark:bg-gray-800 p-1 rounded-lg">
                             {[
-                                { key: 'monitor', label: '📡 Monitor & Console' },
-                                { key: 'profile', label: '🎨 Profil, Logo & Bio Bot' },
-                                { key: 'commands', label: `⚡ Commands & Fungsi (${botCommands.length})` },
-                                { key: 'config', label: '🔐 Token & Server Config' },
+                                { key: 'monitor', label: `📡 ${t('bot.tabMonitor')}` },
+                                { key: 'profile', label: `🎨 ${t('bot.tabProfile')}` },
+                                { key: 'commands', label: `⚡ ${t('bot.tabCommands', { count: botCommands.length })}` },
+                                { key: 'config', label: `🔐 ${t('bot.tabConfig')}` },
                             ].map((tab) => (
                                 <button
                                     key={tab.key}
@@ -543,16 +545,16 @@ export default function BotMonitorIndex({
                     <div className="space-y-6">
                         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                             <div className="p-5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
-                                <p className="text-xs text-gray-400 uppercase font-medium">Server Terhubung</p>
+                                <p className="text-xs text-gray-400 uppercase font-medium">{t('bot.connectedServer')}</p>
                                 <p className="text-lg font-bold text-gray-900 dark:text-white mt-1 truncate">
-                                    {botStatus.guild?.name || 'Belum terhubung'}
+                                    {botStatus.guild?.name || t('bot.notConnected')}
                                 </p>
                                 <p className="text-xs text-gray-500 mt-1">
                                     {botStatus.guild ? `${botStatus.guild.memberCount} members • ${botStatus.guild.rolesCount} roles` : '—'}
                                 </p>
                             </div>
                             <div className="p-5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
-                                <p className="text-xs text-gray-400 uppercase font-medium">Channels</p>
+                                <p className="text-xs text-gray-400 uppercase font-medium">{t('bot.channels')}</p>
                                 <p className="text-2xl font-bold text-gray-900 dark:text-white mt-1">
                                     {botStatus.guild?.channels.total ?? 0}
                                 </p>
@@ -561,7 +563,7 @@ export default function BotMonitorIndex({
                                 </p>
                             </div>
                             <div className="p-5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
-                                <p className="text-xs text-gray-400 uppercase font-medium">Database Live</p>
+                                <p className="text-xs text-gray-400 uppercase font-medium">{t('bot.liveDatabase')}</p>
                                 <p className="text-2xl font-bold text-brand-500 mt-1">
                                     {botStatus.stats.verifiedPlayers} Members
                                 </p>
@@ -570,7 +572,7 @@ export default function BotMonitorIndex({
                                 </p>
                             </div>
                             <div className="p-5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
-                                <p className="text-xs text-gray-400 uppercase font-medium">Runtime</p>
+                                <p className="text-xs text-gray-400 uppercase font-medium">{t('bot.runtime')}</p>
                                 <p className="text-lg font-bold text-gray-900 dark:text-white mt-1">
                                     PHP {botStatus.system.phpVersion}
                                 </p>

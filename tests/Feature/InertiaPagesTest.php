@@ -503,4 +503,33 @@ class InertiaPagesTest extends TestCase
             'discord_bot_commands_id' => $cmd->discord_bot_commands_id,
         ]);
     }
+
+    public function test_language_switcher_switches_between_indonesian_and_english(): void
+    {
+        // Default locale is Indonesian ('id')
+        $defaultPage = $this->get('/signin');
+        $defaultPage->assertStatus(200);
+        $defaultPage->assertSee('<html lang="id">', false);
+        $defaultPage->assertSee('"locale":"id"', false);
+
+        // Switch to English ('en')
+        $switchEn = $this->post('/locale', ['locale' => 'en']);
+        $switchEn->assertRedirect();
+        $switchEn->assertSessionHas('locale', 'en');
+        $switchEn->assertCookie('app_locale', 'en');
+
+        $enPage = $this->withSession(['locale' => 'en'])->get('/signin');
+        $enPage->assertStatus(200);
+        $enPage->assertSee('<html lang="en">', false);
+        $enPage->assertSee('"locale":"en"', false);
+
+        // Switch back to Indonesian ('id')
+        $switchId = $this->post('/locale', ['locale' => 'id']);
+        $switchId->assertRedirect();
+        $switchId->assertSessionHas('locale', 'id');
+
+        // Reject unsupported locale
+        $invalid = $this->post('/locale', ['locale' => 'fr']);
+        $invalid->assertSessionHasErrors('locale');
+    }
 }

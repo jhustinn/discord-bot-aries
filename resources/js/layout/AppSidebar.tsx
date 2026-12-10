@@ -2,10 +2,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, usePage } from '@inertiajs/react';
 import { useSidebar } from '../context/SidebarContext';
+import { useLanguage } from '../context/LanguageContext';
 import { NAV_ITEMS, NavItem, SIDEBAR_ICONS } from './navConfig';
 
 const AppSidebar: React.FC = () => {
     const { isCollapsed, isMobileOpen, toggleSidebar, closeMobileSidebar } = useSidebar();
+    const { t } = useLanguage();
     const { url, props } = usePage<{
         auth?: {
             user: {
@@ -159,7 +161,7 @@ const AppSidebar: React.FC = () => {
                     type="button"
                     onClick={toggleSidebar}
                     className="hidden md:flex p-1.5 text-slate-400 hover:text-white hover:bg-white/5 rounded-md transition-colors shrink-0"
-                    title={effectiveCollapsed ? 'Expand' : 'Collapse'}
+                    title={effectiveCollapsed ? t('nav.expand') : t('nav.collapse')}
                 >
                     <svg
                         className={`w-4 h-4 transition-transform duration-300 ${effectiveCollapsed ? 'rotate-180' : ''}`}
@@ -194,13 +196,14 @@ const AppSidebar: React.FC = () => {
                         if (item.subItems) {
                             const expanded = isGroupOpen(item);
                             const hasActiveChild = item.subItems.some((c) => isActive(c.path));
+                            const groupLabel = t(item.labelKey);
 
                             return (
                                 <li key={item.id} className="relative">
                                     <button
                                         type="button"
                                         onClick={(e) => handleGroupClick(item, e)}
-                                        onMouseEnter={(e) => handleMouseEnter(item.name, e)}
+                                        onMouseEnter={(e) => handleMouseEnter(groupLabel, e)}
                                         onMouseLeave={() => setHoveredItem(null)}
                                         className={`w-full relative flex items-center px-3 py-2.5 text-sm font-medium rounded-lg transition-colors ${
                                             hasActiveChild
@@ -213,7 +216,7 @@ const AppSidebar: React.FC = () => {
                                         </svg>
                                         {!effectiveCollapsed && (
                                             <>
-                                                <span className="ml-3 flex-1 text-left truncate">{item.name}</span>
+                                                <span className="ml-3 flex-1 text-left truncate">{groupLabel}</span>
                                                 <svg
                                                     className={`w-4 h-4 transition-transform duration-200 shrink-0 ${expanded ? 'rotate-180' : ''}`}
                                                     fill="none"
@@ -244,7 +247,7 @@ const AppSidebar: React.FC = () => {
                                                                         active ? 'bg-blue-400' : 'bg-slate-500'
                                                                     }`}
                                                                 />
-                                                                <span className="truncate">{child.name}</span>
+                                                                <span className="truncate">{t(child.labelKey)}</span>
                                                             </span>
                                                             {child.badge && (
                                                                 <span className="ml-2 px-1.5 py-0.5 text-[10px] font-semibold uppercase rounded bg-[#435ebe]/30 text-blue-300 shrink-0">
@@ -262,13 +265,14 @@ const AppSidebar: React.FC = () => {
                         }
 
                         const active = isActive(item.path);
+                        const itemLabel = t(item.labelKey);
                         return (
                             <li key={item.id}>
                                 <div className="relative">
                                     <Link
                                         href={item.path || '#'}
                                         onClick={closeMobileSidebar}
-                                        onMouseEnter={(e) => handleMouseEnter(item.name, e)}
+                                        onMouseEnter={(e) => handleMouseEnter(itemLabel, e)}
                                         onMouseLeave={() => setHoveredItem(null)}
                                         className={`px-3 py-2.5 text-sm ${itemClass(active)} ${
                                             effectiveCollapsed ? 'justify-center' : ''
@@ -280,7 +284,7 @@ const AppSidebar: React.FC = () => {
                                         <svg className="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                                             <path strokeLinecap="round" strokeLinejoin="round" d={iconPath} />
                                         </svg>
-                                        {!effectiveCollapsed && <span className="ml-3 truncate">{item.name}</span>}
+                                        {!effectiveCollapsed && <span className="ml-3 truncate">{itemLabel}</span>}
                                     </Link>
                                 </div>
                             </li>
@@ -331,7 +335,7 @@ const AppSidebar: React.FC = () => {
                                 <svg className="w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                                     <path strokeLinecap="round" strokeLinejoin="round" d={SIDEBAR_ICONS[flyoutGroup.icon] || SIDEBAR_ICONS.home} />
                                 </svg>
-                                <span className="text-xs font-semibold text-white truncate">{flyoutGroup.name}</span>
+                                <span className="text-xs font-semibold text-white truncate">{t(flyoutGroup.labelKey)}</span>
                             </div>
                             <ul className="py-1 max-h-80 overflow-y-auto">
                                 {flyoutGroup.subItems.map((child) => {
@@ -352,7 +356,7 @@ const AppSidebar: React.FC = () => {
                                                         active ? 'bg-blue-400' : 'bg-slate-500'
                                                     }`}
                                                 />
-                                                <span className="truncate">{child.name}</span>
+                                                <span className="truncate">{t(child.labelKey)}</span>
                                             </Link>
                                         </li>
                                     );

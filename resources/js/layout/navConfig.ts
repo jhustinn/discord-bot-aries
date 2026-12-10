@@ -1,6 +1,7 @@
 export interface SubNavItem {
     id: string;
     name: string;
+    labelKey: string;
     path: string;
     menuKey: string;
     badge?: string;
@@ -9,6 +10,7 @@ export interface SubNavItem {
 export interface NavItem {
     id: string;
     name: string;
+    labelKey: string;
     icon: string;
     path?: string;
     menuKey?: string;
@@ -30,6 +32,7 @@ export const NAV_ITEMS: NavItem[] = [
         id: 'dashboard-home',
         icon: 'home',
         name: 'Dashboard',
+        labelKey: 'nav.dashboard',
         path: '/',
         menuKey: 'dashboard',
     },
@@ -37,48 +40,53 @@ export const NAV_ITEMS: NavItem[] = [
         id: 'global-control',
         icon: 'building',
         name: 'Global Control',
+        labelKey: 'nav.globalControl',
         superAdminOnly: true,
         subItems: [
-            { id: 'departemen', name: 'Clients / Departemen', path: '/departemen', menuKey: 'departemen', badge: 'global' },
+            { id: 'departemen', name: 'Clients / Departemen', labelKey: 'nav.departemen', path: '/departemen', menuKey: 'departemen', badge: 'global' },
         ],
     },
     {
         id: 'access-ops',
         icon: 'grid',
         name: 'Administration',
+        labelKey: 'nav.administration',
         subItems: [
-            { id: 'users', name: 'Users', path: '/users', menuKey: 'users' },
-            { id: 'roles', name: 'RBAC & Roles', path: '/roles', menuKey: 'roles', badge: '1:1' },
-            { id: 'tickets', name: 'Tickets & Logs', path: '/tickets', menuKey: 'tickets' },
+            { id: 'users', name: 'Users', labelKey: 'nav.users', path: '/users', menuKey: 'users' },
+            { id: 'roles', name: 'RBAC & Roles', labelKey: 'nav.roles', path: '/roles', menuKey: 'roles', badge: '1:1' },
+            { id: 'tickets', name: 'Tickets & Logs', labelKey: 'nav.tickets', path: '/tickets', menuKey: 'tickets' },
         ],
     },
     {
         id: 'discord',
         icon: 'discord',
         name: 'Discord',
+        labelKey: 'nav.discord',
         subItems: [
-            { id: 'bot-monitor', name: 'Bot Studio & Monitor', path: '/bot-monitor', menuKey: 'bot-monitor', badge: 'live' },
-            { id: 'discord-members', name: 'Discord Members', path: '/discord/members', menuKey: 'discord-members' },
-            { id: 'channels', name: 'Channels & Chat', path: '/channels', menuKey: 'channels' },
+            { id: 'bot-monitor', name: 'Bot Studio & Monitor', labelKey: 'nav.botMonitor', path: '/bot-monitor', menuKey: 'bot-monitor', badge: 'live' },
+            { id: 'discord-members', name: 'Discord Members', labelKey: 'nav.discordMembers', path: '/discord/members', menuKey: 'discord-members' },
+            { id: 'channels', name: 'Channels & Chat', labelKey: 'nav.channels', path: '/channels', menuKey: 'channels' },
         ],
     },
     {
         id: 'clan-ops',
         icon: 'shield',
         name: 'Clan Operations',
+        labelKey: 'nav.clanOps',
         subItems: [
-            { id: 'members', name: 'Clan Members', path: '/members', menuKey: 'members' },
-            { id: 'ships', name: 'Master Ships', path: '/ships', menuKey: 'ships' },
-            { id: 'records', name: 'Clan Records', path: '/records', menuKey: 'records' },
-            { id: 'teams', name: 'Teams', path: '/teams', menuKey: 'teams' },
-            { id: 'wars', name: 'Clan Wars', path: '/wars', menuKey: 'wars' },
-            { id: 'seasons', name: 'Seasons & Ranks', path: '/seasons', menuKey: 'seasons' },
+            { id: 'members', name: 'Clan Members', labelKey: 'nav.clanMembers', path: '/members', menuKey: 'members' },
+            { id: 'ships', name: 'Master Ships', labelKey: 'nav.ships', path: '/ships', menuKey: 'ships' },
+            { id: 'records', name: 'Clan Records', labelKey: 'nav.records', path: '/records', menuKey: 'records' },
+            { id: 'teams', name: 'Teams', labelKey: 'nav.teams', path: '/teams', menuKey: 'teams' },
+            { id: 'wars', name: 'Clan Wars', labelKey: 'nav.wars', path: '/wars', menuKey: 'wars' },
+            { id: 'seasons', name: 'Seasons & Ranks', labelKey: 'nav.seasons', path: '/seasons', menuKey: 'seasons' },
         ],
     },
     {
         id: 'settings',
         icon: 'cog',
         name: 'Settings',
+        labelKey: 'nav.settings',
         path: '/settings',
         menuKey: 'settings',
     },

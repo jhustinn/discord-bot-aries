@@ -1,9 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { router, usePage } from '@inertiajs/react';
 import { SharedPageProps } from '../../types';
+import { useLanguage } from '../../context/LanguageContext';
 
 export default function NotificationDropdown() {
     const { notifications } = usePage<SharedPageProps>().props;
+    const { t, locale } = useLanguage();
     const items = notifications?.items ?? [];
     const unreadCount = notifications?.unread_count ?? 0;
 
@@ -55,8 +57,8 @@ export default function NotificationDropdown() {
                 type="button"
                 onClick={() => setIsOpen((o) => !o)}
                 className="relative p-2 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors focus:outline-none"
-                title="Notifikasi"
-                aria-label="Notifikasi"
+                title={t('header.notifications')}
+                aria-label={t('header.notifications')}
             >
                 <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                     <path
@@ -77,10 +79,10 @@ export default function NotificationDropdown() {
                 <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl shadow-xl z-50 overflow-hidden flex flex-col max-h-[480px]">
                     <div className="px-4 py-3 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between shrink-0 bg-gray-50/60 dark:bg-gray-800/30">
                         <div className="flex items-center gap-2">
-                            <span className="text-sm font-semibold text-gray-900 dark:text-white">Notifikasi</span>
+                            <span className="text-sm font-semibold text-gray-900 dark:text-white">{t('header.notifications')}</span>
                             {unreadCount > 0 && (
                                 <span className="px-2 py-0.5 text-xs font-semibold bg-red-100 text-red-600 dark:bg-red-900/40 dark:text-red-400 rounded-full">
-                                    {unreadCount} baru
+                                    {t('header.newCount', { count: unreadCount })}
                                 </span>
                             )}
                         </div>
@@ -91,7 +93,7 @@ export default function NotificationDropdown() {
                                     onClick={handleMarkAllRead}
                                     className="text-[#435ebe] dark:text-blue-400 hover:underline font-medium"
                                 >
-                                    Tandai dibaca
+                                    {t('header.markAllRead')}
                                 </button>
                             )}
                             <button
@@ -99,7 +101,7 @@ export default function NotificationDropdown() {
                                 onClick={handleClearRead}
                                 className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
                             >
-                                Bersihkan
+                                {t('header.clearRead')}
                             </button>
                         </div>
                     </div>
@@ -116,8 +118,8 @@ export default function NotificationDropdown() {
                                         />
                                     </svg>
                                 </div>
-                                <p className="text-sm font-medium text-gray-600 dark:text-gray-300">Tidak ada notifikasi</p>
-                                <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">Semua notifikasi sudah Anda baca</p>
+                                <p className="text-sm font-medium text-gray-600 dark:text-gray-300">{t('header.noNotifications')}</p>
+                                <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">{t('header.allReadDesc')}</p>
                             </div>
                         ) : (
                             items.map((n) => (
@@ -152,7 +154,7 @@ export default function NotificationDropdown() {
                                         </p>
                                         {n.created_at && (
                                             <p className="text-[10px] text-gray-400 mt-1">
-                                                {new Date(n.created_at).toLocaleString('id-ID')}
+                                                {new Date(n.created_at).toLocaleString(locale === 'en' ? 'en-US' : 'id-ID')}
                                             </p>
                                         )}
                                     </div>
@@ -160,7 +162,7 @@ export default function NotificationDropdown() {
                                         type="button"
                                         onClick={(e) => handleDelete(e, n.id)}
                                         className="opacity-0 group-hover:opacity-100 p-1 text-gray-400 hover:text-red-500 rounded transition-opacity"
-                                        title="Hapus"
+                                        title={t('common.delete')}
                                     >
                                         <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                                             <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />

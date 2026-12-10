@@ -6,6 +6,7 @@ use App\Http\Controllers\Web\ClanController;
 use App\Http\Controllers\Web\DashboardController;
 use App\Http\Controllers\Web\DepartemenController;
 use App\Http\Controllers\Web\DiscordManagementController;
+use App\Http\Controllers\Web\LocaleController;
 use App\Http\Controllers\Web\RoleController;
 use App\Http\Controllers\Web\TicketController;
 use App\Http\Controllers\Web\UserController;
@@ -41,6 +42,9 @@ Route::get('/storage/v1/object/public/{path}', function (string $path) {
     }
     abort(404);
 })->where('path', '.*');
+
+// ─── Language Switcher (Public & Authenticated) ─────────────────────────────
+Route::post('/locale', [LocaleController::class, 'update'])->name('locale.update');
 
 // ─── Public Routes (Auth & Ticket Transcript) ───────────────────────────────
 Route::middleware('guest')->group(function () {

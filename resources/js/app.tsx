@@ -2,8 +2,9 @@ import '../css/app.css';
 import { createRoot } from 'react-dom/client';
 import { createInertiaApp } from '@inertiajs/react';
 import { ThemeProvider } from './context/ThemeContext';
+import { LanguageProvider } from './context/LanguageContext';
 
-const appName = 'ARIES Admin';
+const appName = 'ARIES Command';
 
 createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),
@@ -16,14 +17,20 @@ createInertiaApp({
         return page;
     },
     setup({ el, App, props }) {
+        const initialLocale = (props.initialPage?.props as Record<string, unknown>)?.locale as
+            | string
+            | undefined;
+
         createRoot(el).render(
             <ThemeProvider>
-                <App {...props} />
+                <LanguageProvider initialLocale={initialLocale}>
+                    <App {...props} />
+                </LanguageProvider>
             </ThemeProvider>
         );
     },
     progress: {
-        color: '#465fff',
+        color: '#435ebe',
         showSpinner: false,
     },
 });
