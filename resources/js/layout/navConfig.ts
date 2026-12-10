@@ -66,6 +66,7 @@ export const NAV_ITEMS: NavItem[] = [
         labelKey: 'nav.discord',
         subItems: [
             { id: 'bot-monitor', name: 'Bot Studio & Monitor', labelKey: 'nav.botMonitor', path: '/bot-monitor', menuKey: 'bot-monitor', badge: 'live' },
+            { id: 'discord-hooks', name: 'Event Hooks & Webhooks', labelKey: 'nav.discordHooks', path: '/discord/hooks', menuKey: 'discord-hooks', badge: 'auto' },
             { id: 'discord-members', name: 'Discord Members', labelKey: 'nav.discordMembers', path: '/discord/members', menuKey: 'discord-members' },
             { id: 'channels', name: 'Channels & Chat', labelKey: 'nav.channels', path: '/channels', menuKey: 'channels' },
         ],

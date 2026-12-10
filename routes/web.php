@@ -6,6 +6,7 @@ use App\Http\Controllers\Web\BotMonitorController;
 use App\Http\Controllers\Web\ClanController;
 use App\Http\Controllers\Web\DashboardController;
 use App\Http\Controllers\Web\DepartemenController;
+use App\Http\Controllers\Web\DiscordHookController;
 use App\Http\Controllers\Web\DiscordManagementController;
 use App\Http\Controllers\Web\LocaleController;
 use App\Http\Controllers\Web\RoleController;
@@ -155,6 +156,16 @@ Route::middleware('auth')->group(function () {
         Route::put('/bot-monitor/commands/{id}', [BotMonitorController::class, 'updateCommand'])->name('bot-monitor.commands.update');
         Route::delete('/bot-monitor/commands/{id}', [BotMonitorController::class, 'destroyCommand'])->name('bot-monitor.commands.destroy');
         Route::delete('/bot-monitor/logs', [BotMonitorController::class, 'clearLogs'])->name('bot-monitor.logs.clear');
+    });
+
+    Route::middleware('rbac:menu,discord-hooks')->group(function () {
+        Route::get('/discord/hooks', [DiscordHookController::class, 'index'])->name('discord.hooks.index');
+        Route::post('/discord/hooks', [DiscordHookController::class, 'store'])->name('discord.hooks.store');
+        Route::put('/discord/hooks/{id}', [DiscordHookController::class, 'update'])->name('discord.hooks.update');
+        Route::post('/discord/hooks/{id}/toggle', [DiscordHookController::class, 'toggle'])->name('discord.hooks.toggle');
+        Route::post('/discord/hooks/{id}/test', [DiscordHookController::class, 'test'])->name('discord.hooks.test');
+        Route::delete('/discord/hooks/logs/clear', [DiscordHookController::class, 'clearLogs'])->name('discord.hooks.logs.clear');
+        Route::delete('/discord/hooks/{id}', [DiscordHookController::class, 'destroy'])->name('discord.hooks.destroy');
     });
 
     Route::middleware('rbac:menu,discord-members')->group(function () {

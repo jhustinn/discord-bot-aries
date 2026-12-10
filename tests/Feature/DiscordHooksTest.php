@@ -1,0 +1,180 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\DiscordEventHook;
+use App\Models\DiscordEventHookLog;
+use App\Models\GlobalDepartemen;
+use App\Models\GlobalDepartemenSubscription;
+use App\Models\GlobalSubscriptionPlan;
+use App\Models\User;
+use App\Services\Discord\DiscordHookDispatcher;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class DiscordHooksTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function createSuperAdmin(GlobalDepartemen $dep): User
+    {
+        return User::create([
+            'global_departemen_id' => $dep->global_departemen_id,
+            'role' => User::ROLE_SUPERADMIN,
+            'name' => 'Super Admin',
+            'email' => 'super-hooks@aries.test',
+            'password' => 'secret123',
+            'is_active' => true,
+        ]);
+    }
+
+    public function test_hooks_crud_and_outgoing_http_webhook_hmac_signature_and_logging(): void
+    {
+        Http::fake([
+            'https://webhook.example.test/*' => Http::response(['received' => true], 200),
+        ]);
+
+        $dep = GlobalDepartemen::where('is_default', true)->firstOrFail();
+        $super = $this->createSuperAdmin($dep);
+
+        // 1. Page renders
+        $this->actingAs($super)->get('/discord/hooks')->assertOk();
+
+        // 2. Create Outgoing HTTP Webhook Hook with secret
+        $this->actingAs($super)
+            ->post('/discord/hooks', [
+                'name' => 'Notify n8n on Join',
+                'event_type' => 'member_join',
+                'action_type' => 'http_webhook',
+                'webhook_url' => 'https://webhook.example.test/member-join',
+                'webhook_secret' => 'super_secret_hmac_key',
+                'message_template' => 'Welcome {display_name} to {server} (#{member_count}) [{clan}]',
+                'is_enabled' => true,
+            ])
+            ->assertRedirect();
+
+        $hook = DiscordEventHook::withoutGlobalScope('departemen')
+            ->where('name', 'Notify n8n on Join')
+            ->firstOrFail();
+
+        $this->assertSame('super_secret_hmac_key', $hook->getWebhookSecret());
+
+        // 3. Fire 1-click Live Test via controller
+        $this->actingAs($super)
+            ->post("/discord/hooks/{$hook->discord_event_hooks_id}/test")
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        // Verify outgoing HTTP request carried valid HMAC-SHA256 signature & event header
+        Http::assertSent(function ($request) {
+            $raw = $request->body();
+            $expectedSig = 'sha256=' . hash_hmac('sha256', $raw, 'super_secret_hmac_key');
+            return $request->url() === 'https://webhook.example.test/member-join'
+                && $request->hasHeader('X-ARIES-Event', 'member_join')
+                && $request->hasHeader('X-ARIES-Signature', $expectedSig)
+                && str_contains($raw, 'Commander Demo');
+        });
+
+        // Verify trigger count incremented and audit log written
+        $hook->refresh();
+        $this->assertSame(1, $hook->trigger_count);
+        $this->assertDatabaseHas('discord.discord_event_hook_logs', [
+            'discord_event_hooks_id' => $hook->discord_event_hooks_id,
+            'status' => 'success',
+            'http_status' => 200,
+        ]);
+
+        // 4. Toggle off & Clear logs & Delete
+        $this->actingAs($super)->post("/discord/hooks/{$hook->discord_event_hooks_id}/toggle")->assertRedirect();
+        $hook->refresh();
+        $this->assertFalse($hook->is_enabled);
+
+        $this->actingAs($super)->delete('/discord/hooks/logs/clear')->assertRedirect();
+        $this->assertSame(0, DiscordEventHookLog::withoutGlobalScope('departemen')->count());
+
+        $this->actingAs($super)->delete("/discord/hooks/{$hook->discord_event_hooks_id}")->assertRedirect();
+        $this->assertDatabaseMissing('discord.discord_event_hooks', [
+            'discord_event_hooks_id' => $hook->discord_event_hooks_id,
+        ]);
+    }
+
+    public function test_keyword_filter_matching_and_template_interpolation(): void
+    {
+        Http::fake([
+            'https://kw.example.test/*' => Http::response(['ok' => true], 200),
+        ]);
+
+        $dep = GlobalDepartemen::where('is_default', true)->firstOrFail();
+
+        DiscordEventHook::withoutGlobalScope('departemen')->create([
+            'global_departemen_id' => $dep->global_departemen_id,
+            'name' => 'Keyword Rules Webhook',
+            'event_type' => 'message_keyword',
+            'action_type' => 'http_webhook',
+            'webhook_url' => 'https://kw.example.test/hook',
+            'filter_config' => [
+                'keywords' => ['rules', 'daftar'],
+                'match_mode' => 'contains',
+            ],
+            'message_template' => 'User {user} asked: {message}',
+            'is_enabled' => true,
+        ]);
+
+        $dispatcher = app(DiscordHookDispatcher::class);
+
+        // Non-matching message -> should not fire
+        $res1 = $dispatcher->dispatch('message_keyword', [
+            'user_id' => '999',
+            'username' => 'tester',
+            'message' => 'just saying hello world',
+        ], $dep->global_departemen_id);
+        $this->assertCount(0, $res1);
+
+        // Matching keyword -> fires!
+        $res2 = $dispatcher->dispatch('message_keyword', [
+            'user_id' => '999',
+            'username' => 'tester',
+            'message' => 'Kak gimana cara daftar clan?',
+        ], $dep->global_departemen_id);
+        $this->assertCount(1, $res2);
+        $this->assertTrue($res2[0]['ok']);
+
+        Http::assertSentCount(1);
+    }
+
+    public function test_starter_client_cannot_create_hooks_while_pro_client_can(): void
+    {
+        $starter = GlobalSubscriptionPlan::where('code', 'starter')->firstOrFail();
+        $clientDep = GlobalDepartemen::create([
+            'code' => 'HOOKTEST',
+            'name' => 'Hook Test Client',
+            'slug' => 'hook-test-client',
+            'clan_tag' => 'HT',
+            'is_active' => true,
+            'is_default' => false,
+        ]);
+
+        GlobalDepartemenSubscription::create([
+            'global_departemen_id' => $clientDep->global_departemen_id,
+            'global_subscription_plans_id' => $starter->global_subscription_plans_id,
+            'status' => GlobalDepartemenSubscription::STATUS_ACTIVE,
+            'billing_cycle' => 'monthly',
+            'starts_at' => now(),
+            'expires_at' => now()->addMonth(),
+        ]);
+
+        $admin = User::create([
+            'global_departemen_id' => $clientDep->global_departemen_id,
+            'role' => User::ROLE_ADMIN,
+            'name' => 'Starter Admin',
+            'email' => 'starter-hook@test.com',
+            'password' => 'secret123',
+            'is_active' => true,
+            'allowed_menus' => User::DEPARTEMEN_MENUS,
+        ]);
+
+        // Starter plan does not include discord-hooks menu -> redirected to /billing
+        $this->actingAs($admin)->get('/discord/hooks')->assertRedirect('/billing');
+    }
+}

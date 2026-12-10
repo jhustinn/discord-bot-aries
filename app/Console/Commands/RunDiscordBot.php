@@ -16,6 +16,7 @@ use App\Models\VerifiedPlayer;
 use App\Services\BattleRecordService;
 use App\Services\DepartemenContext;
 use App\Services\Discord\BotConfigService;
+use App\Services\Discord\DiscordHookDispatcher;
 use App\Services\Discord\DiscordRestService;
 use App\Services\MediaStorageService;
 use App\Services\OcrService;
@@ -49,6 +50,7 @@ class RunDiscordBot extends Command
         DepartemenContext $departemenContext,
         BotConfigService $botConfig,
         DiscordRestService $discordRest,
+        DiscordHookDispatcher $hookDispatcher,
         OcrService $ocr,
         MediaStorageService $storage,
         BattleRecordService $battleRecords
@@ -196,14 +198,15 @@ class RunDiscordBot extends Command
                 }
             });
 
-            // ─── Messages (Tickets, Submissions, Closed Lock, !ping) ─────────
-            $discord->on(Event::MESSAGE_CREATE, function (Message $message, Discord $discord) use ($departemenContext, $ocr, $storage, $battleRecords) {
+            // ─── Messages (Tickets, Submissions, Closed Lock, !ping, Keyword Hooks) ──
+            $discord->on(Event::MESSAGE_CREATE, function (Message $message, Discord $discord) use ($departemenContext, $hookDispatcher, $ocr, $storage, $battleRecords) {
                 try {
                     if ($message->author && $message->author->bot) {
                         return;
                     }
 
-                    $departemenContext->setCurrentByGuild((string) ($message->guild_id ?? ''));
+                    $guildId = (string) ($message->guild_id ?? '');
+                    $dep = $departemenContext->setCurrentByGuild($guildId);
 
                     $channelName = strtolower($message->channel->name ?? '');
                     $content = trim((string) $message->content);
@@ -235,18 +238,62 @@ class RunDiscordBot extends Command
                     // 4. Open verification ticket screenshot upload
                     if (str_starts_with($channelName, 'open-ticket-') && $message->attachments->count() > 0) {
                         $this->handleTicketVerificationMessage($message, $discord, $ocr, $storage);
+                        return;
+                    }
+
+                    // 5. Dynamic Keyword Auto-Reply / Outgoing Webhook Hooks
+                    if ($content !== '' && $dep) {
+                        $author = $message->author;
+                        $hookDispatcher->dispatch('message_keyword', [
+                            'user_id' => (string) ($author?->id ?? ''),
+                            'username' => (string) ($author?->username ?? 'Member'),
+                            'display_name' => (string) ($message->member?->nick ?: ($author?->global_name ?? $author?->username ?? 'Member')),
+                            'avatar_url' => $author?->avatar ? (string) $author->avatar : null,
+                            'guild_id' => $guildId,
+                            'server_name' => (string) ($message->guild?->name ?? 'Discord Server'),
+                            'member_count' => (int) ($message->guild?->member_count ?? 0),
+                            'channel_id' => (string) ($message->channel_id ?? ''),
+                            'channel_name' => (string) ($message->channel?->name ?? 'general'),
+                            'message' => $content,
+                        ], $dep->global_departemen_id, $guildId);
                     }
                 } catch (\Throwable $e) {
                     $this->error("Message handler error: {$e->getMessage()}");
                 }
             });
 
-            // ─── Real-Time Member Join & Update Sync into discord.discord_users ──
+            // ─── Message Deleted Audit Hook ──────────────────────────────────
+            $discord->on(Event::MESSAGE_DELETE, function ($message) use ($departemenContext, $hookDispatcher) {
+                try {
+                    $guildId = (string) ($message->guild_id ?? '');
+                    if ($guildId === '') {
+                        return;
+                    }
+                    $dep = $departemenContext->setCurrentByGuild($guildId);
+                    if (!$dep) {
+                        return;
+                    }
+                    $hookDispatcher->dispatch('message_delete', [
+                        'user_id' => (string) ($message->author?->id ?? ''),
+                        'username' => (string) ($message->author?->username ?? 'Unknown'),
+                        'display_name' => (string) ($message->author?->global_name ?? $message->author?->username ?? 'Unknown'),
+                        'guild_id' => $guildId,
+                        'server_name' => (string) ($message->guild?->name ?? 'Discord Server'),
+                        'channel_id' => (string) ($message->channel_id ?? ''),
+                        'channel_name' => (string) ($message->channel?->name ?? 'channel'),
+                        'message' => (string) ($message->content ?? '(uncached message)'),
+                    ], $dep->global_departemen_id, $guildId);
+                } catch (\Throwable $e) {
+                    $this->error("Message delete hook error: {$e->getMessage()}");
+                }
+            });
+
+            // ─── Real-Time Member Join & Update Sync + Welcome / Auto-Role / Boost Hooks ──
             $syncMemberEvent = function (Member $member) use ($departemenContext) {
                 try {
                     $user = $member->user;
                     if (!$user || empty($user->id)) {
-                        return;
+                        return null;
                     }
                     $dep = $departemenContext->setCurrentByGuild((string) ($member->guild_id ?? ''));
                     DiscordUser::withoutGlobalScope('departemen')->updateOrCreate(
@@ -260,16 +307,55 @@ class RunDiscordBot extends Command
                             'joined_at' => $member->joined_at ?? now(),
                         ]
                     );
+                    return $dep;
                 } catch (\Throwable $e) {
                     $this->error("Member sync error: {$e->getMessage()}");
+                    return null;
                 }
             };
-            $discord->on(Event::GUILD_MEMBER_ADD, fn (Member $member) => $syncMemberEvent($member));
-            $discord->on(Event::GUILD_MEMBER_UPDATE, fn (Member $member) => $syncMemberEvent($member));
 
-            // ─── Member Leave Ticket Cleanup ─────────────────────────────────
-            $discord->on(Event::GUILD_MEMBER_REMOVE, function (Member $member, Discord $discord) {
+            $discord->on(Event::GUILD_MEMBER_ADD, function (Member $member) use ($syncMemberEvent, $hookDispatcher) {
+                $dep = $syncMemberEvent($member);
+                if (!$dep || !$member->user || $member->user->bot) {
+                    return;
+                }
+                $guildId = (string) ($member->guild_id ?? '');
+                $hookDispatcher->dispatch('member_join', [
+                    'user_id' => (string) $member->user->id,
+                    'username' => (string) ($member->user->username ?? $member->user->id),
+                    'display_name' => (string) ($member->nick ?: ($member->user->global_name ?? $member->user->username ?? 'Member')),
+                    'avatar_url' => $member->user->avatar ? (string) $member->user->avatar : null,
+                    'guild_id' => $guildId,
+                    'server_name' => (string) ($member->guild?->name ?? 'Discord Server'),
+                    'server_icon' => $member->guild?->icon ? (string) $member->guild->icon : null,
+                    'member_count' => (int) ($member->guild?->member_count ?? 0),
+                ], $dep->global_departemen_id, $guildId);
+            });
+
+            $discord->on(Event::GUILD_MEMBER_UPDATE, function (Member $member, Discord $discord, ?Member $oldMember = null) use ($syncMemberEvent, $hookDispatcher) {
+                $dep = $syncMemberEvent($member);
+                if (!$dep || !$member->user || $member->user->bot) {
+                    return;
+                }
+                // Detect new Nitro Server Boost
+                if (!empty($member->premium_since) && empty($oldMember?->premium_since)) {
+                    $guildId = (string) ($member->guild_id ?? '');
+                    $hookDispatcher->dispatch('member_boost', [
+                        'user_id' => (string) $member->user->id,
+                        'username' => (string) ($member->user->username ?? $member->user->id),
+                        'display_name' => (string) ($member->nick ?: ($member->user->global_name ?? $member->user->username ?? 'Member')),
+                        'avatar_url' => $member->user->avatar ? (string) $member->user->avatar : null,
+                        'guild_id' => $guildId,
+                        'server_name' => (string) ($member->guild?->name ?? 'Discord Server'),
+                        'member_count' => (int) ($member->guild?->member_count ?? 0),
+                    ], $dep->global_departemen_id, $guildId);
+                }
+            });
+
+            // ─── Member Leave Ticket Cleanup + Farewell Hooks ────────────────
+            $discord->on(Event::GUILD_MEMBER_REMOVE, function (Member $member, Discord $discord) use ($departemenContext, $hookDispatcher) {
                 $userId = (string) $member->id;
+                $guildId = (string) ($member->guild_id ?? '');
                 if (isset($this->activeTickets[$userId])) {
                     $channelId = $this->activeTickets[$userId];
                     unset($this->activeTickets[$userId]);
@@ -278,6 +364,18 @@ class RunDiscordBot extends Command
                         $channel->sendMessage('User has left the server. Closing ticket...');
                         $discord->getLoop()->addTimer(3.0, fn () => $guild->channels->delete($channel));
                     }
+                }
+                $dep = $departemenContext->setCurrentByGuild($guildId);
+                if ($dep && $member->user && !$member->user->bot) {
+                    $hookDispatcher->dispatch('member_leave', [
+                        'user_id' => (string) $member->user->id,
+                        'username' => (string) ($member->user->username ?? $member->user->id),
+                        'display_name' => (string) ($member->nick ?: ($member->user->global_name ?? $member->user->username ?? 'Member')),
+                        'avatar_url' => $member->user->avatar ? (string) $member->user->avatar : null,
+                        'guild_id' => $guildId,
+                        'server_name' => (string) ($member->guild?->name ?? 'Discord Server'),
+                        'member_count' => (int) ($member->guild?->member_count ?? 0),
+                    ], $dep->global_departemen_id, $guildId);
                 }
             });
 

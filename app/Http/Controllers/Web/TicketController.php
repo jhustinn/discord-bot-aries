@@ -77,6 +77,17 @@ class TicketController extends Controller
             }
         }
 
+        if (in_array($validated['status'], ['APPROVED', 'REJECTED'], true)) {
+            $event = $validated['status'] === 'APPROVED' ? 'ticket_approved' : 'ticket_rejected';
+            app(\App\Services\Discord\DiscordHookDispatcher::class)->dispatch($event, [
+                'user_id' => (string) ($ticket->discord_users_id ?? ''),
+                'username' => (string) ($ticket->in_game_name ?: $ticket->discord_users_id),
+                'display_name' => (string) ($ticket->in_game_name ?: $ticket->discord_users_id),
+                'ticket_id' => (string) $ticket->verification_tickets_id,
+                'player_name' => (string) ($ticket->in_game_name ?? ''),
+            ], $ticket->global_departemen_id);
+        }
+
         return back()->with('success', "Ticket status updated to {$validated['status']}.");
     }
 

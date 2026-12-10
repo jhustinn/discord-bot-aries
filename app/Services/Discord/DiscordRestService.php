@@ -871,6 +871,30 @@ class DiscordRestService
         return $res->json();
     }
 
+    public function sendDirectMessage(string $userId, array $payload): ?array
+    {
+        if (!$this->isConfigured()) {
+            return null;
+        }
+
+        $dmRes = $this->client()->post('/users/@me/channels', [
+            'recipient_id' => $userId,
+        ]);
+
+        if (!$dmRes->successful()) {
+            $this->lastError = 'Gagal membuka DM channel: ' . ($dmRes->json('message') ?? $dmRes->status());
+            Log::warning('Discord open DM channel failed', ['user_id' => $userId, 'status' => $dmRes->status()]);
+            return null;
+        }
+
+        $dmChannelId = (string) ($dmRes->json('id') ?? '');
+        if ($dmChannelId === '') {
+            return null;
+        }
+
+        return $this->sendChannelMessage($dmChannelId, $payload);
+    }
+
     public function deleteChannelMessage(string $channelId, string $messageId): bool
     {
         if (!$this->isConfigured()) {
