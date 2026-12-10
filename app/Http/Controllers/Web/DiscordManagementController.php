@@ -195,7 +195,7 @@ class DiscordManagementController extends Controller
 
     // ─── DISCORD USERS ───────────────────────────────────────────────────────
 
-    public function users(Request $request)
+    public function users(Request $request, DiscordRestService $discord, \App\Services\DepartemenContext $depContext)
     {
         $authUser = $request->user();
         $isSuperAdmin = $authUser?->isSuperAdmin() ?? false;
@@ -209,6 +209,12 @@ class DiscordManagementController extends Controller
 
         if ($selectedDepartemenId !== '') {
             $query->where('global_departemen_id', $selectedDepartemenId);
+        }
+
+        // Auto-sync once from Discord server if table is still empty and Discord token is configured
+        if ($query->count() === 0 && $discord->isConfigured()) {
+            $targetDepId = $selectedDepartemenId ?: $depContext->currentId();
+            $this->syncMembersIntoDb($discord, $targetDepId);
         }
 
         $users = $query->get()
@@ -241,6 +247,64 @@ class DiscordManagementController extends Controller
             'departemens' => $departemens,
             'selectedDepartemenId' => $selectedDepartemenId,
             'canFilterDepartemen' => $isSuperAdmin,
+            'discordError' => $discord->getLastError(),
         ]);
+    }
+
+    public function syncUsers(Request $request, DiscordRestService $discord, \App\Services\DepartemenContext $depContext)
+    {
+        $authUser = $request->user();
+        $depId = ($authUser && $authUser->isSuperAdmin())
+            ? ((string) $request->input('global_departemen_id') ?: $depContext->currentId())
+            : $authUser?->global_departemen_id;
+
+        $count = $this->syncMembersIntoDb($discord, $depId);
+
+        if ($count === 0 && $discord->getLastError()) {
+            return back()->with('error', $discord->getLastError());
+        }
+
+        return back()->with('success', "Berhasil sinkronisasi {$count} Discord user dari server Discord.");
+    }
+
+    private function syncMembersIntoDb(DiscordRestService $discord, ?string $departemenId): int
+    {
+        $synced = 0;
+
+        try {
+            $guilds = $discord->getBotGuilds();
+            $guildId = $discord->getGuildId();
+            if (!empty($guilds)) {
+                $guildIds = collect($guilds)->pluck('id')->all();
+                if (!$guildId || !in_array((string) $guildId, $guildIds, true)) {
+                    $guildId = (string) $guilds[0]['id'];
+                }
+            }
+
+            if ($guildId) {
+                foreach ($discord->getMembers(1000, $guildId) as $m) {
+                    $uid = (string) ($m['id'] ?? '');
+                    if ($uid === '') {
+                        continue;
+                    }
+                    DiscordUser::withoutGlobalScope('departemen')->updateOrCreate(
+                        ['discord_users_id' => $uid],
+                        [
+                            'global_departemen_id' => $departemenId,
+                            'username' => $m['username'] ?? $uid,
+                            'global_name' => $m['displayName'] ?? null,
+                            'avatar' => $m['avatar'] ?? null,
+                            'is_bot' => (bool) ($m['isBot'] ?? false),
+                            'joined_at' => !empty($m['joinedAt']) ? $m['joinedAt'] : now(),
+                        ]
+                    );
+                    $synced++;
+                }
+            }
+        } catch (\Throwable) {
+            // Keep graceful fallback
+        }
+
+        return $synced;
     }
 }

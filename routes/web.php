@@ -139,14 +139,10 @@ Route::middleware('auth')->group(function () {
     });
 
     // Discord Users Directory
-    Route::get('/discord-users', [DiscordManagementController::class, 'users'])
-        ->middleware('rbac:menu,discord-users')
-        ->name('discord-users.index');
-
-    // Discord Users Directory
-    Route::get('/discord-users', [DiscordManagementController::class, 'users'])
-        ->middleware('rbac:menu,discord-users')
-        ->name('discord-users.index');
+    Route::middleware('rbac:menu,discord-users')->group(function () {
+        Route::get('/discord-users', [DiscordManagementController::class, 'users'])->name('discord-users.index');
+        Route::post('/discord-users/sync', [DiscordManagementController::class, 'syncUsers'])->name('discord-users.sync');
+    });
 
     // Clan: Ships
     Route::middleware('rbac:menu,ships')->group(function () {

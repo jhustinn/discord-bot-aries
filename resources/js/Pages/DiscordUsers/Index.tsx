@@ -25,6 +25,7 @@ interface Props {
     departemens: DepartemenOption[];
     selectedDepartemenId: string;
     canFilterDepartemen: boolean;
+    discordError?: string | null;
 }
 
 export default function DiscordUsersIndex({
@@ -32,8 +33,11 @@ export default function DiscordUsersIndex({
     departemens,
     selectedDepartemenId,
     canFilterDepartemen,
+    discordError,
 }: Props) {
     const [search, setSearch] = useState('');
+    const [showBots, setShowBots] = useState(false);
+    const [syncing, setSyncing] = useState(false);
 
     const depFilterOptions = useMemo<CustomSelectOption<string>[]>(
         () => [
@@ -58,17 +62,31 @@ export default function DiscordUsersIndex({
         );
     };
 
+    const handleSync = () => {
+        setSyncing(true);
+        router.post(
+            '/discord-users/sync',
+            selectedDepartemenId ? { global_departemen_id: selectedDepartemenId } : {},
+            {
+                preserveScroll: true,
+                onFinish: () => setSyncing(false),
+            }
+        );
+    };
+
     const filtered = useMemo(() => {
         const q = search.trim().toLowerCase();
-        if (!q) return users;
-        return users.filter(
-            (u) =>
+        return users.filter((u) => {
+            if (!showBots && u.is_bot) return false;
+            if (!q) return true;
+            return (
                 (u.username || '').toLowerCase().includes(q) ||
                 (u.global_name || '').toLowerCase().includes(q) ||
                 u.user_id.toLowerCase().includes(q) ||
                 (u.departemen?.name || '').toLowerCase().includes(q)
-        );
-    }, [users, search]);
+            );
+        });
+    }, [users, search, showBots]);
 
     return (
         <AppLayout>
@@ -79,23 +97,49 @@ export default function DiscordUsersIndex({
                     <div>
                         <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Discord Users</h1>
                         <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                            Direktori akun Discord yang tercatat melalui tiket verifikasi, sinkronisasi RBAC, dan bot (`discord.discord_users`).
+                            Direktori akun Discord dari server terhubung, tiket verifikasi, dan RBAC (`discord.discord_users`).
                         </p>
                     </div>
-                    <div className="px-4 py-2 rounded-xl bg-brand-500/10 border border-brand-500/20 text-xs font-semibold text-brand-600 dark:text-brand-400">
-                        Total: {filtered.length} Discord User
+                    <div className="flex items-center gap-2.5">
+                        <span className="px-3.5 py-2 rounded-xl bg-brand-500/10 border border-brand-500/20 text-xs font-semibold text-brand-600 dark:text-brand-400">
+                            {filtered.length} User
+                        </span>
+                        <button
+                            onClick={handleSync}
+                            disabled={syncing}
+                            className="px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold shadow-sm transition-colors disabled:opacity-50"
+                        >
+                            {syncing ? '⏳ Menyinkronkan...' : '🔄 Sync dari Discord'}
+                        </button>
                     </div>
                 </div>
 
+                {discordError && (
+                    <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-800 dark:text-amber-300">
+                        <strong>Info Discord API:</strong> {discordError}
+                    </div>
+                )}
+
                 {/* Filter & Search Bar */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-gray-900 p-4 rounded-2xl border border-gray-200 dark:border-gray-800">
-                    <input
-                        type="text"
-                        placeholder="Cari username, display name, atau Discord ID..."
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        className="px-3.5 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs text-gray-900 dark:text-white w-full sm:w-80 focus:outline-none focus:ring-2 focus:ring-brand-500"
-                    />
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                        <input
+                            type="text"
+                            placeholder="Cari username, display name, atau Discord ID..."
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            className="px-3.5 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs text-gray-900 dark:text-white w-full sm:w-80 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                        />
+                        <label className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300 cursor-pointer">
+                            <input
+                                type="checkbox"
+                                checked={showBots}
+                                onChange={(e) => setShowBots(e.target.checked)}
+                                className="rounded border-gray-300 text-brand-500"
+                            />
+                            Tampilkan Bot
+                        </label>
+                    </div>
 
                     {canFilterDepartemen && (
                         <div className="w-full sm:w-64">
@@ -131,7 +175,7 @@ export default function DiscordUsersIndex({
                                             colSpan={canFilterDepartemen ? 5 : 4}
                                             className="px-5 py-10 text-center text-sm text-gray-400"
                                         >
-                                            Belum ada Discord user tercatat.
+                                            Belum ada Discord user tercatat. Klik <strong>🔄 Sync dari Discord</strong> untuk menarik member dari server Discord.
                                         </td>
                                     </tr>
                                 ) : (
@@ -154,6 +198,11 @@ export default function DiscordUsersIndex({
                                                         </div>
                                                     )}
                                                     <span>@{u.username}</span>
+                                                    {u.is_bot && (
+                                                        <span className="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 text-[10px] font-bold">
+                                                            BOT
+                                                        </span>
+                                                    )}
                                                 </div>
                                             </td>
                                             <td className="px-5 py-3.5 text-xs text-gray-600 dark:text-gray-300">

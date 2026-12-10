@@ -315,6 +315,9 @@ class DiscordRestService
 
         $res = $this->client()->get("/guilds/{$guildId}/members", ['limit' => min($limit, 1000)]);
         if (!$res->successful()) {
+            $msg = $res->json('message') ?? "HTTP {$res->status()}";
+            $hint = $res->status() === 403 ? ' (Pastikan Server Members Intent aktif di Discord Developer Portal → Bot)' : '';
+            $this->setError("Discord API gagal mengambil member (/guilds/{$guildId}/members): {$msg}{$hint}");
             Log::warning('Discord getMembers failed', ['status' => $res->status(), 'body' => $res->body()]);
             return [];
         }
