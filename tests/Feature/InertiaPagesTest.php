@@ -561,4 +561,85 @@ class InertiaPagesTest extends TestCase
         $invalid = $this->post('/locale', ['locale' => 'fr']);
         $invalid->assertSessionHasErrors('locale');
     }
+
+    public function test_roles_sync_discord_performs_two_way_sync(): void
+    {
+        $user = User::firstOrCreate(
+            ['email' => 'admin@aries.com'],
+            [
+                'name' => 'ARIES Administrator',
+                'password' => Hash::make('admin123'),
+                'role' => User::ROLE_SUPERADMIN,
+                'is_active' => true,
+            ]
+        );
+
+        // Configure test Discord token + guild ID via BotSetting
+        app(\App\Services\Discord\BotConfigService::class)->save([
+            'discord_token' => 'test-bot-token-for-sync',
+            'guild_id' => '999000111222',
+        ]);
+
+        // Create 1 unlinked web role that should be pushed to Discord
+        $webOnlyRole = RbacRole::create([
+            'role_name' => 'Web Officer',
+            'role_slug' => 'web_officer',
+            'color' => '#16A34A',
+            'is_system' => false,
+            'is_active' => true,
+            'discord_role_id' => null,
+        ]);
+
+        // Mock Discord API v10 responses
+        \Illuminate\Support\Facades\Http::fake([
+            'https://discord.com/api/v10/guilds/999000111222/roles' => function (\Illuminate\Http\Client\Request $request) {
+                if ($request->method() === 'GET') {
+                    return \Illuminate\Support\Facades\Http::response([
+                        ['id' => '999000111222', 'name' => '@everyone', 'color' => 0, 'position' => 0, 'managed' => false],
+                        ['id' => '111001', 'name' => 'Fleet Admiral', 'color' => 0x435EBE, 'position' => 5, 'managed' => false],
+                        ['id' => '111002', 'name' => '⚡', 'color' => 0xF59E0B, 'position' => 4, 'managed' => false],
+                    ], 200);
+                }
+
+                // POST createRole
+                return \Illuminate\Support\Facades\Http::response([
+                    'id' => '222999',
+                    'name' => $request['name'] ?? 'Web Officer',
+                    'color' => $request['color'] ?? 0,
+                    'position' => 3,
+                ], 200);
+            },
+            'https://discord.com/api/v10/guilds/999000111222/members*' => \Illuminate\Support\Facades\Http::response([
+                [
+                    'user' => ['id' => '777888999', 'username' => 'captain_aries', 'global_name' => 'Captain ARIES', 'bot' => false],
+                    'roles' => ['111001'],
+                ],
+            ], 200),
+        ]);
+
+        $res = $this->actingAs($user)->post('/roles/sync-discord');
+        $res->assertRedirect();
+        $res->assertSessionHas('success');
+
+        // 1. Discord roles were pulled into Web RBAC (including emoji-only name safely slugged)
+        $this->assertDatabaseHas('auth.auth_roles', [
+            'discord_role_id' => '111001',
+            'role_name' => 'Fleet Admiral',
+        ]);
+        $this->assertDatabaseHas('auth.auth_roles', [
+            'discord_role_id' => '111002',
+            'role_name' => '⚡',
+        ]);
+
+        // 2. Unlinked Web role was pushed to Discord and linked
+        $webOnlyRole->refresh();
+        $this->assertEquals('222999', $webOnlyRole->discord_role_id);
+
+        // 3. Member role assignment synced from Discord
+        $fleetRole = RbacRole::where('discord_role_id', '111001')->firstOrFail();
+        $this->assertDatabaseHas('auth.auth_user_roles', [
+            'discord_users_id' => '777888999',
+            'auth_roles_id' => $fleetRole->auth_roles_id,
+        ]);
+    }
 }

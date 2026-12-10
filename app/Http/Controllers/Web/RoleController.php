@@ -79,6 +79,7 @@ class RoleController extends Controller
                 ];
             });
 
+        $guild = $discord->getGuild();
         $discordRoles = collect($discord->getRoles())
             ->filter(fn ($r) => ($r['name'] ?? '') !== '@everyone')
             ->values()
@@ -103,111 +104,197 @@ class RoleController extends Controller
             'discordRoles' => $discordRoles,
             'discordMembers' => $discordMembers,
             'verifiedPlayers' => $verifiedPlayers,
+            'discordSyncStatus' => [
+                'configured' => $discord->isConfigured(),
+                'guildName' => $guild['name'] ?? null,
+                'guildId' => $guild['id'] ?? $discord->getGuildId(),
+                'serverRolesCount' => count(array_filter($discordRoles, fn ($r) => empty($r['managed']))),
+                'linkedRolesCount' => $roles->whereNotNull('discord_role_id')->count(),
+                'unlinkedRolesCount' => $roles->whereNull('discord_role_id')->count(),
+                'error' => $discord->getLastError(),
+            ],
         ]);
     }
 
     public function syncDiscord(Request $request, DiscordRestService $discord)
     {
-        $discordRoles = collect($discord->getRoles())
+        if (!$discord->isConfigured()) {
+            return back()->with('error', 'Discord Bot Token belum dikonfigurasi. Atur token terlebih dahulu di halaman Bot Studio & Monitor.');
+        }
+
+        $guildId = $discord->getGuildId();
+        if (!$guildId) {
+            return back()->with('error', $discord->getLastError() ?: 'Server (Guild) ID Discord belum terdeteksi. Pastikan bot sudah di-invite ke server.');
+        }
+
+        $allServerRoles = $discord->getRoles($guildId);
+        if (empty($allServerRoles) && $discord->getLastError()) {
+            return back()->with('error', $discord->getLastError());
+        }
+
+        $validDiscordRoleIds = collect($allServerRoles)->pluck('id')->all();
+        $discordRoles = collect($allServerRoles)
             ->filter(fn ($r) => ($r['name'] ?? '') !== '@everyone' && empty($r['managed']))
             ->values();
 
         $createdWeb = 0;
+        $updatedWeb = 0;
         $createdDiscord = 0;
         $syncedMembers = 0;
+        $removedStaleAssignments = 0;
+        $warnings = [];
 
-        // 1. Pull Discord roles into Web RBAC
-        foreach ($discordRoles as $dr) {
-            $existing = RbacRole::where('discord_role_id', $dr['id'])
-                ->orWhereRaw('LOWER(role_name) = ?', [strtolower($dr['name'])])
-                ->first();
-
-            if ($existing) {
-                $existing->update([
-                    'discord_role_id' => $dr['id'],
-                    'discord_role_name' => $dr['name'],
-                    'color' => $dr['color'] !== '#99AAB5' ? $dr['color'] : ($existing->color ?: '#4F46E5'),
-                ]);
-            } else {
-                $slug = Str::slug($dr['name'], '_');
-                if (RbacRole::where('role_slug', $slug)->exists()) {
-                    $slug .= '_' . substr($dr['id'], -4);
+        try {
+            // 1. Clean up stale discord_role_id links whose roles were deleted on Discord
+            foreach (RbacRole::whereNotNull('discord_role_id')->get() as $linkedRole) {
+                if (!in_array((string) $linkedRole->discord_role_id, $validDiscordRoleIds, true)) {
+                    $linkedRole->update([
+                        'discord_role_id' => null,
+                        'discord_role_name' => null,
+                    ]);
                 }
-                RbacRole::create([
-                    'role_name' => $dr['name'],
-                    'role_slug' => $slug,
-                    'description' => "Synced from Discord role @{$dr['name']}",
-                    'is_system' => false,
-                    'is_active' => true,
-                    'discord_role_id' => $dr['id'],
-                    'discord_role_name' => $dr['name'],
-                    'color' => $dr['color'] !== '#99AAB5' ? $dr['color'] : '#4F46E5',
-                    'icon' => '🛡️',
-                ]);
-                $createdWeb++;
-            }
-        }
-
-        // 2. Push unlinked Web RBAC roles to Discord
-        foreach (RbacRole::whereNull('discord_role_id')->get() as $webRole) {
-            $newDiscordRole = $discord->createRole([
-                'name' => $webRole->role_name,
-                'color' => $webRole->color ?: '#4F46E5',
-            ]);
-            if ($newDiscordRole) {
-                $webRole->update([
-                    'discord_role_id' => $newDiscordRole['id'],
-                    'discord_role_name' => $newDiscordRole['name'],
-                ]);
-                $createdDiscord++;
-            }
-        }
-
-        // 3. Sync member role assignments from Discord
-        $rolesByDiscordId = RbacRole::whereNotNull('discord_role_id')->get()->keyBy('discord_role_id');
-        foreach ($discord->getAllMembers() as $member) {
-            if (!empty($member['isBot'])) {
-                continue;
-            }
-            $memberId = (string) ($member['id'] ?? '');
-            if ($memberId === '') {
-                continue;
             }
 
-            DiscordUser::updateOrCreate(
-                ['discord_users_id' => $memberId],
-                [
-                    'username' => $member['username'] ?? $member['displayName'] ?? $memberId,
-                    'global_name' => $member['displayName'] ?? null,
-                    'avatar' => $member['avatar'] ?? null,
-                    'is_bot' => false,
-                ]
-            );
+            // 2. Pull Discord roles into Web RBAC (grouped WHERE so BelongsToDepartemen scope is preserved!)
+            foreach ($discordRoles as $dr) {
+                $existing = RbacRole::where(function ($q) use ($dr) {
+                    $q->where('discord_role_id', $dr['id'])
+                        ->orWhereRaw('LOWER(role_name) = ?', [strtolower($dr['name'])]);
+                })->first();
 
-            foreach (($member['roles'] ?? []) as $mr) {
-                $rbacRole = $rolesByDiscordId->get($mr['id']);
-                if ($rbacRole) {
-                    $assignment = RbacUserRole::firstOrCreate(
-                        ['discord_users_id' => $memberId, 'auth_roles_id' => $rbacRole->auth_roles_id],
-                        ['assigned_by' => 'Discord Sync', 'assigned_at' => now()]
-                    );
-                    if ($assignment->wasRecentlyCreated) {
-                        $syncedMembers++;
+                if ($existing) {
+                    $updates = [
+                        'discord_role_id' => $dr['id'],
+                        'discord_role_name' => $dr['name'],
+                        'color' => ($dr['color'] ?? '#99AAB5') !== '#99AAB5'
+                            ? $dr['color']
+                            : ($existing->color ?: '#4F46E5'),
+                    ];
+                    if (!$existing->is_system && $existing->role_name !== $dr['name']) {
+                        $updates['role_name'] = $dr['name'];
+                    }
+                    $existing->update($updates);
+                    $updatedWeb++;
+                } else {
+                    $slug = Str::slug($dr['name'], '_');
+                    if ($slug === '') {
+                        $slug = 'discord_role_' . substr((string) $dr['id'], -6);
+                    }
+                    $baseSlug = $slug;
+                    $suffix = 1;
+                    while (RbacRole::where('role_slug', $slug)->exists()) {
+                        $slug = $baseSlug . '_' . ($suffix === 1 ? substr((string) $dr['id'], -4) : $suffix);
+                        $suffix++;
+                    }
+
+                    RbacRole::create([
+                        'role_name' => $dr['name'],
+                        'role_slug' => $slug,
+                        'description' => "Synced from Discord role @{$dr['name']}",
+                        'is_system' => false,
+                        'is_active' => true,
+                        'discord_role_id' => $dr['id'],
+                        'discord_role_name' => $dr['name'],
+                        'color' => ($dr['color'] ?? '#99AAB5') !== '#99AAB5' ? $dr['color'] : '#4F46E5',
+                        'icon' => '🛡️',
+                    ]);
+                    $createdWeb++;
+                }
+            }
+
+            // 3. Push unlinked Web RBAC roles to Discord
+            foreach (RbacRole::whereNull('discord_role_id')->get() as $webRole) {
+                $newDiscordRole = $discord->createRole([
+                    'name' => $webRole->role_name,
+                    'color' => $webRole->color ?: '#4F46E5',
+                ], $guildId);
+
+                if ($newDiscordRole) {
+                    $webRole->update([
+                        'discord_role_id' => $newDiscordRole['id'],
+                        'discord_role_name' => $newDiscordRole['name'],
+                    ]);
+                    $createdDiscord++;
+                } elseif ($discord->getLastError()) {
+                    $warnings[] = $discord->getLastError();
+                    // Stop pushing further roles if bot clearly lacks Manage Roles permission (403)
+                    if (str_contains($discord->getLastError(), 'Missing Permissions') || str_contains($discord->getLastError(), '403')) {
+                        break;
                     }
                 }
             }
+
+            // 4. Sync member role assignments from Discord (two-way aware)
+            $rolesByDiscordId = RbacRole::whereNotNull('discord_role_id')->get()->keyBy('discord_role_id');
+            $members = $discord->getAllMembers($guildId);
+            if (empty($members) && $discord->getLastError()) {
+                $warnings[] = $discord->getLastError();
+            }
+
+            foreach ($members as $member) {
+                if (!empty($member['isBot'])) {
+                    continue;
+                }
+                $memberId = (string) ($member['id'] ?? '');
+                if ($memberId === '') {
+                    continue;
+                }
+
+                DiscordUser::updateOrCreate(
+                    ['discord_users_id' => $memberId],
+                    [
+                        'username' => $member['username'] ?? $member['displayName'] ?? $memberId,
+                        'global_name' => $member['displayName'] ?? null,
+                        'avatar' => $member['avatar'] ?? null,
+                        'is_bot' => false,
+                    ]
+                );
+
+                $memberActiveRoleIds = [];
+                foreach (($member['roles'] ?? []) as $mr) {
+                    $rbacRole = $rolesByDiscordId->get((string) ($mr['id'] ?? ''));
+                    if ($rbacRole) {
+                        $memberActiveRoleIds[] = $rbacRole->auth_roles_id;
+                        $assignment = RbacUserRole::firstOrCreate(
+                            ['discord_users_id' => $memberId, 'auth_roles_id' => $rbacRole->auth_roles_id],
+                            ['assigned_by' => 'Discord Sync', 'assigned_at' => now()]
+                        );
+                        if ($assignment->wasRecentlyCreated) {
+                            $syncedMembers++;
+                        }
+                    }
+                }
+
+                // Prune stale Discord-synced assignments that were removed in Discord
+                $staleQuery = RbacUserRole::where('discord_users_id', $memberId)
+                    ->where('assigned_by', 'Discord Sync');
+                if (!empty($memberActiveRoleIds)) {
+                    $staleQuery->whereNotIn('auth_roles_id', $memberActiveRoleIds);
+                }
+                $removedStaleAssignments += $staleQuery->delete();
+            }
+
+            AuditLog::create([
+                'action' => 'RBAC_SYNC_DISCORD',
+                'action_category' => 'RBAC',
+                'user_id' => (string) ($request->user()?->auth_users_id ?? 'admin'),
+                'username' => $request->user()?->name ?? 'Admin',
+                'details' => compact('createdWeb', 'updatedWeb', 'createdDiscord', 'syncedMembers', 'removedStaleAssignments', 'warnings'),
+                'status' => empty($warnings) ? 'success' : 'warning',
+            ]);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('RoleController::syncDiscord failed', ['error' => $e->getMessage()]);
+            return back()->with('error', 'Gagal sinkronisasi Discord Roles: ' . $e->getMessage());
         }
 
-        AuditLog::create([
-            'action' => 'RBAC_SYNC_DISCORD',
-            'action_category' => 'RBAC',
-            'user_id' => (string) ($request->user()?->auth_users_id ?? 'admin'),
-            'username' => $request->user()?->name ?? 'Admin',
-            'details' => compact('createdWeb', 'createdDiscord', 'syncedMembers'),
-            'status' => 'success',
-        ]);
+        $summary = "Sync Discord Roles selesai! +{$createdWeb} role web baru, {$updatedWeb} diperbarui, +{$createdDiscord} role dibuat di Discord, +{$syncedMembers} member role tersinkron"
+            . ($removedStaleAssignments > 0 ? ", -{$removedStaleAssignments} role lama dihapus." : '.');
 
-        return back()->with('success', "Discord Sync complete! +{$createdWeb} web roles, +{$createdDiscord} Discord roles, +{$syncedMembers} member links.");
+        if (!empty($warnings)) {
+            return back()->with('error', $summary . ' Peringatan: ' . implode(' | ', array_unique($warnings)));
+        }
+
+        return back()->with('success', $summary);
     }
 
     public function store(Request $request, DiscordRestService $discord)

@@ -205,37 +205,47 @@ class DiscordRestService
     {
         $guildId = $guildId ?: $this->getGuildId();
         if (!$guildId || !$this->isConfigured()) {
+            $this->setError('Discord Bot Token atau Server (Guild) ID belum dikonfigurasi.');
             return [];
         }
 
-        $res = $this->client()->get("/guilds/{$guildId}/roles");
-        if (!$res->successful()) {
-            Log::warning('Discord getRoles failed', ['status' => $res->status(), 'body' => $res->body()]);
+        try {
+            $res = $this->client()->get("/guilds/{$guildId}/roles");
+            if (!$res->successful()) {
+                $msg = $res->json('message') ?? "HTTP {$res->status()}";
+                $this->setError("Gagal mengambil role dari Discord (/guilds/{$guildId}/roles): {$msg}");
+                Log::warning('Discord getRoles failed', ['status' => $res->status(), 'body' => $res->body()]);
+                return [];
+            }
+
+            $roles = collect($res->json())
+                ->sortByDesc('position')
+                ->values()
+                ->map(fn ($r) => [
+                    'id' => (string) $r['id'],
+                    'name' => $r['name'],
+                    'color' => self::intToHexColor($r['color'] ?? 0),
+                    'position' => (int) ($r['position'] ?? 0),
+                    'hoist' => (bool) ($r['hoist'] ?? false),
+                    'mentionable' => (bool) ($r['mentionable'] ?? false),
+                    'managed' => (bool) ($r['managed'] ?? false),
+                    'permissions' => (string) ($r['permissions'] ?? '0'),
+                ])
+                ->toArray();
+
+            return $roles;
+        } catch (\Throwable $e) {
+            $this->setError('Gagal menghubungi Discord API saat mengambil roles: ' . $e->getMessage());
+            Log::error('Discord getRoles exception', ['error' => $e->getMessage()]);
             return [];
         }
-
-        $roles = collect($res->json())
-            ->sortByDesc('position')
-            ->values()
-            ->map(fn ($r) => [
-                'id' => (string) $r['id'],
-                'name' => $r['name'],
-                'color' => self::intToHexColor($r['color'] ?? 0),
-                'position' => (int) ($r['position'] ?? 0),
-                'hoist' => (bool) ($r['hoist'] ?? false),
-                'mentionable' => (bool) ($r['mentionable'] ?? false),
-                'managed' => (bool) ($r['managed'] ?? false),
-                'permissions' => (string) ($r['permissions'] ?? '0'),
-            ])
-            ->toArray();
-
-        return $roles;
     }
 
     public function createRole(array $data, ?string $guildId = null): ?array
     {
         $guildId = $guildId ?: $this->getGuildId();
         if (!$guildId || !$this->isConfigured()) {
+            $this->setError('Discord Bot Token atau Guild ID belum dikonfigurasi.');
             return null;
         }
 
@@ -246,19 +256,28 @@ class DiscordRestService
             'mentionable' => (bool) ($data['mentionable'] ?? false),
         ];
 
-        $res = $this->client()->post("/guilds/{$guildId}/roles", $payload);
-        if (!$res->successful()) {
-            Log::warning('Discord createRole failed', ['status' => $res->status(), 'body' => $res->body()]);
+        try {
+            $res = $this->client()->post("/guilds/{$guildId}/roles", $payload);
+            if (!$res->successful()) {
+                $msg = $res->json('message') ?? "HTTP {$res->status()}";
+                $hint = $res->status() === 403 ? ' (Pastikan role Bot di Discord memiliki izin Manage Roles / Administrator)' : '';
+                $this->setError("Gagal membuat role '{$data['name']}' di Discord: {$msg}{$hint}");
+                Log::warning('Discord createRole failed', ['status' => $res->status(), 'body' => $res->body()]);
+                return null;
+            }
+
+            $r = $res->json();
+            return [
+                'id' => (string) $r['id'],
+                'name' => $r['name'],
+                'color' => self::intToHexColor($r['color'] ?? 0),
+                'position' => (int) ($r['position'] ?? 0),
+            ];
+        } catch (\Throwable $e) {
+            $this->setError("Error koneksi saat membuat role '{$data['name']}': " . $e->getMessage());
+            Log::error('Discord createRole exception', ['error' => $e->getMessage()]);
             return null;
         }
-
-        $r = $res->json();
-        return [
-            'id' => (string) $r['id'],
-            'name' => $r['name'],
-            'color' => self::intToHexColor($r['color'] ?? 0),
-            'position' => (int) ($r['position'] ?? 0),
-        ];
     }
 
     public function updateRole(string $roleId, array $data, ?string $guildId = null): ?array
@@ -282,13 +301,21 @@ class DiscordRestService
             $payload['mentionable'] = (bool) $data['mentionable'];
         }
 
-        $res = $this->client()->patch("/guilds/{$guildId}/roles/{$roleId}", $payload);
-        if (!$res->successful()) {
-            Log::warning('Discord updateRole failed', ['status' => $res->status(), 'body' => $res->body()]);
+        try {
+            $res = $this->client()->patch("/guilds/{$guildId}/roles/{$roleId}", $payload);
+            if (!$res->successful()) {
+                $msg = $res->json('message') ?? "HTTP {$res->status()}";
+                $this->setError("Gagal memperbarui role di Discord: {$msg}");
+                Log::warning('Discord updateRole failed', ['status' => $res->status(), 'body' => $res->body()]);
+                return null;
+            }
+
+            return $res->json();
+        } catch (\Throwable $e) {
+            $this->setError('Error koneksi saat update role di Discord: ' . $e->getMessage());
+            Log::error('Discord updateRole exception', ['error' => $e->getMessage()]);
             return null;
         }
-
-        return $res->json();
     }
 
     public function deleteRole(string $roleId, ?string $guildId = null): bool
@@ -298,8 +325,18 @@ class DiscordRestService
             return false;
         }
 
-        $res = $this->client()->delete("/guilds/{$guildId}/roles/{$roleId}");
-        return $res->successful() || $res->status() === 404;
+        try {
+            $res = $this->client()->delete("/guilds/{$guildId}/roles/{$roleId}");
+            if (!$res->successful() && $res->status() !== 404) {
+                $msg = $res->json('message') ?? "HTTP {$res->status()}";
+                $this->setError("Gagal menghapus role di Discord: {$msg}");
+                return false;
+            }
+            return true;
+        } catch (\Throwable $e) {
+            $this->setError('Error koneksi saat hapus role di Discord: ' . $e->getMessage());
+            return false;
+        }
     }
 
     // â”€â”€â”€ MEMBERS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

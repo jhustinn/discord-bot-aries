@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { router } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import AppLayout from '../../layout/AppLayout';
 import { CustomSelect, CustomSelectOption } from '../../components/ui/select/CustomSelect';
+import { useLanguage } from '../../context/LanguageContext';
 
 const COLOR_PALETTE = [
     '#DC2626', '#EA580C', '#D97706', '#16A34A', '#0D9488', '#2563EB',
@@ -66,12 +67,23 @@ interface DiscordMember {
     isBot: boolean;
 }
 
+interface DiscordSyncStatus {
+    configured: boolean;
+    guildName: string | null;
+    guildId: string | null;
+    serverRolesCount: number;
+    linkedRolesCount: number;
+    unlinkedRolesCount: number;
+    error: string | null;
+}
+
 interface Props {
     roles: RbacRole[];
     permissions: RbacPermission[];
     userAssignments: UserAssignment[];
     discordRoles: DiscordRole[];
     discordMembers: DiscordMember[];
+    discordSyncStatus?: DiscordSyncStatus;
 }
 
 export default function RolesIndex({
@@ -80,7 +92,9 @@ export default function RolesIndex({
     userAssignments,
     discordRoles,
     discordMembers,
+    discordSyncStatus,
 }: Props) {
+    const { tr } = useLanguage();
     const [activeTab, setActiveTab] = useState<'roles' | 'users'>('roles');
     const [search, setSearch] = useState('');
     const [syncing, setSyncing] = useState(false);
@@ -281,60 +295,123 @@ export default function RolesIndex({
                 <div className="flex flex-wrap items-center justify-between gap-4">
                     <div>
                         <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
-                            Unified Discord & Web Roles (1:1 RBAC)
+                            {tr('Role Discord & Web Terpadu (RBAC 1:1)', 'Unified Discord & Web Roles (1:1 RBAC)')}
                         </h1>
                         <p className="text-sm text-gray-500 dark:text-gray-400">
-                            Discord Server Roles = Web Roles • Direct Discord REST API sync from Laravel
+                            {tr(
+                                'Sinkronisasi 2 arah antara Discord Server Roles & Web RBAC langsung via Discord API v10',
+                                'Two-way sync between Discord Server Roles & Web RBAC directly via Discord API v10'
+                            )}
                         </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
                         <button
+                            type="button"
                             onClick={handleSyncDiscord}
-                            disabled={syncing}
-                            className="px-4 py-2 rounded-lg border border-brand-200 dark:border-brand-700 bg-brand-50 dark:bg-brand-500/15 text-brand-700 dark:text-brand-300 text-sm font-medium hover:bg-brand-100"
+                            disabled={syncing || (discordSyncStatus && !discordSyncStatus.configured)}
+                            className="px-4 py-2 rounded-lg border border-brand-200 dark:border-brand-700 bg-brand-50 dark:bg-brand-500/15 text-brand-700 dark:text-brand-300 text-sm font-medium hover:bg-brand-100 disabled:opacity-50 inline-flex items-center gap-2"
                         >
-                            {syncing ? 'Syncing...' : '🔄 Sync Discord Roles'}
+                            {syncing ? (
+                                <>
+                                    <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                                    </svg>
+                                    {tr('Menyinkronkan...', 'Syncing...')}
+                                </>
+                            ) : (
+                                <>🔄 {tr('Sync Discord Roles', 'Sync Discord Roles')}</>
+                            )}
                         </button>
                         {activeTab === 'roles' ? (
                             <button
+                                type="button"
                                 onClick={openCreateRole}
                                 className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium"
                             >
-                                + Create Role
+                                + {tr('Buat Role', 'Create Role')}
                             </button>
                         ) : (
                             <button
+                                type="button"
                                 onClick={() => setAssignModal(true)}
                                 className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium"
                             >
-                                + Assign Multi-Role
+                                + {tr('Assign Multi-Role', 'Assign Multi-Role')}
                             </button>
                         )}
                     </div>
                 </div>
 
+                {/* Live Discord Sync Status Strip */}
+                {discordSyncStatus && (
+                    <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-800 p-4 flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-3 text-xs">
+                            <span
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-semibold ${
+                                    discordSyncStatus.configured && discordSyncStatus.guildId
+                                        ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
+                                        : 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'
+                                }`}
+                            >
+                                <span
+                                    className={`w-1.5 h-1.5 rounded-full ${
+                                        discordSyncStatus.configured && discordSyncStatus.guildId
+                                            ? 'bg-green-500'
+                                            : 'bg-amber-500'
+                                    }`}
+                                />
+                                {discordSyncStatus.configured && discordSyncStatus.guildId
+                                    ? `${tr('Server Terhubung', 'Connected Server')}: ${discordSyncStatus.guildName || discordSyncStatus.guildId}`
+                                    : tr('Bot Discord Belum Terhubung', 'Discord Bot Not Connected')}
+                            </span>
+                            <span className="text-gray-600 dark:text-gray-300">
+                                {tr('Role Discord', 'Discord Roles')}: <strong>{discordSyncStatus.serverRolesCount}</strong>
+                            </span>
+                            <span className="text-gray-600 dark:text-gray-300">
+                                {tr('Terhubung 1:1', 'Linked 1:1')}: <strong className="text-emerald-600 dark:text-emerald-400">{discordSyncStatus.linkedRolesCount}</strong>
+                            </span>
+                            {discordSyncStatus.unlinkedRolesCount > 0 && (
+                                <span className="text-amber-600 dark:text-amber-400 font-medium">
+                                    • {discordSyncStatus.unlinkedRolesCount} {tr('role web belum terhubung ke Discord', 'web role(s) not linked to Discord')}
+                                </span>
+                            )}
+                        </div>
+                        {(!discordSyncStatus.configured || discordSyncStatus.error) && (
+                            <div className="flex items-center gap-2 text-xs text-red-600 dark:text-red-400">
+                                <span>{discordSyncStatus.error || tr('Konfigurasi token di Bot Studio terlebih dahulu.', 'Configure bot token in Bot Studio first.')}</span>
+                                <Link href="/bot-monitor" className="text-[#435ebe] font-semibold hover:underline shrink-0">
+                                    Bot Studio →
+                                </Link>
+                            </div>
+                        )}
+                    </div>
+                )}
+
                 {/* Unified 2 Tabs + Search */}
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 dark:border-gray-800 pb-3">
-                    <div className="flex gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="inline-flex gap-1 bg-gray-100 dark:bg-gray-800 p-1 rounded-lg">
                         <button
+                            type="button"
                             onClick={() => setActiveTab('roles')}
-                            className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
+                            className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${
                                 activeTab === 'roles'
-                                    ? 'bg-brand-500 text-white'
-                                    : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'
+                                    ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-sm font-semibold'
+                                    : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
                             }`}
                         >
-                            🛡️ Roles & Permissions ({roles.length})
+                            🛡️ {tr('Roles & Permissions', 'Roles & Permissions')} ({roles.length})
                         </button>
                         <button
+                            type="button"
                             onClick={() => setActiveTab('users')}
-                            className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
+                            className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${
                                 activeTab === 'users'
-                                    ? 'bg-brand-500 text-white'
-                                    : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'
+                                    ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-sm font-semibold'
+                                    : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
                             }`}
                         >
-                            👥 Member Assignments ({groupedMembers.length})
+                            👥 {tr('Assignment Member', 'Member Assignments')} ({groupedMembers.length})
                         </button>
                     </div>
 
