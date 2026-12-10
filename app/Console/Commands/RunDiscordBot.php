@@ -87,6 +87,28 @@ class RunDiscordBot extends Command
                             'is_active' => true,
                         ]
                     );
+
+                    // Sync all server members into discord.discord_users
+                    $syncedMembers = 0;
+                    foreach ($discordRest->getAllMembers((string) $guild->id) as $m) {
+                        if (empty($m['id'])) {
+                            continue;
+                        }
+                        DiscordUser::withoutGlobalScope('departemen')->updateOrCreate(
+                            ['discord_users_id' => (string) $m['id']],
+                            [
+                                'global_departemen_id' => $dep?->global_departemen_id,
+                                'username' => $m['username'] ?? (string) $m['id'],
+                                'global_name' => $m['displayName'] ?? null,
+                                'avatar' => $m['avatar'] ?? null,
+                                'is_bot' => (bool) ($m['isBot'] ?? false),
+                                'joined_at' => !empty($m['joinedAt']) ? $m['joinedAt'] : now(),
+                            ]
+                        );
+                        $syncedMembers++;
+                    }
+                    $this->line("   ✅ Synced {$syncedMembers} server member(s) into discord.discord_users");
+
                     $this->registerSlashCommands($discord->application->id, (string) $guild->id);
                 }
 
@@ -201,6 +223,32 @@ class RunDiscordBot extends Command
                     $this->error("Message handler error: {$e->getMessage()}");
                 }
             });
+
+            // ─── Real-Time Member Join & Update Sync into discord.discord_users ──
+            $syncMemberEvent = function (Member $member) use ($departemenContext) {
+                try {
+                    $user = $member->user;
+                    if (!$user || empty($user->id)) {
+                        return;
+                    }
+                    $dep = $departemenContext->setCurrentByGuild((string) ($member->guild_id ?? ''));
+                    DiscordUser::withoutGlobalScope('departemen')->updateOrCreate(
+                        ['discord_users_id' => (string) $user->id],
+                        [
+                            'global_departemen_id' => $dep?->global_departemen_id,
+                            'username' => (string) ($user->username ?? $user->id),
+                            'global_name' => $member->nick ?: ($user->global_name ?? $user->username ?? null),
+                            'avatar' => $user->avatar ? (string) $user->avatar : null,
+                            'is_bot' => (bool) ($user->bot ?? false),
+                            'joined_at' => $member->joined_at ?? now(),
+                        ]
+                    );
+                } catch (\Throwable $e) {
+                    $this->error("Member sync error: {$e->getMessage()}");
+                }
+            };
+            $discord->on(Event::GUILD_MEMBER_ADD, fn (Member $member) => $syncMemberEvent($member));
+            $discord->on(Event::GUILD_MEMBER_UPDATE, fn (Member $member) => $syncMemberEvent($member));
 
             // ─── Member Leave Ticket Cleanup ─────────────────────────────────
             $discord->on(Event::GUILD_MEMBER_REMOVE, function (Member $member, Discord $discord) {

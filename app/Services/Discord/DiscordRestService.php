@@ -304,7 +304,7 @@ class DiscordRestService
 
     // â”€â”€â”€ MEMBERS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-    public function getMembers(int $limit = 1000, ?string $guildId = null): array
+    public function getMembers(int $limit = 1000, ?string $guildId = null, ?string $after = null): array
     {
         $guildId = $guildId ?: $this->getGuildId();
         if (!$guildId || !$this->isConfigured()) {
@@ -313,7 +313,12 @@ class DiscordRestService
 
         $rolesById = collect($this->getRoles($guildId))->keyBy('id');
 
-        $res = $this->client()->get("/guilds/{$guildId}/members", ['limit' => min($limit, 1000)]);
+        $params = ['limit' => min(max($limit, 1), 1000)];
+        if ($after !== null && $after !== '') {
+            $params['after'] = $after;
+        }
+
+        $res = $this->client()->get("/guilds/{$guildId}/members", $params);
         if (!$res->successful()) {
             $msg = $res->json('message') ?? "HTTP {$res->status()}";
             $hint = $res->status() === 403 ? ' (Pastikan Server Members Intent aktif di Discord Developer Portal → Bot)' : '';
@@ -347,6 +352,45 @@ class DiscordRestService
                 'timedOutUntil' => $m['communication_disabled_until'] ?? null,
             ];
         })->values()->toArray();
+    }
+
+    /**
+     * Fetch ALL guild members using Discord cursor pagination (?limit=1000&after={lastId}).
+     */
+    public function getAllMembers(?string $guildId = null, int $maxPages = 20): array
+    {
+        $guildId = $guildId ?: $this->getGuildId();
+        if (!$guildId || !$this->isConfigured()) {
+            return [];
+        }
+
+        $all = [];
+        $after = null;
+
+        for ($page = 0; $page < $maxPages; $page++) {
+            $batch = $this->getMembers(1000, $guildId, $after);
+            if (empty($batch)) {
+                break;
+            }
+
+            foreach ($batch as $m) {
+                if (!empty($m['id'])) {
+                    $all[$m['id']] = $m;
+                }
+            }
+
+            if (count($batch) < 1000) {
+                break;
+            }
+
+            $last = end($batch);
+            $after = $last['id'] ?? null;
+            if (!$after) {
+                break;
+            }
+        }
+
+        return array_values($all);
     }
 
     public function assignMemberRole(string $userId, string $roleId, ?string $guildId = null): bool

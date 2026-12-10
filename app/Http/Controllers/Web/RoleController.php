@@ -84,7 +84,7 @@ class RoleController extends Controller
             ->values()
             ->toArray();
 
-        $discordMembers = $discord->getMembers();
+        $discordMembers = $discord->getAllMembers();
 
         $verifiedPlayers = VerifiedPlayer::orderBy('player_name')
             ->get()
@@ -165,7 +165,7 @@ class RoleController extends Controller
 
         // 3. Sync member role assignments from Discord
         $rolesByDiscordId = RbacRole::whereNotNull('discord_role_id')->get()->keyBy('discord_role_id');
-        foreach ($discord->getMembers() as $member) {
+        foreach ($discord->getAllMembers() as $member) {
             if (!empty($member['isBot'])) {
                 continue;
             }

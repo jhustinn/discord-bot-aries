@@ -14,7 +14,7 @@ class DiscordManagementController extends Controller
 
     public function members(DiscordRestService $discord)
     {
-        $members = collect($discord->getMembers())
+        $members = collect($discord->getAllMembers())
             ->filter(fn ($m) => empty($m['isBot']))
             ->values()
             ->toArray();
@@ -211,10 +211,12 @@ class DiscordManagementController extends Controller
             $query->where('global_departemen_id', $selectedDepartemenId);
         }
 
-        // Auto-sync once from Discord server if table is still empty and Discord token is configured
-        if ($query->count() === 0 && $discord->isConfigured()) {
-            $targetDepId = $selectedDepartemenId ?: $depContext->currentId();
+        // Auto-sync from Discord server every 5 minutes (or immediately if empty)
+        $targetDepId = $selectedDepartemenId ?: $depContext->currentId();
+        $syncCacheKey = 'discord_users_autosynced:' . ($targetDepId ?: 'all');
+        if ($discord->isConfigured() && ($query->count() === 0 || !\Illuminate\Support\Facades\Cache::has($syncCacheKey))) {
             $this->syncMembersIntoDb($discord, $targetDepId);
+            \Illuminate\Support\Facades\Cache::put($syncCacheKey, true, 300);
         }
 
         $users = $query->get()
@@ -273,16 +275,23 @@ class DiscordManagementController extends Controller
 
         try {
             $guilds = $discord->getBotGuilds();
-            $guildId = $discord->getGuildId();
+            $configuredGuildId = $discord->getGuildId();
+
+            $targetGuildIds = [];
             if (!empty($guilds)) {
-                $guildIds = collect($guilds)->pluck('id')->all();
-                if (!$guildId || !in_array((string) $guildId, $guildIds, true)) {
-                    $guildId = (string) $guilds[0]['id'];
+                $availableIds = collect($guilds)->pluck('id')->map(fn ($id) => (string) $id)->all();
+                if ($configuredGuildId && in_array((string) $configuredGuildId, $availableIds, true)) {
+                    $targetGuildIds = [(string) $configuredGuildId];
+                } else {
+                    // Sync ALL guilds the bot belongs to so no server user is missed
+                    $targetGuildIds = $availableIds;
                 }
+            } elseif ($configuredGuildId) {
+                $targetGuildIds = [(string) $configuredGuildId];
             }
 
-            if ($guildId) {
-                foreach ($discord->getMembers(1000, $guildId) as $m) {
+            foreach ($targetGuildIds as $guildId) {
+                foreach ($discord->getAllMembers($guildId) as $m) {
                     $uid = (string) ($m['id'] ?? '');
                     if ($uid === '') {
                         continue;
