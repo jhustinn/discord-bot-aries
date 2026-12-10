@@ -108,6 +108,10 @@ Route::middleware('auth')->group(function () {
         Route::post('/bot-monitor/test', [BotMonitorController::class, 'test'])->name('bot-monitor.test');
         Route::post('/bot-monitor/sync-commands', [BotMonitorController::class, 'syncCommands'])->name('bot-monitor.sync-commands');
         Route::post('/bot-monitor/config', [BotMonitorController::class, 'saveConfig'])->name('bot-monitor.config');
+        Route::post('/bot-monitor/profile', [BotMonitorController::class, 'updateProfile'])->name('bot-monitor.profile');
+        Route::post('/bot-monitor/commands', [BotMonitorController::class, 'storeCommand'])->name('bot-monitor.commands.store');
+        Route::put('/bot-monitor/commands/{id}', [BotMonitorController::class, 'updateCommand'])->name('bot-monitor.commands.update');
+        Route::delete('/bot-monitor/commands/{id}', [BotMonitorController::class, 'destroyCommand'])->name('bot-monitor.commands.destroy');
         Route::delete('/bot-monitor/logs', [BotMonitorController::class, 'clearLogs'])->name('bot-monitor.logs.clear');
     });
 

@@ -731,6 +731,108 @@ class DiscordRestService
         ];
     }
 
+    public function getApplicationInfo(): ?array
+    {
+        if (!$this->isConfigured()) {
+            return null;
+        }
+
+        $cached = Cache::get('discord_application_info');
+        if (is_array($cached) && !empty($cached['id'])) {
+            return $cached;
+        }
+
+        try {
+            $res = $this->client()->get('/applications/@me');
+            if (!$res->successful()) {
+                return null;
+            }
+            $data = $res->json();
+            if (is_array($data) && !empty($data['id'])) {
+                Cache::put('discord_application_info', $data, 120);
+                return $data;
+            }
+            return null;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Update live Discord Bot Profile: username, avatar (logo), banner via PATCH /users/@me
+     * and application description (bio) via PATCH /applications/@me.
+     */
+    public function updateBotProfile(array $payload): array
+    {
+        if (!$this->isConfigured()) {
+            return ['ok' => false, 'message' => 'Discord Bot Token belum dikonfigurasi.'];
+        }
+
+        $errors = [];
+        $updatedParts = [];
+
+        // 1. Update Bot User (username, avatar, banner) via PATCH /users/@me
+        $userPatch = [];
+        $currentBot = $this->getBotUser();
+
+        if (isset($payload['username']) && trim((string) $payload['username']) !== '') {
+            $newName = trim((string) $payload['username']);
+            if (!$currentBot || ($currentBot['username'] ?? '') !== $newName) {
+                $userPatch['username'] = $newName;
+            }
+        }
+        if (array_key_exists('avatar_data_uri', $payload)) {
+            $userPatch['avatar'] = $payload['avatar_data_uri']; // base64 data URI or null
+        }
+        if (array_key_exists('banner_data_uri', $payload)) {
+            $userPatch['banner'] = $payload['banner_data_uri']; // base64 data URI or null
+        }
+
+        if (!empty($userPatch)) {
+            $res = $this->client()->patch('/users/@me', $userPatch);
+            if ($res->successful()) {
+                $updatedParts[] = 'Profil Bot (Nama/Logo/Banner)';
+                Cache::forget('discord_bot_user');
+            } else {
+                $msg = $res->json('message') ?? "HTTP {$res->status()}";
+                $detail = '';
+                $errObj = $res->json('errors');
+                if (is_array($errObj)) {
+                    $detail = ' — ' . json_encode($errObj);
+                }
+                $errors[] = "Gagal update profil bot (/users/@me): {$msg}{$detail}";
+                Log::warning('Discord updateBotProfile /users/@me failed', ['status' => $res->status(), 'body' => $res->body()]);
+            }
+        }
+
+        // 2. Update Application Description / Bio via PATCH /applications/@me
+        if (array_key_exists('description', $payload)) {
+            $appPatch = ['description' => mb_substr((string) ($payload['description'] ?? ''), 0, 400)];
+            $resApp = $this->client()->patch('/applications/@me', $appPatch);
+            if ($resApp->successful()) {
+                $updatedParts[] = 'Deskripsi / Bio Bot';
+                Cache::forget('discord_application_info');
+            } else {
+                $msg = $resApp->json('message') ?? "HTTP {$resApp->status()}";
+                $errors[] = "Gagal update deskripsi (/applications/@me): {$msg}";
+                Log::warning('Discord updateBotProfile /applications/@me failed', ['status' => $resApp->status(), 'body' => $resApp->body()]);
+            }
+        }
+
+        if (!empty($errors)) {
+            return [
+                'ok' => false,
+                'message' => implode(' | ', $errors),
+            ];
+        }
+
+        $msg = !empty($updatedParts)
+            ? 'Berhasil memperbarui ' . implode(' & ', $updatedParts) . ' di Discord!'
+            : 'Pengaturan profil & status bot berhasil disimpan.';
+
+        return ['ok' => true, 'message' => $msg];
+    }
+
     public function registerSlashCommands(?string $guildId = null): array
     {
         if (!$this->isConfigured()) {
@@ -745,66 +847,29 @@ class DiscordRestService
             return ['ok' => false, 'message' => 'Gagal mendeteksi Application ID atau Guild ID.'];
         }
 
-        $shipChoices = [];
-        foreach (\App\Services\BattleRecordService::SHIP_CLASSES as $key => $meta) {
-            $shipChoices[] = ['name' => "{$meta['icon']} {$meta['name']}", 'value' => $key];
+        $depId = app(\App\Services\DepartemenContext::class)->currentId();
+        if ($depId) {
+            \App\Models\DiscordBotCommand::ensureDefaultsForDepartemen($depId);
         }
 
-        $commands = [
-            ['name' => 'verify-panel', 'description' => 'Post the verification panel in this channel', 'default_member_permissions' => '8'],
-            ['name' => 'verify-close', 'description' => 'Close, archive, and lock the current verification ticket', 'default_member_permissions' => '16'],
-            ['name' => 'verify-stats', 'description' => 'View verification statistics', 'default_member_permissions' => '8'],
-            [
-                'name' => 'rank-check',
-                'description' => 'Submit your profile screenshot for a season rank check',
-                'options' => [
-                    ['name' => 'season', 'description' => 'Season number (e.g. 14)', 'type' => 4, 'required' => true, 'min_value' => 1, 'max_value' => 100],
-                    ['name' => 'screenshot', 'description' => 'Modern Warships profile / statistics screenshot', 'type' => 11, 'required' => true],
-                ],
-            ],
-            [
-                'name' => 'rank-history',
-                'description' => 'View rank history and seasonal points progression',
-                'options' => [
-                    ['name' => 'user', 'description' => 'Member to view rank history for (default: yourself)', 'type' => 6, 'required' => false],
-                ],
-            ],
-            [
-                'name' => 'record-submit',
-                'description' => 'Submit an end-of-battle scoreboard screenshot for clan damage records',
-                'options' => [
-                    ['name' => 'screenshot', 'description' => 'Scoreboard results screenshot showing damage and ship', 'type' => 11, 'required' => true],
-                    ['name' => 'rewards_screenshot', 'description' => 'Optional: Rewards screenshot', 'type' => 11, 'required' => false],
-                    ['name' => 'ship', 'description' => 'Optional: Ship name override', 'type' => 3, 'required' => false],
-                    ['name' => 'damage', 'description' => 'Optional: Damage amount override', 'type' => 4, 'required' => false],
-                ],
-            ],
-            [
-                'name' => 'record-board',
-                'description' => 'Display the Clan Damage Leaderboard for a ship class',
-                'options' => [
-                    ['name' => 'class', 'description' => 'Ship class', 'type' => 3, 'required' => false, 'choices' => $shipChoices],
-                ],
-            ],
-            [
-                'name' => 'rbac',
-                'description' => 'Manage Clan & Server RBAC Roles, Permissions, and Discord Role sync',
-                'options' => [
-                    ['name' => 'list', 'description' => 'List all RBAC roles', 'type' => 1],
-                    ['name' => 'user', 'description' => 'View user RBAC roles & permissions', 'type' => 1, 'options' => [['name' => 'target', 'description' => 'Target user', 'type' => 6, 'required' => false]]],
-                    ['name' => 'assign', 'description' => 'Assign an RBAC role to a member', 'type' => 1, 'options' => [['name' => 'target', 'description' => 'Target member', 'type' => 6, 'required' => true], ['name' => 'role', 'description' => 'Role slug or name', 'type' => 3, 'required' => true]]],
-                    ['name' => 'revoke', 'description' => 'Revoke an RBAC role from a member', 'type' => 1, 'options' => [['name' => 'target', 'description' => 'Target member', 'type' => 6, 'required' => true], ['name' => 'role', 'description' => 'Role slug or name', 'type' => 3, 'required' => true]]],
-                    ['name' => 'link-discord', 'description' => 'Link an RBAC role to a Discord role', 'type' => 1, 'options' => [['name' => 'role', 'description' => 'RBAC role slug or name', 'type' => 3, 'required' => true], ['name' => 'discord_role', 'description' => 'Discord server role', 'type' => 8, 'required' => true]]],
-                ],
-            ],
-        ];
+        $dbCommands = \App\Models\DiscordBotCommand::where('is_enabled', true)
+            ->orderBy('is_builtin', 'desc')
+            ->orderBy('name')
+            ->get();
+
+        $commands = $dbCommands->map(fn ($cmd) => $cmd->toDiscordPayload())->values()->toArray();
 
         $res = $this->client()->put("/applications/{$appId}/guilds/{$guildId}/commands", $commands);
         if (!$res->successful()) {
-            return ['ok' => false, 'message' => "Gagal sinkronisasi slash commands (HTTP {$res->status()})."];
+            $errMsg = $res->json('message') ?? "HTTP {$res->status()}";
+            return ['ok' => false, 'message' => "Gagal sinkronisasi slash commands: {$errMsg}"];
         }
 
-        return ['ok' => true, 'count' => count($commands), 'message' => 'Berhasil mendaftarkan ' . count($commands) . " slash commands ke guild {$guildId}."];
+        return [
+            'ok' => true,
+            'count' => count($commands),
+            'message' => 'Berhasil mendaftarkan ' . count($commands) . " slash command aktif ke server Discord ({$guildId}).",
+        ];
     }
 
     public function getBotStatus(): array

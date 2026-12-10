@@ -6,6 +6,7 @@ use App\Models\BattleRecord;
 use App\Models\ClanSeason;
 use App\Models\ClanTeam;
 use App\Models\ClanWar;
+use App\Models\DiscordBotCommand;
 use App\Models\DiscordGuild;
 use App\Models\DiscordUser;
 use App\Models\GlobalDepartemen;
@@ -415,5 +416,91 @@ class InertiaPagesTest extends TestCase
 
         // 7. Super Admin can access /departemen
         $this->actingAs($superAdmin)->get('/departemen')->assertStatus(200);
+    }
+
+    public function test_bot_monitor_profile_and_commands_crud_work(): void
+    {
+        // Prevent live Discord API calls during automated test
+        config(['discord.token' => '', 'discord.guild_id' => '']);
+
+        $user = User::firstOrCreate(
+            ['email' => 'admin@aries.com'],
+            [
+                'name' => 'ARIES Administrator',
+                'password' => Hash::make('admin123'),
+                'role' => User::ROLE_SUPERADMIN,
+                'is_active' => true,
+            ]
+        );
+
+        // 1. Visiting /bot-monitor auto-seeds the 8 built-in commands for the active departemen
+        $pageRes = $this->actingAs($user)->get('/bot-monitor');
+        $pageRes->assertStatus(200);
+        $this->assertEquals(8, DiscordBotCommand::count());
+        $this->assertDatabaseHas('discord.discord_bot_commands', [
+            'name' => 'verify-panel',
+            'handler_type' => 'builtin:verify-panel',
+            'is_builtin' => true,
+        ]);
+
+        // 2. Update Bot Profile (name, description/bio, status, activity)
+        $profileRes = $this->actingAs($user)->post('/bot-monitor/profile', [
+            'username' => 'ARIES Fleet Bot',
+            'description' => 'Official Modern Warships Clan Management Bot',
+            'status' => 'dnd',
+            'activity_type' => 'competing',
+            'activity_text' => 'ARIES Clan War',
+        ]);
+        $profileRes->assertRedirect();
+        $this->assertDatabaseHas('discord.discord_bot_settings', [
+            'bot_name' => 'ARIES Fleet Bot',
+            'bot_description' => 'Official Modern Warships Clan Management Bot',
+            'bot_status' => 'dnd',
+            'bot_activity_type' => 'competing',
+            'bot_activity_text' => 'ARIES Clan War',
+        ]);
+
+        // 3. Create Custom Slash Command
+        $createRes = $this->actingAs($user)->post('/bot-monitor/commands', [
+            'name' => 'Rules Clan',
+            'description' => 'Menampilkan aturan resmi clan ARIES',
+            'handler_type' => 'reply_embed',
+            'response_template' => 'Halo {user}, patuhi aturan clan {clan}!',
+            'embed_config' => [
+                'title' => 'Aturan Clan ARIES',
+                'color' => '#4F46E5',
+                'footer' => 'ARIES Command Center',
+                'ephemeral' => false,
+            ],
+            'is_enabled' => true,
+            'sync_now' => false,
+        ]);
+        $createRes->assertRedirect();
+
+        $cmd = DiscordBotCommand::where('name', 'rules-clan')->firstOrFail();
+        $this->assertEquals('reply_embed', $cmd->handler_type);
+        $this->assertFalse($cmd->is_builtin);
+
+        // 4. Update & Rename Slash Command
+        $updateRes = $this->actingAs($user)->put('/bot-monitor/commands/' . $cmd->discord_bot_commands_id, [
+            'name' => 'aturan-clan',
+            'description' => 'Aturan resmi clan diperbarui',
+            'handler_type' => 'reply_text',
+            'response_template' => 'Aturan baru untuk {username}',
+            'is_enabled' => false,
+            'sync_now' => false,
+        ]);
+        $updateRes->assertRedirect();
+        $cmd->refresh();
+        $this->assertEquals('aturan-clan', $cmd->name);
+        $this->assertEquals('reply_text', $cmd->handler_type);
+        $this->assertFalse($cmd->is_enabled);
+
+        // 5. Delete Slash Command
+        $deleteRes = $this->actingAs($user)->delete('/bot-monitor/commands/' . $cmd->discord_bot_commands_id);
+        $deleteRes->assertRedirect();
+        $this->assertDatabaseMissing('discord.discord_bot_commands', [
+            'discord_bot_commands_id' => $cmd->discord_bot_commands_id,
+        ]);
     }
 }

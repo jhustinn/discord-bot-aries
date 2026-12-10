@@ -2,6 +2,9 @@
 
 namespace App\Console\Commands;
 
+use App\Models\BattleRecord;
+use App\Models\ClanWar;
+use App\Models\DiscordBotCommand;
 use App\Models\DiscordGuild;
 use App\Models\DiscordUser;
 use App\Models\Notification;
@@ -24,6 +27,7 @@ use Discord\Parts\Channel\Channel;
 use Discord\Parts\Channel\Message;
 use Discord\Parts\Embed\Embed;
 use Discord\Parts\Interactions\Interaction;
+use Discord\Parts\User\Activity;
 use Discord\Parts\User\Member;
 use Discord\WebSockets\Event;
 use Discord\WebSockets\Intents;
@@ -122,6 +126,7 @@ class RunDiscordBot extends Command
 
                 Cache::forget('discord_bot_connecting');
                 $this->writeHeartbeat();
+                $this->applyBotPresence($discord);
 
                 if ($this->option('test')) {
                     $this->info('Self-test completed successfully! Disconnecting...');
@@ -129,9 +134,13 @@ class RunDiscordBot extends Command
                     return;
                 }
 
-                // Periodic heartbeat every 15s + graceful stop check every 5s
+                // Periodic heartbeat every 15s + live presence refresh every 30s + graceful stop check every 5s
                 $discord->getLoop()->addPeriodicTimer(15, function () {
                     $this->writeHeartbeat();
+                });
+
+                $discord->getLoop()->addPeriodicTimer(30, function () use ($discord) {
+                    $this->applyBotPresence($discord);
                 });
 
                 $discord->getLoop()->addPeriodicTimer(5, function () use ($discord) {
@@ -161,17 +170,25 @@ class RunDiscordBot extends Command
 
                     // Application Command (type 2 = APPLICATION_COMMAND)
                     if ($interaction->type === 2) {
-                        $name = $interaction->data->name ?? '';
-                        match ($name) {
-                            'verify-panel' => $this->cmdVerifyPanel($interaction, $discord),
-                            'verify-close' => $this->cmdVerifyClose($interaction, $discord),
-                            'verify-stats' => $this->cmdVerifyStats($interaction, $discord),
-                            'rank-check' => $this->cmdRankCheck($interaction, $discord, $ocr, $storage),
-                            'rank-history' => $this->cmdRankHistory($interaction, $discord),
-                            'record-submit' => $this->cmdRecordSubmit($interaction, $discord, $ocr, $storage, $battleRecords),
-                            'record-board' => $this->cmdRecordBoard($interaction, $discord, $battleRecords),
-                            'rbac' => $this->cmdRbac($interaction, $discord, $discordRest),
-                            default => null,
+                        $name = strtolower((string) ($interaction->data->name ?? ''));
+                        $cmdRecord = DiscordBotCommand::where('name', $name)
+                            ->where('is_enabled', true)
+                            ->first();
+
+                        $handler = $cmdRecord?->handler_type ?? ("builtin:{$name}");
+
+                        match ($handler) {
+                            'builtin:verify-panel' => $this->cmdVerifyPanel($interaction, $discord),
+                            'builtin:verify-close' => $this->cmdVerifyClose($interaction, $discord),
+                            'builtin:verify-stats' => $this->cmdVerifyStats($interaction, $discord),
+                            'builtin:rank-check' => $this->cmdRankCheck($interaction, $discord, $ocr, $storage),
+                            'builtin:rank-history' => $this->cmdRankHistory($interaction, $discord),
+                            'builtin:record-submit' => $this->cmdRecordSubmit($interaction, $discord, $ocr, $storage, $battleRecords),
+                            'builtin:record-board' => $this->cmdRecordBoard($interaction, $discord, $battleRecords),
+                            'builtin:rbac' => $this->cmdRbac($interaction, $discord, $discordRest),
+                            default => $cmdRecord
+                                ? $this->executeCustomCommand($cmdRecord, $interaction, $discord, $discordRest)
+                                : null,
                         };
                     }
                 } catch (\Throwable $e) {
@@ -285,105 +302,47 @@ class RunDiscordBot extends Command
         ], 120);
     }
 
+    private function applyBotPresence(Discord $discord): void
+    {
+        try {
+            $setting = $this->botConfig?->current();
+            $status = $setting?->bot_status ?: 'online';
+            $activityTypeStr = strtolower((string) ($setting?->bot_activity_type ?: 'watching'));
+            $activityText = trim((string) ($setting?->bot_activity_text ?: 'Clan Verification & Wars'));
+
+            $typeInt = match ($activityTypeStr) {
+                'playing' => Activity::TYPE_GAME,
+                'listening' => Activity::TYPE_LISTENING,
+                'competing' => Activity::TYPE_COMPETING,
+                default => Activity::TYPE_WATCHING,
+            };
+
+            $activity = $discord->factory(Activity::class, [
+                'name' => $activityText,
+                'type' => $typeInt,
+            ]);
+
+            $discord->updatePresence($activity, false, $status);
+        } catch (\Throwable) {
+            // Presence update is non-fatal
+        }
+    }
+
     private function registerSlashCommands(string $applicationId, string $guildId): void
     {
         $token = (string) ($this->botConfig?->get('discord_token') ?? '');
-        $shipChoices = [];
-        foreach (BattleRecordService::SHIP_CLASSES as $key => $meta) {
-            $shipChoices[] = ['name' => "{$meta['icon']} {$meta['name']}", 'value' => $key];
+        $depId = app(DepartemenContext::class)->currentId();
+        if ($depId) {
+            DiscordBotCommand::ensureDefaultsForDepartemen($depId);
         }
 
-        $commands = [
-            [
-                'name' => 'verify-panel',
-                'description' => 'Post the verification panel in this channel',
-                'default_member_permissions' => '8', // Administrator
-            ],
-            [
-                'name' => 'verify-close',
-                'description' => 'Close, archive, and lock the current verification ticket',
-                'default_member_permissions' => '16', // ManageChannels
-            ],
-            [
-                'name' => 'verify-stats',
-                'description' => 'View verification statistics',
-                'default_member_permissions' => '8',
-            ],
-            [
-                'name' => 'rank-check',
-                'description' => 'Submit your profile screenshot for a season rank check',
-                'options' => [
-                    ['name' => 'season', 'description' => 'Season number (e.g. 14)', 'type' => 4, 'required' => true, 'min_value' => 1, 'max_value' => 100],
-                    ['name' => 'screenshot', 'description' => 'Modern Warships profile / statistics screenshot', 'type' => 11, 'required' => true],
-                ],
-            ],
-            [
-                'name' => 'rank-history',
-                'description' => 'View rank history and seasonal points progression',
-                'options' => [
-                    ['name' => 'user', 'description' => 'Member to view rank history for (default: yourself)', 'type' => 6, 'required' => false],
-                ],
-            ],
-            [
-                'name' => 'record-submit',
-                'description' => 'Submit an end-of-battle scoreboard screenshot for clan damage records',
-                'options' => [
-                    ['name' => 'screenshot', 'description' => 'Scoreboard results screenshot showing damage and ship', 'type' => 11, 'required' => true],
-                    ['name' => 'rewards_screenshot', 'description' => 'Optional: Rewards screenshot', 'type' => 11, 'required' => false],
-                    ['name' => 'ship', 'description' => 'Optional: Ship name override', 'type' => 3, 'required' => false],
-                    ['name' => 'damage', 'description' => 'Optional: Damage amount override', 'type' => 4, 'required' => false],
-                ],
-            ],
-            [
-                'name' => 'record-board',
-                'description' => 'Display the Clan Damage Leaderboard for a ship class',
-                'options' => [
-                    ['name' => 'class', 'description' => 'Ship class', 'type' => 3, 'required' => false, 'choices' => $shipChoices],
-                ],
-            ],
-            [
-                'name' => 'rbac',
-                'description' => 'Manage Clan & Server RBAC Roles, Permissions, and Discord Role sync',
-                'options' => [
-                    ['name' => 'list', 'description' => 'List all RBAC roles', 'type' => 1],
-                    [
-                        'name' => 'user',
-                        'description' => 'View user RBAC roles & permissions',
-                        'type' => 1,
-                        'options' => [
-                            ['name' => 'target', 'description' => 'Target user', 'type' => 6, 'required' => false],
-                        ],
-                    ],
-                    [
-                        'name' => 'assign',
-                        'description' => 'Assign an RBAC role to a member',
-                        'type' => 1,
-                        'options' => [
-                            ['name' => 'target', 'description' => 'Target member', 'type' => 6, 'required' => true],
-                            ['name' => 'role', 'description' => 'Role slug or name', 'type' => 3, 'required' => true],
-                        ],
-                    ],
-                    [
-                        'name' => 'revoke',
-                        'description' => 'Revoke an RBAC role from a member',
-                        'type' => 1,
-                        'options' => [
-                            ['name' => 'target', 'description' => 'Target member', 'type' => 6, 'required' => true],
-                            ['name' => 'role', 'description' => 'Role slug or name', 'type' => 3, 'required' => true],
-                        ],
-                    ],
-                    [
-                        'name' => 'link-discord',
-                        'description' => 'Link an RBAC role to a Discord role',
-                        'type' => 1,
-                        'options' => [
-                            ['name' => 'role', 'description' => 'RBAC role slug or name', 'type' => 3, 'required' => true],
-                            ['name' => 'discord_role', 'description' => 'Discord server role', 'type' => 8, 'required' => true],
-                        ],
-                    ],
-                ],
-            ],
-        ];
+        $commands = DiscordBotCommand::where('is_enabled', true)
+            ->orderBy('is_builtin', 'desc')
+            ->orderBy('name')
+            ->get()
+            ->map(fn (DiscordBotCommand $c) => $c->toDiscordPayload())
+            ->values()
+            ->toArray();
 
         $res = Http::withHeaders(['Authorization' => "Bot {$token}"])
             ->timeout(15)
@@ -393,6 +352,107 @@ class RunDiscordBot extends Command
             $this->info('   ✅ Registered ' . count($commands) . " slash commands for guild {$guildId}");
         } else {
             $this->warn("   ⚠️ Failed to register slash commands for guild {$guildId}: HTTP {$res->status()}");
+        }
+    }
+
+    private function executeCustomCommand(
+        DiscordBotCommand $cmd,
+        Interaction $interaction,
+        Discord $discord,
+        DiscordRestService $discordRest
+    ): void {
+        $user = $interaction->member?->user;
+        $userId = (string) ($user?->id ?? '');
+        $username = (string) ($user?->username ?? 'Member');
+        $guildName = (string) ($interaction->guild?->name ?? 'Server');
+        $dep = app(DepartemenContext::class)->current();
+        $clanName = $dep?->name ?? 'ARIES Clan';
+
+        $vars = [
+            '{user}' => $userId ? "<@{$userId}>" : $username,
+            '{username}' => $username,
+            '{server}' => $guildName,
+            '{clan}' => $clanName,
+            '{players}' => (string) VerifiedPlayer::count(),
+            '{tickets}' => (string) VerificationTicket::count(),
+            '{records}' => (string) BattleRecord::count(),
+            '{wars}' => (string) ClanWar::whereIn('status', ['SCHEDULED', 'IN_PROGRESS'])->count(),
+        ];
+
+        $interpolate = fn (?string $text) => strtr((string) $text, $vars);
+        $embedCfg = is_array($cmd->embed_config) ? $cmd->embed_config : [];
+        $actionCfg = is_array($cmd->action_config) ? $cmd->action_config : [];
+        $ephemeral = (bool) ($embedCfg['ephemeral'] ?? false);
+
+        if ($cmd->handler_type === 'reply_text') {
+            $content = $interpolate($cmd->response_template ?: "Command `/{$cmd->name}` executed!");
+            $interaction->respondWithMessage(MessageBuilder::new()->setContent($content), $ephemeral);
+            return;
+        }
+
+        if ($cmd->handler_type === 'reply_embed') {
+            $hex = ltrim((string) ($embedCfg['color'] ?? '#5865F2'), '#');
+            $colorInt = ctype_xdigit($hex) ? hexdec($hex) : 0x5865F2;
+            $embed = new Embed($discord);
+            $embed->setTitle($interpolate($embedCfg['title'] ?: $cmd->name))
+                ->setDescription($interpolate($cmd->response_template ?: $cmd->description))
+                ->setColor($colorInt)
+                ->setTimestamp();
+
+            if (!empty($embedCfg['footer'])) {
+                $embed->setFooter($interpolate($embedCfg['footer']));
+            }
+            if (!empty($embedCfg['image_url'])) {
+                $embed->setImage($embedCfg['image_url']);
+            }
+            if (!empty($embedCfg['thumbnail_url'])) {
+                $embed->setThumbnail($embedCfg['thumbnail_url']);
+            }
+
+            $interaction->respondWithMessage(MessageBuilder::new()->addEmbed($embed), $ephemeral);
+            return;
+        }
+
+        if ($cmd->handler_type === 'clan_stats') {
+            $embed = new Embed($discord);
+            $embed->setTitle("📊 {$clanName} — Live Statistics")
+                ->setColor(0x5865F2)
+                ->addFieldValues('Verified Members', $vars['{players}'], true)
+                ->addFieldValues('Total Tickets', $vars['{tickets}'], true)
+                ->addFieldValues('Battle Records', $vars['{records}'], true)
+                ->addFieldValues('Active Clan Wars', $vars['{wars}'], true)
+                ->setFooter("Powered by {$clanName} Bot")
+                ->setTimestamp();
+
+            if (!empty($cmd->response_template)) {
+                $embed->setDescription($interpolate($cmd->response_template));
+            }
+
+            $interaction->respondWithMessage(MessageBuilder::new()->addEmbed($embed), $ephemeral);
+            return;
+        }
+
+        if ($cmd->handler_type === 'assign_role') {
+            $roleId = (string) ($actionCfg['discord_role_id'] ?? '');
+            if ($roleId === '' || $userId === '') {
+                $interaction->respondWithMessage(MessageBuilder::new()->setContent('⚠️ Role tujuan belum diatur di Bot Monitor.'), true);
+                return;
+            }
+            $ok = $discordRest->assignMemberRole($userId, $roleId, (string) ($interaction->guild_id ?? ''));
+            $msg = $ok
+                ? $interpolate($cmd->response_template ?: "✅ Role <@&{$roleId}> berhasil diberikan ke {user}!")
+                : "❌ Gagal memberikan role <@&{$roleId}>. Pastikan posisi role bot berada di atas role tersebut.";
+            $interaction->respondWithMessage(MessageBuilder::new()->setContent($msg), true);
+            return;
+        }
+
+        if ($cmd->handler_type === 'send_dm') {
+            $dmText = $interpolate($cmd->response_template ?: "Halo {username}! Pesan dari {$clanName}.");
+            $user?->sendMessage(MessageBuilder::new()->setContent($dmText));
+            $interaction->respondWithMessage(
+                MessageBuilder::new()->setContent('📩 Pesan telah dikirim ke Direct Message (DM) Anda!'),
+                true
+            );
         }
     }
 

@@ -60,6 +60,13 @@ class BotConfigService
             'closed_category_id',
             'verified_role_id',
             'ocr_api_key',
+            'bot_name',
+            'bot_description',
+            'bot_avatar_url',
+            'bot_banner_url',
+            'bot_status',
+            'bot_activity_type',
+            'bot_activity_text',
         ] as $field) {
             if (array_key_exists($field, $data)) {
                 $val = trim((string) ($data[$field] ?? ''));

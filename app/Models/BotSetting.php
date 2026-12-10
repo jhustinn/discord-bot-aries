@@ -23,6 +23,13 @@ class BotSetting extends Model
         'gemini_api_key',
         'ocr_api_key',
         'auto_reconnect',
+        'bot_name',
+        'bot_description',
+        'bot_avatar_url',
+        'bot_banner_url',
+        'bot_status',
+        'bot_activity_type',
+        'bot_activity_text',
     ];
 
     protected $casts = [
