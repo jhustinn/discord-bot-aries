@@ -14,6 +14,8 @@ class BotSetting extends Model
 
     protected $fillable = [
         'global_departemen_id',
+        'label',
+        'discord_application_id',
         'discord_token',
         'guild_id',
         'welcome_channel_id',
@@ -23,6 +25,8 @@ class BotSetting extends Model
         'gemini_api_key',
         'ocr_api_key',
         'auto_reconnect',
+        'is_active',
+        'is_primary',
         'bot_name',
         'bot_description',
         'bot_avatar_url',
@@ -36,5 +40,19 @@ class BotSetting extends Model
         'discord_token' => 'encrypted',
         'gemini_api_key' => 'encrypted',
         'auto_reconnect' => 'boolean',
+        'is_active' => 'boolean',
+        'is_primary' => 'boolean',
     ];
+
+    public function servers()
+    {
+        return $this->hasMany(DiscordBotServer::class, 'discord_bot_settings_id', 'discord_bot_settings_id')
+            ->orderByDesc('is_default_server')
+            ->orderBy('server_name');
+    }
+
+    public function commands()
+    {
+        return $this->hasMany(DiscordBotCommand::class, 'discord_bot_settings_id', 'discord_bot_settings_id');
+    }
 }

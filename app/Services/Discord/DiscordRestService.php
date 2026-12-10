@@ -47,19 +47,27 @@ class DiscordRestService
         return !empty($this->token());
     }
 
+    private function cacheKey(string $base): string
+    {
+        return $base . '_' . $this->botConfig->activeBotCacheSuffix();
+    }
+
     /**
      * Fetch all guilds the bot currently belongs to (never caches empty/error responses).
      */
-    public function getBotGuilds(): array
+    public function getBotGuilds(bool $forceRefresh = false): array
     {
         if (!$this->isConfigured()) {
             $this->setError('Discord Bot Token belum dikonfigurasi. Atur token di halaman Bot Monitor.');
             return [];
         }
 
-        $cached = Cache::get('discord_bot_guilds');
-        if (is_array($cached) && count($cached) > 0) {
-            return $cached;
+        $key = $this->cacheKey('discord_bot_guilds');
+        if (!$forceRefresh) {
+            $cached = Cache::get($key);
+            if (is_array($cached) && count($cached) > 0) {
+                return $cached;
+            }
         }
 
         try {
@@ -77,10 +85,11 @@ class DiscordRestService
                 'icon' => !empty($g['icon'])
                     ? "https://cdn.discordapp.com/icons/{$g['id']}/{$g['icon']}.png?size=128"
                     : null,
+                'owner' => (bool) ($g['owner'] ?? false),
             ])->filter(fn ($g) => $g['id'] !== '')->values()->toArray();
 
             if (count($guilds) > 0) {
-                Cache::put('discord_bot_guilds', $guilds, 120);
+                Cache::put($key, $guilds, 120);
             } else {
                 $this->setError('Bot berhasil login, tetapi belum berada di server Discord mana pun. Invite bot ke server Anda terlebih dahulu.');
             }
@@ -100,7 +109,8 @@ class DiscordRestService
             return trim((string) $configured);
         }
 
-        $cached = Cache::get('discord_default_guild_id');
+        $key = $this->cacheKey('discord_default_guild_id');
+        $cached = Cache::get($key);
         if (BotConfigService::isValidSnowflake($cached)) {
             return trim((string) $cached);
         }
@@ -108,7 +118,7 @@ class DiscordRestService
         $guilds = $this->getBotGuilds();
         if (!empty($guilds[0]['id']) && BotConfigService::isValidSnowflake($guilds[0]['id'])) {
             $id = trim((string) $guilds[0]['id']);
-            Cache::put('discord_default_guild_id', $id, 300);
+            Cache::put($key, $id, 300);
             return $id;
         }
 
@@ -121,7 +131,8 @@ class DiscordRestService
             return null;
         }
 
-        $cached = Cache::get('discord_bot_user');
+        $key = $this->cacheKey('discord_bot_user');
+        $cached = Cache::get($key);
         if (is_array($cached) && !empty($cached['id'])) {
             return $cached;
         }
@@ -131,7 +142,12 @@ class DiscordRestService
             if ($res->successful()) {
                 $data = $res->json();
                 if (is_array($data) && !empty($data['id'])) {
-                    Cache::put('discord_bot_user', $data, 120);
+                    Cache::put($key, $data, 120);
+                    // Persist application/bot ID on active BotSetting if empty
+                    $botSetting = $this->botConfig->current();
+                    if ($botSetting && empty($botSetting->discord_application_id)) {
+                        $botSetting->update(['discord_application_id' => (string) $data['id']]);
+                    }
                     return $data;
                 }
             } else {
@@ -774,7 +790,8 @@ class DiscordRestService
             return null;
         }
 
-        $cached = Cache::get('discord_application_info');
+        $key = $this->cacheKey('discord_application_info');
+        $cached = Cache::get($key);
         if (is_array($cached) && !empty($cached['id'])) {
             return $cached;
         }
@@ -786,7 +803,7 @@ class DiscordRestService
             }
             $data = $res->json();
             if (is_array($data) && !empty($data['id'])) {
-                Cache::put('discord_application_info', $data, 120);
+                Cache::put($key, $data, 120);
                 return $data;
             }
             return null;
@@ -830,7 +847,7 @@ class DiscordRestService
                 $res = $this->client()->timeout(30)->patch('/users/@me', $userPatch);
                 if ($res->successful()) {
                     $updatedParts[] = 'Profil Bot (Nama/Logo/Banner)';
-                    Cache::forget('discord_bot_user');
+                    $this->botConfig->clearDiscordCache();
                 } else {
                     $msg = $res->json('message') ?? "HTTP {$res->status()}";
                     $detail = '';
@@ -854,7 +871,7 @@ class DiscordRestService
                 $resApp = $this->client()->timeout(20)->patch('/applications/@me', $appPatch);
                 if ($resApp->successful()) {
                     $updatedParts[] = 'Deskripsi / Bio Bot';
-                    Cache::forget('discord_application_info');
+                    $this->botConfig->clearDiscordCache();
                 } else {
                     $msg = $resApp->json('message') ?? "HTTP {$resApp->status()}";
                     $errors[] = "Gagal update deskripsi (/applications/@me): {$msg}";
@@ -888,10 +905,38 @@ class DiscordRestService
 
         $bot = $this->getBotUser();
         $appId = $bot['id'] ?? null;
-        $guildId = $guildId ?: $this->getGuildId();
 
-        if (!$appId || !$guildId) {
-            return ['ok' => false, 'message' => 'Gagal mendeteksi Application ID atau Guild ID.'];
+        if (!$appId) {
+            return ['ok' => false, 'message' => 'Gagal mendeteksi Application ID bot.'];
+        }
+
+        // Resolve target guild IDs: explicit single guild, OR all active assigned servers of this bot, OR fallback guildId
+        $targetGuildIds = [];
+        if ($guildId && BotConfigService::isValidSnowflake($guildId)) {
+            $targetGuildIds = [$guildId];
+        } else {
+            $activeBot = $this->botConfig->current();
+            if ($activeBot) {
+                $assignedIds = \App\Models\DiscordBotServer::where('discord_bot_settings_id', $activeBot->discord_bot_settings_id)
+                    ->where('is_active', true)
+                    ->pluck('discord_guilds_id')
+                    ->filter(fn ($id) => BotConfigService::isValidSnowflake($id))
+                    ->values()
+                    ->all();
+                if (!empty($assignedIds)) {
+                    $targetGuildIds = $assignedIds;
+                }
+            }
+            if (empty($targetGuildIds)) {
+                $fallback = $this->getGuildId();
+                if ($fallback) {
+                    $targetGuildIds = [$fallback];
+                }
+            }
+        }
+
+        if (empty($targetGuildIds)) {
+            return ['ok' => false, 'message' => 'Belum ada Server (Guild) Discord yang di-assign ke bot ini.'];
         }
 
         $depId = app(\App\Services\DepartemenContext::class)->currentId();
@@ -906,16 +951,39 @@ class DiscordRestService
 
         $commands = $dbCommands->map(fn ($cmd) => $cmd->toDiscordPayload())->values()->toArray();
 
-        $res = $this->client()->put("/applications/{$appId}/guilds/{$guildId}/commands", $commands);
-        if (!$res->successful()) {
-            $errMsg = $res->json('message') ?? "HTTP {$res->status()}";
-            return ['ok' => false, 'message' => "Gagal sinkronisasi slash commands: {$errMsg}"];
+        $okCount = 0;
+        $errors = [];
+        foreach ($targetGuildIds as $gid) {
+            try {
+                $res = $this->client()->put("/applications/{$appId}/guilds/{$gid}/commands", $commands);
+                if ($res->successful()) {
+                    $okCount++;
+                } else {
+                    $errMsg = $res->json('message') ?? "HTTP {$res->status()}";
+                    $errors[] = "Server {$gid}: {$errMsg}";
+                }
+            } catch (\Throwable $e) {
+                $errors[] = "Server {$gid}: {$e->getMessage()}";
+            }
+        }
+
+        if ($okCount === 0) {
+            return [
+                'ok' => false,
+                'message' => 'Gagal sinkronisasi slash commands: ' . implode(' | ', $errors),
+            ];
+        }
+
+        $msg = 'Berhasil mendaftarkan ' . count($commands) . " slash command aktif ke {$okCount} server Discord.";
+        if (!empty($errors)) {
+            $msg .= ' Peringatan: ' . implode(' | ', $errors);
         }
 
         return [
-            'ok' => true,
+            'ok' => empty($errors),
             'count' => count($commands),
-            'message' => 'Berhasil mendaftarkan ' . count($commands) . " slash command aktif ke server Discord ({$guildId}).",
+            'servers_synced' => $okCount,
+            'message' => $msg,
         ];
     }
 

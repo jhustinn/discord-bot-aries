@@ -90,6 +90,42 @@ interface DiscordRole {
     color: string;
 }
 
+interface BotSummaryItem {
+    id: number;
+    label: string;
+    bot_name: string | null;
+    bot_avatar_url: string;
+    discord_application_id: string;
+    has_token: boolean;
+    is_primary: boolean;
+    is_active: boolean;
+    servers_count: number;
+    active_server_name: string | null;
+}
+
+interface AssignedServerItem {
+    id: string;
+    bot_id: number;
+    guild_id: string;
+    server_name: string;
+    server_icon: string | null;
+    member_count: number;
+    welcome_channel_id: string;
+    ticket_category_id: string;
+    closed_category_id: string;
+    verified_role_id: string;
+    is_active: boolean;
+    is_default_server: boolean;
+    assigned_at: string | null;
+}
+
+interface DiscoveredGuildItem {
+    id: string;
+    name: string;
+    icon: string | null;
+    is_assigned: boolean;
+}
+
 interface Props {
     botStatus: BotStatus;
     botConfig: BotConfigProps;
@@ -99,9 +135,14 @@ interface Props {
     discordRoles: DiscordRole[];
     botLogs: string[];
     phpCliBinary: string;
+    bots?: BotSummaryItem[];
+    activeBotId?: number | null;
+    assignedServers?: AssignedServerItem[];
+    discoveredGuilds?: DiscoveredGuildItem[];
+    botInviteUrl?: string | null;
 }
 
-type ActiveTab = 'monitor' | 'profile' | 'commands' | 'config';
+type ActiveTab = 'monitor' | 'servers' | 'profile' | 'commands' | 'config';
 
 export default function BotMonitorIndex({
     botStatus,
@@ -112,14 +153,139 @@ export default function BotMonitorIndex({
     discordRoles,
     botLogs,
     phpCliBinary,
+    bots = [],
+    activeBotId = null,
+    assignedServers = [],
+    discoveredGuilds = [],
+    botInviteUrl = null,
 }: Props) {
-    const { t } = useLanguage();
+    const { t, tr } = useLanguage();
     const [activeTab, setActiveTab] = useState<ActiveTab>(
         !botConfig.has_discord_token ? 'config' : 'monitor'
     );
     const [busyAction, setBusyAction] = useState<string | null>(null);
     const [autoRefresh, setAutoRefresh] = useState<boolean>(true);
     const [showTokenInput, setShowTokenInput] = useState<boolean>(false);
+
+    // ─── Add Bot Modal State (Departemen -> Many Bots) ───────────────────────
+    const [addBotModalOpen, setAddBotModalOpen] = useState(false);
+    const addBotForm = useForm({
+        label: '',
+        discord_token: '',
+        guild_id: '',
+        is_primary: false,
+    });
+
+    // ─── Assign / Edit Server Modal State (Bot -> Many Servers) ──────────────
+    const [serverModalOpen, setServerModalOpen] = useState(false);
+    const [editingServer, setEditingServer] = useState<AssignedServerItem | null>(null);
+    const serverForm = useForm({
+        guild_id: '',
+        server_name: '',
+        server_icon: '',
+        welcome_channel_id: '',
+        ticket_category_id: '',
+        closed_category_id: '',
+        verified_role_id: '',
+        is_active: true,
+        is_default_server: false,
+    });
+
+    const openAssignManualServer = () => {
+        setEditingServer(null);
+        serverForm.setData({
+            guild_id: '',
+            server_name: '',
+            server_icon: '',
+            welcome_channel_id: '',
+            ticket_category_id: '',
+            closed_category_id: '',
+            verified_role_id: '',
+            is_active: true,
+            is_default_server: assignedServers.length === 0,
+        });
+        serverForm.clearErrors();
+        setServerModalOpen(true);
+    };
+
+    const openEditServerModal = (srv: AssignedServerItem) => {
+        setEditingServer(srv);
+        serverForm.setData({
+            guild_id: srv.guild_id,
+            server_name: srv.server_name,
+            server_icon: srv.server_icon || '',
+            welcome_channel_id: srv.welcome_channel_id || '',
+            ticket_category_id: srv.ticket_category_id || '',
+            closed_category_id: srv.closed_category_id || '',
+            verified_role_id: srv.verified_role_id || '',
+            is_active: srv.is_active,
+            is_default_server: srv.is_default_server,
+        });
+        serverForm.clearErrors();
+        setServerModalOpen(true);
+    };
+
+    const submitAddBot = (e: React.FormEvent) => {
+        e.preventDefault();
+        addBotForm.post('/bot-monitor/bots', {
+            preserveScroll: true,
+            onSuccess: () => {
+                setAddBotModalOpen(false);
+                addBotForm.reset();
+            },
+        });
+    };
+
+    const submitServerForm = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (editingServer) {
+            serverForm.put(`/bot-monitor/servers/${editingServer.id}`, {
+                preserveScroll: true,
+                onSuccess: () => setServerModalOpen(false),
+            });
+        } else {
+            serverForm.post('/bot-monitor/servers/assign', {
+                preserveScroll: true,
+                onSuccess: () => setServerModalOpen(false),
+            });
+        }
+    };
+
+    const quickAssignDiscoveredGuild = (g: DiscoveredGuildItem) => {
+        setBusyAction(`assign-${g.id}`);
+        router.post(
+            '/bot-monitor/servers/assign',
+            {
+                guild_id: g.id,
+                server_name: g.name,
+                server_icon: g.icon || '',
+                is_default_server: assignedServers.length === 0,
+            },
+            {
+                preserveScroll: true,
+                onFinish: () => setBusyAction(null),
+            }
+        );
+    };
+
+    const handleSelectBot = (botId: number) => {
+        if (botId === activeBotId) return;
+        router.post(`/bot-monitor/bots/${botId}/select`, {}, { preserveScroll: true });
+    };
+
+    const handleDeleteBot = (bot: BotSummaryItem) => {
+        if (!confirm(`Hapus bot "${bot.label}" beserta semua server assignment-nya?`)) return;
+        router.delete(`/bot-monitor/bots/${bot.id}`, { preserveScroll: true });
+    };
+
+    const handleSelectServer = (srv: AssignedServerItem) => {
+        router.post(`/bot-monitor/servers/${srv.id}/select`, {}, { preserveScroll: true });
+    };
+
+    const handleUnassignServer = (srv: AssignedServerItem) => {
+        if (!confirm(`Lepas (unassign) server "${srv.server_name}" dari bot ini?`)) return;
+        router.delete(`/bot-monitor/servers/${srv.id}`, { preserveScroll: true });
+    };
 
     // ─── Config Form ─────────────────────────────────────────────────────────
     const configForm = useForm({
@@ -428,6 +594,93 @@ export default function BotMonitorIndex({
                     </div>
                 </div>
 
+                {/* Hierarchy Strip: Departemen -> Banyak Bot -> Banyak Server */}
+                <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-800 p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+                            <span className="font-semibold text-gray-900 dark:text-white">
+                                🤖 {tr('Daftar Bot di Departemen Ini', 'Bots in This Department')} ({bots.length})
+                            </span>
+                            <span className="text-gray-300 dark:text-gray-700">|</span>
+                            <span>
+                                {tr('Hierarki: Departemen → Banyak Bot → Bot Banyak Server', 'Hierarchy: Department → Many Bots → Many Servers')}
+                            </span>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                addBotForm.reset();
+                                addBotForm.clearErrors();
+                                setAddBotModalOpen(true);
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-[#435ebe] hover:bg-[#3a51a8] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                        >
+                            + {tr('Tambah Bot Baru', 'Add New Bot')}
+                        </button>
+                    </div>
+
+                    {bots.length > 0 ? (
+                        <div className="flex flex-wrap gap-2">
+                            {bots.map((b) => {
+                                const isSelected = b.id === activeBotId;
+                                return (
+                                    <div
+                                        key={b.id}
+                                        className={`group flex items-center gap-2.5 pl-3 pr-2 py-2 rounded-lg border text-xs transition-all ${
+                                            isSelected
+                                                ? 'border-[#435ebe] bg-[#435ebe]/10 text-[#435ebe] dark:text-blue-300 shadow-xs'
+                                                : 'border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-800/50 text-gray-700 dark:text-gray-300 hover:border-gray-300 dark:hover:border-gray-700'
+                                        }`}
+                                    >
+                                        <button
+                                            type="button"
+                                            onClick={() => handleSelectBot(b.id)}
+                                            className="flex items-center gap-2 text-left"
+                                        >
+                                            <span
+                                                className={`w-2 h-2 rounded-full shrink-0 ${
+                                                    b.has_token ? 'bg-emerald-500' : 'bg-amber-400'
+                                                }`}
+                                            />
+                                            <div>
+                                                <div className="flex items-center gap-1.5">
+                                                    <span className="font-semibold">{b.label}</span>
+                                                    {b.is_primary && (
+                                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#435ebe]/15 text-[#435ebe] dark:text-blue-300">
+                                                            PRIMARY
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                                                    {b.servers_count} {tr('server', 'server(s)')}
+                                                    {b.active_server_name ? ` • ${b.active_server_name}` : ''}
+                                                </p>
+                                            </div>
+                                        </button>
+                                        {bots.length > 1 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleDeleteBot(b)}
+                                                className="p-1 text-gray-400 hover:text-red-500 rounded transition-colors"
+                                                title={tr('Hapus Bot', 'Delete Bot')}
+                                            >
+                                                ✕
+                                            </button>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    ) : (
+                        <p className="text-xs text-gray-500 dark:text-gray-400">
+                            {tr(
+                                'Belum ada profil bot tersimpan di departemen ini. Klik "+ Tambah Bot Baru" atau simpan konfigurasi token di tab Token & Server Config.',
+                                'No bot profile saved in this department yet. Click "+ Add New Bot" or save token in Token & Server Config.'
+                            )}
+                        </p>
+                    )}
+                </div>
+
                 {/* Live Connection Control Banner */}
                 <div className="p-6 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 space-y-5">
                     <div className="flex flex-wrap items-center justify-between gap-4">
@@ -520,6 +773,7 @@ export default function BotMonitorIndex({
                         <div className="inline-flex flex-wrap gap-1 bg-gray-100 dark:bg-gray-800 p-1 rounded-lg">
                             {[
                                 { key: 'monitor', label: `📡 ${t('bot.tabMonitor')}` },
+                                { key: 'servers', label: `🏰 ${tr('Server Assignments', 'Server Assignments')} (${assignedServers.length})` },
                                 { key: 'profile', label: `🎨 ${t('bot.tabProfile')}` },
                                 { key: 'commands', label: `⚡ ${t('bot.tabCommands', { count: botCommands.length })}` },
                                 { key: 'config', label: `🔐 ${t('bot.tabConfig')}` },
@@ -539,6 +793,252 @@ export default function BotMonitorIndex({
                         </div>
                     </div>
                 </div>
+
+                {/* ═════════ TAB 2: SERVER ASSIGNMENTS (Bot -> Many Servers) ═════════ */}
+                {activeTab === 'servers' && (
+                    <div className="space-y-6">
+                        {/* Action Bar */}
+                        <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-800 p-5 flex flex-wrap items-center justify-between gap-4">
+                            <div>
+                                <h3 className="text-base font-bold text-gray-900 dark:text-white">
+                                    🏰 {tr('Assign Bot ke Banyak Server Discord', 'Assign Bot to Multiple Discord Servers')}
+                                </h3>
+                                <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                                    {tr(
+                                        '1 Bot bisa di-assign ke banyak server Discord sekaligus dengan channel & role masing-masing. Pilih server aktif untuk mengelola channel/role/member server tersebut.',
+                                        '1 Bot can be assigned to multiple Discord servers with independent channel & role overrides. Switch active server to manage its channels/roles/members.'
+                                    )}
+                                </p>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                                {botInviteUrl && (
+                                    <a
+                                        href={botInviteUrl}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="px-3.5 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 text-xs font-semibold text-gray-700 dark:text-gray-200"
+                                    >
+                                        🔗 {tr('Invite Bot ke Server Baru', 'Invite Bot to Server')}
+                                    </a>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={() => runAction('discover', '/bot-monitor/servers/discover')}
+                                    disabled={busyAction !== null || !botConfig.has_discord_token}
+                                    className="px-3.5 py-2 rounded-lg border border-brand-200 dark:border-brand-700 bg-brand-50 dark:bg-brand-500/15 hover:bg-brand-100 disabled:opacity-50 text-xs font-semibold text-brand-700 dark:text-brand-300"
+                                >
+                                    {busyAction === 'discover'
+                                        ? `⏳ ${tr('Mendeteksi...', 'Discovering...')}`
+                                        : `🔍 ${tr('Deteksi Server Discord', 'Discover Servers')}`}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={openAssignManualServer}
+                                    className="px-4 py-2 rounded-lg bg-[#435ebe] hover:bg-[#3a51a8] text-white text-xs font-semibold"
+                                >
+                                    + {tr('Assign Server (Guild ID)', 'Assign Server (Guild ID)')}
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* Assigned Servers Table */}
+                        <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-800 overflow-hidden">
+                            <div className="px-5 py-3.5 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between">
+                                <h4 className="text-sm font-semibold text-gray-900 dark:text-white">
+                                    {tr('Server yang Sudah Di-Assign ke Bot Ini', 'Servers Assigned to This Bot')} ({assignedServers.length})
+                                </h4>
+                                <span className="text-xs text-gray-400">
+                                    {tr('Sync Slash Commands otomatis dikirim ke semua server aktif di bawah', 'Sync Slash Commands automatically pushes to all active servers below')}
+                                </span>
+                            </div>
+
+                            <div className="overflow-x-auto">
+                                <table className="w-full">
+                                    <thead className="bg-gray-50 dark:bg-gray-800">
+                                        <tr>
+                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
+                                                {tr('Server Discord', 'Discord Server')}
+                                            </th>
+                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
+                                                {tr('Guild ID', 'Guild ID')}
+                                            </th>
+                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
+                                                {tr('Config Channel / Role', 'Channel / Role Config')}
+                                            </th>
+                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
+                                                Status
+                                            </th>
+                                            <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
+                                                {tr('Aksi', 'Actions')}
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
+                                        {assignedServers.length === 0 ? (
+                                            <tr>
+                                                <td colSpan={5} className="px-4 py-10 text-center text-sm text-gray-400">
+                                                    {tr(
+                                                        'Belum ada server yang di-assign ke bot ini. Pilih dari daftar server terdeteksi di bawah atau klik "+ Assign Server (Guild ID)".',
+                                                        'No servers assigned to this bot yet. Pick from discovered servers below or click "+ Assign Server (Guild ID)".'
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        ) : (
+                                            assignedServers.map((srv) => (
+                                                <tr key={srv.id} className="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors">
+                                                    <td className="px-4 py-3">
+                                                        <div className="flex items-center gap-3">
+                                                            {srv.server_icon ? (
+                                                                <img
+                                                                    src={srv.server_icon}
+                                                                    alt={srv.server_name}
+                                                                    className="w-9 h-9 rounded-lg object-cover border border-gray-200 dark:border-gray-700"
+                                                                />
+                                                            ) : (
+                                                                <div className="w-9 h-9 rounded-lg bg-[#435ebe]/15 text-[#435ebe] dark:text-blue-300 font-bold text-xs flex items-center justify-center">
+                                                                    {srv.server_name.slice(0, 2).toUpperCase()}
+                                                                </div>
+                                                            )}
+                                                            <div>
+                                                                <p className="text-sm font-semibold text-gray-900 dark:text-white flex items-center gap-2">
+                                                                    {srv.server_name}
+                                                                    {srv.is_default_server && (
+                                                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#435ebe]/15 text-[#435ebe] dark:text-blue-300">
+                                                                            ACTIVE TARGET
+                                                                        </span>
+                                                                    )}
+                                                                </p>
+                                                                {srv.member_count > 0 && (
+                                                                    <p className="text-xs text-gray-500 dark:text-gray-400">
+                                                                        {srv.member_count} members
+                                                                    </p>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-4 py-3 font-mono text-xs text-gray-600 dark:text-gray-300">
+                                                        {srv.guild_id}
+                                                    </td>
+                                                    <td className="px-4 py-3 text-xs text-gray-500 dark:text-gray-400 space-y-0.5">
+                                                        <div>Welcome: <span className="font-mono">{srv.welcome_channel_id || '—'}</span></div>
+                                                        <div>Verified Role: <span className="font-mono">{srv.verified_role_id || '—'}</span></div>
+                                                    </td>
+                                                    <td className="px-4 py-3">
+                                                        <span
+                                                            className={`px-2 py-0.5 rounded-full text-xs font-medium ${
+                                                                srv.is_active
+                                                                    ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
+                                                                    : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400'
+                                                            }`}
+                                                        >
+                                                            {srv.is_active ? tr('Aktif', 'Active') : tr('Nonaktif', 'Inactive')}
+                                                        </span>
+                                                    </td>
+                                                    <td className="px-4 py-3 text-right">
+                                                        <div className="inline-flex items-center gap-1.5">
+                                                            {!srv.is_default_server && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleSelectServer(srv)}
+                                                                    className="px-2.5 py-1.5 rounded-lg bg-[#435ebe]/10 hover:bg-[#435ebe]/20 text-[#435ebe] dark:text-blue-300 text-xs font-semibold"
+                                                                >
+                                                                    {tr('Jadikan Aktif', 'Set Active')}
+                                                                </button>
+                                                            )}
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => openEditServerModal(srv)}
+                                                                className="px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 text-xs font-medium text-gray-700 dark:text-gray-200"
+                                                            >
+                                                                Edit
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleUnassignServer(srv)}
+                                                                className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
+                                                            >
+                                                                Unassign
+                                                            </button>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            ))
+                                        )}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        {/* Discovered Servers from Discord API */}
+                        <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-800 p-5 space-y-4">
+                            <div className="flex items-center justify-between">
+                                <div>
+                                    <h4 className="text-sm font-semibold text-gray-900 dark:text-white">
+                                        🌐 {tr('Server Discord Terdeteksi dari Bot', 'Discord Servers Detected for This Bot')} ({discoveredGuilds.length})
+                                    </h4>
+                                    <p className="text-xs text-gray-500 dark:text-gray-400">
+                                        {tr(
+                                            'Daftar server tempat bot ini sudah di-invite. Klik Assign untuk menghubungkan ke bot & departemen ini.',
+                                            'Servers where this bot is currently invited. Click Assign to link them to this bot & department.'
+                                        )}
+                                    </p>
+                                </div>
+                            </div>
+
+                            {discoveredGuilds.length === 0 ? (
+                                <p className="text-xs text-gray-500 dark:text-gray-400 py-4 text-center">
+                                    {tr(
+                                        'Belum ada server terdeteksi. Pastikan token bot valid dan bot sudah di-invite ke server Discord, lalu klik "Deteksi Server Discord".',
+                                        'No servers detected yet. Ensure the bot token is valid, invite the bot to a server, then click "Discover Servers".'
+                                    )}
+                                </p>
+                            ) : (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                    {discoveredGuilds.map((g) => (
+                                        <div
+                                            key={g.id}
+                                            className="p-3.5 rounded-lg border border-gray-200 dark:border-gray-800 flex items-center justify-between gap-3"
+                                        >
+                                            <div className="flex items-center gap-3 min-w-0">
+                                                {g.icon ? (
+                                                    <img
+                                                        src={g.icon}
+                                                        alt={g.name}
+                                                        className="w-10 h-10 rounded-lg object-cover shrink-0"
+                                                    />
+                                                ) : (
+                                                    <div className="w-10 h-10 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 font-bold text-xs flex items-center justify-center shrink-0">
+                                                        {g.name.slice(0, 2).toUpperCase()}
+                                                    </div>
+                                                )}
+                                                <div className="min-w-0">
+                                                    <p className="text-sm font-semibold text-gray-900 dark:text-white truncate">
+                                                        {g.name}
+                                                    </p>
+                                                    <p className="text-[11px] font-mono text-gray-400 truncate">{g.id}</p>
+                                                </div>
+                                            </div>
+                                            {g.is_assigned ? (
+                                                <span className="px-2.5 py-1 rounded-full bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 text-[11px] font-semibold shrink-0">
+                                                    ✓ Assigned
+                                                </span>
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    disabled={busyAction === `assign-${g.id}`}
+                                                    onClick={() => quickAssignDiscoveredGuild(g)}
+                                                    className="px-3 py-1.5 rounded-lg bg-[#435ebe] hover:bg-[#3a51a8] text-white text-xs font-semibold shrink-0 disabled:opacity-50"
+                                                >
+                                                    {busyAction === `assign-${g.id}` ? '...' : '+ Assign'}
+                                                </button>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                )}
 
                 {/* ═════════ TAB 1: MONITOR & CONSOLE ═════════ */}
                 {activeTab === 'monitor' && (
@@ -1352,6 +1852,243 @@ export default function BotMonitorIndex({
                                     className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold disabled:opacity-50"
                                 >
                                     {cmdForm.processing ? 'Menyimpan...' : editingCmd ? 'Simpan Perubahan' : 'Buat Command'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+            {/* ═════════ ADD NEW BOT MODAL (Departemen -> Banyak Bot) ═════════ */}
+            {addBotModalOpen && (
+                <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 overflow-y-auto">
+                    <div className="w-full max-w-md rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-xl overflow-hidden">
+                        <div className="px-5 py-4 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between">
+                            <h3 className="text-base font-semibold text-gray-900 dark:text-white">
+                                🤖 {tr('Tambah Bot Baru ke Departemen', 'Add New Bot to Department')}
+                            </h3>
+                            <button
+                                type="button"
+                                onClick={() => setAddBotModalOpen(false)}
+                                className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                            >
+                                ✕
+                            </button>
+                        </div>
+                        <form onSubmit={submitAddBot} className="p-5 space-y-4">
+                            <div>
+                                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                                    {tr('Nama / Label Bot *', 'Bot Name / Label *')}
+                                </label>
+                                <input
+                                    type="text"
+                                    required
+                                    value={addBotForm.data.label}
+                                    onChange={(e) => addBotForm.setData('label', e.target.value)}
+                                    placeholder="Contoh: ARIES Verification Bot, ARIES Clan War Bot"
+                                    className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#435ebe]"
+                                />
+                                {addBotForm.errors.label && (
+                                    <p className="text-xs text-red-500 mt-1">{addBotForm.errors.label}</p>
+                                )}
+                            </div>
+                            <div>
+                                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                                    Discord Bot Token
+                                </label>
+                                <input
+                                    type="password"
+                                    value={addBotForm.data.discord_token}
+                                    onChange={(e) => addBotForm.setData('discord_token', e.target.value)}
+                                    placeholder="Paste Discord Bot Token (opsional, bisa diisi nanti)"
+                                    className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm font-mono text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#435ebe]"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                                    {tr('Server / Guild ID Awal (Opsional)', 'Initial Server / Guild ID (Optional)')}
+                                </label>
+                                <input
+                                    type="text"
+                                    value={addBotForm.data.guild_id}
+                                    onChange={(e) => addBotForm.setData('guild_id', e.target.value)}
+                                    placeholder="Contoh: 1230512877606277130"
+                                    className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm font-mono text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#435ebe]"
+                                />
+                                {addBotForm.errors.guild_id && (
+                                    <p className="text-xs text-red-500 mt-1">{addBotForm.errors.guild_id}</p>
+                                )}
+                            </div>
+                            <label className="flex items-center gap-2 text-xs text-gray-700 dark:text-gray-300 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={addBotForm.data.is_primary}
+                                    onChange={(e) => addBotForm.setData('is_primary', e.target.checked)}
+                                    className="rounded border-gray-300 text-[#435ebe]"
+                                />
+                                {tr('Jadikan sebagai Primary Bot departemen ini', 'Set as Primary Bot for this department')}
+                            </label>
+                            <div className="flex justify-end gap-2 pt-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setAddBotModalOpen(false)}
+                                    className="px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 text-xs font-semibold text-gray-600 dark:text-gray-300"
+                                >
+                                    {tr('Batal', 'Cancel')}
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={addBotForm.processing}
+                                    className="px-4 py-2 rounded-lg bg-[#435ebe] hover:bg-[#3a51a8] text-white text-xs font-semibold disabled:opacity-50"
+                                >
+                                    {addBotForm.processing ? tr('Menyimpan...', 'Saving...') : tr('Tambah Bot', 'Add Bot')}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* ═════════ ASSIGN / EDIT SERVER MODAL (Bot -> Banyak Server) ═════════ */}
+            {serverModalOpen && (
+                <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 overflow-y-auto">
+                    <div className="w-full max-w-lg rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-xl overflow-hidden">
+                        <div className="px-5 py-4 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between">
+                            <h3 className="text-base font-semibold text-gray-900 dark:text-white">
+                                🏰 {editingServer ? tr('Edit Konfigurasi Server', 'Edit Server Config') : tr('Assign Server Discord ke Bot', 'Assign Discord Server to Bot')}
+                            </h3>
+                            <button
+                                type="button"
+                                onClick={() => setServerModalOpen(false)}
+                                className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                            >
+                                ✕
+                            </button>
+                        </div>
+                        <form onSubmit={submitServerForm} className="p-5 space-y-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                                        Discord Server / Guild ID *
+                                    </label>
+                                    <input
+                                        type="text"
+                                        required
+                                        disabled={!!editingServer}
+                                        value={serverForm.data.guild_id}
+                                        onChange={(e) => serverForm.setData('guild_id', e.target.value)}
+                                        placeholder="1230512877606277130"
+                                        className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm font-mono text-gray-900 dark:text-white disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-[#435ebe]"
+                                    />
+                                    {serverForm.errors.guild_id && (
+                                        <p className="text-xs text-red-500 mt-1">{serverForm.errors.guild_id}</p>
+                                    )}
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                                        {tr('Nama Server (Opsional)', 'Server Name (Optional)')}
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={serverForm.data.server_name}
+                                        onChange={(e) => serverForm.setData('server_name', e.target.value)}
+                                        placeholder="Auto-detect dari Discord"
+                                        className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#435ebe]"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-gray-100 dark:border-gray-800">
+                                <div>
+                                    <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                                        Welcome Channel ID
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={serverForm.data.welcome_channel_id}
+                                        onChange={(e) => serverForm.setData('welcome_channel_id', e.target.value)}
+                                        placeholder="Snowflake ID (opsional)"
+                                        className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs font-mono text-gray-900 dark:text-white"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                                        Verified Role ID
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={serverForm.data.verified_role_id}
+                                        onChange={(e) => serverForm.setData('verified_role_id', e.target.value)}
+                                        placeholder="Snowflake ID (opsional)"
+                                        className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs font-mono text-gray-900 dark:text-white"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                                        Ticket Category ID
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={serverForm.data.ticket_category_id}
+                                        onChange={(e) => serverForm.setData('ticket_category_id', e.target.value)}
+                                        placeholder="Snowflake ID (opsional)"
+                                        className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs font-mono text-gray-900 dark:text-white"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
+                                        Closed Category ID
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={serverForm.data.closed_category_id}
+                                        onChange={(e) => serverForm.setData('closed_category_id', e.target.value)}
+                                        placeholder="Snowflake ID (opsional)"
+                                        className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs font-mono text-gray-900 dark:text-white"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-4">
+                                <label className="flex items-center gap-2 text-xs text-gray-700 dark:text-gray-300 cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={serverForm.data.is_default_server}
+                                        onChange={(e) => serverForm.setData('is_default_server', e.target.checked)}
+                                        className="rounded border-gray-300 text-[#435ebe]"
+                                    />
+                                    {tr('Jadikan Server Aktif (Default Target)', 'Set as Active Target Server')}
+                                </label>
+                                {editingServer && (
+                                    <label className="flex items-center gap-2 text-xs text-gray-700 dark:text-gray-300 cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={serverForm.data.is_active}
+                                            onChange={(e) => serverForm.setData('is_active', e.target.checked)}
+                                            className="rounded border-gray-300 text-[#435ebe]"
+                                        />
+                                        {tr('Server Aktif', 'Server Enabled')}
+                                    </label>
+                                )}
+                            </div>
+
+                            <div className="flex justify-end gap-2 pt-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setServerModalOpen(false)}
+                                    className="px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 text-xs font-semibold text-gray-600 dark:text-gray-300"
+                                >
+                                    {tr('Batal', 'Cancel')}
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={serverForm.processing}
+                                    className="px-4 py-2 rounded-lg bg-[#435ebe] hover:bg-[#3a51a8] text-white text-xs font-semibold disabled:opacity-50"
+                                >
+                                    {serverForm.processing
+                                        ? tr('Menyimpan...', 'Saving...')
+                                        : editingServer
+                                        ? tr('Simpan Pengaturan', 'Save Changes')
+                                        : tr('Assign Server', 'Assign Server')}
                                 </button>
                             </div>
                         </form>

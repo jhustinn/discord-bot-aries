@@ -651,4 +651,97 @@ class InertiaPagesTest extends TestCase
             'auth_roles_id' => $fleetRole->auth_roles_id,
         ]);
     }
+
+    public function test_multi_bot_and_multi_server_assignment_hierarchy(): void
+    {
+        config(['services.discord.token' => '', 'services.discord.guild_id' => '']);
+
+        $user = User::firstOrCreate(
+            ['email' => 'admin@aries.com'],
+            [
+                'name' => 'ARIES Administrator',
+                'password' => Hash::make('admin123'),
+                'role' => User::ROLE_SUPERADMIN,
+                'is_active' => true,
+            ]
+        );
+
+        // 1. Departemen -> Many Bots: Create Bot #1 (Primary) and Bot #2 (Secondary)
+        $this->actingAs($user)->post('/bot-monitor/bots', [
+            'label' => 'ARIES Verification Bot',
+            'discord_token' => 'MTUyODk0OTYzNjc0NjcwNjk0NQ.bot1.token123',
+            'is_primary' => true,
+        ])->assertRedirect();
+
+        $this->actingAs($user)->post('/bot-monitor/bots', [
+            'label' => 'ARIES Clan War Bot',
+            'discord_token' => 'MTUyODk0OTYzNjc0NjcwNjk0NQ.bot2.token456',
+            'is_primary' => false,
+        ])->assertRedirect();
+
+        $this->assertEquals(2, \App\Models\BotSetting::count());
+
+        $bot1 = \App\Models\BotSetting::where('label', 'ARIES Verification Bot')->firstOrFail();
+        $bot2 = \App\Models\BotSetting::where('label', 'ARIES Clan War Bot')->firstOrFail();
+
+        // Select Bot #1 as active
+        $this->actingAs($user)->post("/bot-monitor/bots/{$bot1->discord_bot_settings_id}/select")
+            ->assertRedirect();
+
+        // 2. Bot -> Many Servers: Assign 2 Discord servers to Bot #1 with distinct channel configs
+        $this->actingAs($user)->post('/bot-monitor/servers/assign', [
+            'guild_id' => '1230512877606277130',
+            'server_name' => 'ARIES Main Server',
+            'welcome_channel_id' => '1528937473936199761',
+            'verified_role_id' => '1528941116257472683',
+            'is_default_server' => true,
+        ])->assertRedirect();
+
+        $this->actingAs($user)->post('/bot-monitor/servers/assign', [
+            'guild_id' => '987654321098765432',
+            'server_name' => 'ARIES Academy Server',
+            'welcome_channel_id' => '222222222222222222',
+            'verified_role_id' => '333333333333333333',
+            'is_default_server' => false,
+        ])->assertRedirect();
+
+        $this->assertEquals(2, $bot1->servers()->count());
+        $this->assertEquals(0, $bot2->servers()->count());
+
+        // Verify BotConfigService resolves active server's guild_id & welcome_channel_id
+        $cfg = app(\App\Services\Discord\BotConfigService::class);
+        $this->assertEquals('1230512877606277130', $cfg->get('guild_id'));
+        $this->assertEquals('1528937473936199761', $cfg->get('welcome_channel_id'));
+
+        // Switch active server to ARIES Academy Server
+        $academyServer = \App\Models\DiscordBotServer::where('discord_guilds_id', '987654321098765432')->firstOrFail();
+        $this->actingAs($user)->post("/bot-monitor/servers/{$academyServer->discord_bot_servers_id}/select")
+            ->assertRedirect();
+
+        $this->assertEquals('987654321098765432', $cfg->get('guild_id'));
+        $this->assertEquals('222222222222222222', $cfg->get('welcome_channel_id'));
+
+        // Update server assignment config
+        $this->actingAs($user)->put("/bot-monitor/servers/{$academyServer->discord_bot_servers_id}", [
+            'server_name' => 'ARIES Academy Pro',
+            'welcome_channel_id' => '444444444444444444',
+            'is_active' => true,
+        ])->assertRedirect();
+        $this->assertDatabaseHas('discord.discord_bot_servers', [
+            'discord_bot_servers_id' => $academyServer->discord_bot_servers_id,
+            'server_name' => 'ARIES Academy Pro',
+            'welcome_channel_id' => '444444444444444444',
+        ]);
+
+        // Unassign Academy Server -> automatically falls back to Main Server
+        $this->actingAs($user)->delete("/bot-monitor/servers/{$academyServer->discord_bot_servers_id}")
+            ->assertRedirect();
+        $this->assertEquals(1, $bot1->servers()->count());
+        $this->assertEquals('1230512877606277130', $cfg->get('guild_id'));
+
+        // Delete secondary Bot #2 cleanly
+        $this->actingAs($user)->delete("/bot-monitor/bots/{$bot2->discord_bot_settings_id}")
+            ->assertRedirect();
+        $this->assertEquals(1, \App\Models\BotSetting::count());
+    }
 }

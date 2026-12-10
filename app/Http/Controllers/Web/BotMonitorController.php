@@ -3,7 +3,10 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Models\BotSetting;
 use App\Models\DiscordBotCommand;
+use App\Models\DiscordBotServer;
+use App\Models\DiscordGuild;
 use App\Services\DepartemenContext;
 use App\Services\Discord\BotConfigService;
 use App\Services\Discord\BotProcessManager;
@@ -26,9 +29,12 @@ class BotMonitorController extends Controller
             DiscordBotCommand::ensureDefaultsForDepartemen($depId);
         }
 
+        // Ensure at least one BotSetting exists if .env has a configured token or for multi-bot UI
+        $setting = $botConfig->current();
+        $allBots = $botConfig->allBots();
+
         $botStatus = $discord->getBotStatus();
         $appInfo = $discord->getApplicationInfo();
-        $setting = $botConfig->current();
 
         $commands = DiscordBotCommand::orderBy('is_builtin', 'desc')
             ->orderBy('name')
@@ -72,6 +78,66 @@ class BotMonitorController extends Controller
             'activity_text' => $setting?->bot_activity_text ?: 'Clan Verification & Wars',
         ];
 
+        // Multi-Bot list for active Departemen (Departemen -> Banyak Bot)
+        $botsList = $allBots->map(function (BotSetting $b) {
+            $activeSrv = $b->servers->firstWhere('is_default_server', true) ?? $b->servers->first();
+            return [
+                'id' => $b->discord_bot_settings_id,
+                'label' => $b->label ?: ($b->bot_name ?: 'Discord Bot #' . $b->discord_bot_settings_id),
+                'bot_name' => $b->bot_name ?: $b->label,
+                'bot_avatar_url' => $b->bot_avatar_url ?: '',
+                'discord_application_id' => $b->discord_application_id ?: '',
+                'has_token' => !BotConfigService::isPlaceholderSecret($b->discord_token),
+                'is_primary' => (bool) $b->is_primary,
+                'is_active' => (bool) $b->is_active,
+                'servers_count' => $b->servers->count(),
+                'active_server_name' => $activeSrv?->server_name ?: ($b->guild_id ? "Server {$b->guild_id}" : null),
+            ];
+        })->values();
+
+        // Multi-Server Assignments for active Bot (Bot -> Banyak Server)
+        $assignedServerRows = $setting
+            ? DiscordBotServer::with('guild')
+                ->where('discord_bot_settings_id', $setting->discord_bot_settings_id)
+                ->orderByDesc('is_default_server')
+                ->orderBy('server_name')
+                ->get()
+            : collect();
+
+        $assignedGuildIds = $assignedServerRows->pluck('discord_guilds_id')->all();
+        $activeServerGuildId = $botConfig->get('guild_id');
+
+        $assignedServers = $assignedServerRows->map(fn (DiscordBotServer $s) => [
+            'id' => $s->discord_bot_servers_id,
+            'bot_id' => $s->discord_bot_settings_id,
+            'guild_id' => $s->discord_guilds_id,
+            'server_name' => $s->server_name ?: ($s->guild?->name ?: 'Discord Server ' . $s->discord_guilds_id),
+            'server_icon' => $s->server_icon ?: $s->guild?->icon,
+            'member_count' => (int) ($s->guild?->member_count ?? 0),
+            'welcome_channel_id' => $s->welcome_channel_id ?? '',
+            'ticket_category_id' => $s->ticket_category_id ?? '',
+            'closed_category_id' => $s->closed_category_id ?? '',
+            'verified_role_id' => $s->verified_role_id ?? '',
+            'is_active' => (bool) $s->is_active,
+            'is_default_server' => (bool) $s->is_default_server || ((string) $activeServerGuildId === (string) $s->discord_guilds_id),
+            'assigned_at' => $s->assigned_at?->toIso8601String(),
+        ])->values();
+
+        // Discovered Discord servers the active bot is currently in
+        $discoveredGuilds = collect($discord->isConfigured() ? $discord->getBotGuilds() : [])
+            ->map(fn (array $g) => [
+                'id' => $g['id'],
+                'name' => $g['name'],
+                'icon' => $g['icon'],
+                'is_assigned' => in_array((string) $g['id'], $assignedGuildIds, true),
+            ])
+            ->values();
+
+        $appId = $botStatus['bot']['id'] ?? ($appInfo['id'] ?? ($setting?->discord_application_id ?: null));
+        $botInviteUrl = ($appId && BotConfigService::isValidSnowflake($appId))
+            ? "https://discord.com/oauth2/authorize?client_id={$appId}&permissions=8&scope=bot%20applications.commands"
+            : null;
+
         return Inertia::render('BotMonitor/Index', [
             'botStatus' => $botStatus,
             'botConfig' => $botConfig->maskedForUi(),
@@ -81,6 +147,11 @@ class BotMonitorController extends Controller
             'discordRoles' => $discordRoles,
             'botLogs' => $processManager->getLogs(80),
             'phpCliBinary' => $processManager->resolvePhpCliBinary(),
+            'bots' => $botsList,
+            'activeBotId' => $setting?->discord_bot_settings_id,
+            'assignedServers' => $assignedServers,
+            'discoveredGuilds' => $discoveredGuilds,
+            'botInviteUrl' => $botInviteUrl,
         ]);
     }
 
@@ -365,6 +436,251 @@ class BotMonitorController extends Controller
     {
         $processManager->clearLogs();
         return back()->with('success', 'Log konsol bot dibersihkan.');
+    }
+
+    // ─── MULTI-BOT MANAGEMENT (Departemen -> Banyak Bot) ─────────────────────
+
+    public function storeBot(Request $request, BotConfigService $botConfig)
+    {
+        $validated = $request->validate([
+            'label' => ['required', 'string', 'min:2', 'max:120'],
+            'discord_token' => ['nullable', 'string', 'max:255'],
+            'guild_id' => ['nullable', 'string', 'max:64'],
+            'is_primary' => ['nullable', 'boolean'],
+        ]);
+
+        if (!empty($validated['guild_id']) && !BotConfigService::isValidSnowflake($validated['guild_id'])) {
+            return back()->withErrors(['guild_id' => 'Guild ID harus berupa angka Snowflake Discord (15–22 digit).']);
+        }
+
+        $bot = $botConfig->createBot($validated);
+
+        return back()->with('success', "Bot '{$bot->label}' berhasil ditambahkan ke departemen ini dan dipilih sebagai bot aktif.");
+    }
+
+    public function selectBot(int $id, BotConfigService $botConfig)
+    {
+        $bot = $botConfig->setActiveBot($id);
+        if (!$bot) {
+            return back()->with('error', 'Bot tidak ditemukan pada departemen ini.');
+        }
+
+        return back()->with('success', "Beralih ke bot: {$bot->label}.");
+    }
+
+    public function destroyBot(int $id, BotConfigService $botConfig)
+    {
+        $bot = BotSetting::where('discord_bot_settings_id', $id)->firstOrFail();
+        $label = $bot->label ?: 'Bot';
+        $wasPrimary = (bool) $bot->is_primary;
+
+        $bot->delete();
+        $botConfig->clearDiscordCache($id);
+
+        if ($wasPrimary) {
+            $next = BotSetting::orderBy('discord_bot_settings_id')->first();
+            if ($next) {
+                $next->update(['is_primary' => true]);
+                $botConfig->setActiveBot((int) $next->discord_bot_settings_id);
+            }
+        }
+
+        return back()->with('success', "Bot '{$label}' beserta semua server assignment-nya berhasil dihapus.");
+    }
+
+    // ─── MULTI-SERVER ASSIGNMENT (Bot -> Banyak Server Discord) ──────────────
+
+    public function discoverServers(DiscordRestService $discord, BotConfigService $botConfig)
+    {
+        if (!$discord->isConfigured()) {
+            return back()->with('error', 'Discord Bot Token belum dikonfigurasi untuk bot ini.');
+        }
+
+        $guilds = $discord->getBotGuilds(true);
+        if (empty($guilds)) {
+            return back()->with('error', $discord->getLastError() ?: 'Bot belum tergabung di server Discord mana pun.');
+        }
+
+        $bot = $botConfig->current();
+        $synced = 0;
+
+        foreach ($guilds as $g) {
+            if (!BotConfigService::isValidSnowflake($g['id'] ?? '')) {
+                continue;
+            }
+            DiscordGuild::updateOrCreate(
+                ['discord_guilds_id' => (string) $g['id']],
+                [
+                    'name' => $g['name'] ?? 'Discord Server',
+                    'icon' => $g['icon'] ?? null,
+                    'is_active' => true,
+                ]
+            );
+
+            // Also update cached name/icon on existing assignment if already assigned
+            if ($bot) {
+                DiscordBotServer::where('discord_bot_settings_id', $bot->discord_bot_settings_id)
+                    ->where('discord_guilds_id', (string) $g['id'])
+                    ->update([
+                        'server_name' => $g['name'] ?? null,
+                        'server_icon' => $g['icon'] ?? null,
+                    ]);
+            }
+            $synced++;
+        }
+
+        return back()->with('success', "Berhasil mendeteksi {$synced} server Discord tempat bot ini tergabung.");
+    }
+
+    public function assignServer(Request $request, BotConfigService $botConfig, DiscordRestService $discord)
+    {
+        $validated = $request->validate([
+            'guild_id' => ['required', 'string', 'max:64'],
+            'server_name' => ['nullable', 'string', 'max:255'],
+            'server_icon' => ['nullable', 'string', 'max:500'],
+            'welcome_channel_id' => ['nullable', 'string', 'max:64'],
+            'ticket_category_id' => ['nullable', 'string', 'max:64'],
+            'closed_category_id' => ['nullable', 'string', 'max:64'],
+            'verified_role_id' => ['nullable', 'string', 'max:64'],
+            'is_default_server' => ['nullable', 'boolean'],
+        ]);
+
+        $guildId = trim($validated['guild_id']);
+        if (!BotConfigService::isValidSnowflake($guildId)) {
+            return back()->withErrors(['guild_id' => 'Server / Guild ID harus berupa angka Snowflake Discord (15–22 digit).']);
+        }
+
+        // Ensure an active BotSetting exists for this departemen
+        $bot = $botConfig->current() ?? $botConfig->save(['label' => 'Primary Bot']);
+
+        $serverName = trim((string) ($validated['server_name'] ?? ''));
+        $serverIcon = $validated['server_icon'] ?? null;
+
+        // Try fetching live server metadata from Discord if name not provided
+        if ($serverName === '' && $discord->isConfigured()) {
+            $liveGuild = $discord->getGuild($guildId);
+            if ($liveGuild) {
+                $serverName = $liveGuild['name'] ?? '';
+                $serverIcon = $serverIcon ?: ($liveGuild['icon'] ?? null);
+                DiscordGuild::updateOrCreate(
+                    ['discord_guilds_id' => $guildId],
+                    [
+                        'name' => $serverName ?: "Discord Server {$guildId}",
+                        'icon' => $serverIcon,
+                        'member_count' => (int) ($liveGuild['memberCount'] ?? 0),
+                        'is_active' => true,
+                    ]
+                );
+            }
+        }
+
+        if ($serverName === '') {
+            $serverName = "Discord Server {$guildId}";
+        }
+
+        DiscordGuild::firstOrCreate(
+            ['discord_guilds_id' => $guildId],
+            ['name' => $serverName, 'icon' => $serverIcon, 'is_active' => true]
+        );
+
+        $hasAnyAssigned = DiscordBotServer::where('discord_bot_settings_id', $bot->discord_bot_settings_id)->exists();
+        $makeDefault = !$hasAnyAssigned || !empty($validated['is_default_server']);
+
+        if ($makeDefault) {
+            DiscordBotServer::where('discord_bot_settings_id', $bot->discord_bot_settings_id)
+                ->update(['is_default_server' => false]);
+        }
+
+        $assignment = DiscordBotServer::updateOrCreate(
+            [
+                'discord_bot_settings_id' => $bot->discord_bot_settings_id,
+                'discord_guilds_id' => $guildId,
+            ],
+            [
+                'server_name' => $serverName,
+                'server_icon' => $serverIcon,
+                'welcome_channel_id' => BotConfigService::isValidSnowflake($validated['welcome_channel_id'] ?? '') ? trim($validated['welcome_channel_id']) : null,
+                'ticket_category_id' => BotConfigService::isValidSnowflake($validated['ticket_category_id'] ?? '') ? trim($validated['ticket_category_id']) : null,
+                'closed_category_id' => BotConfigService::isValidSnowflake($validated['closed_category_id'] ?? '') ? trim($validated['closed_category_id']) : null,
+                'verified_role_id' => BotConfigService::isValidSnowflake($validated['verified_role_id'] ?? '') ? trim($validated['verified_role_id']) : null,
+                'is_active' => true,
+                'is_default_server' => $makeDefault,
+                'assigned_at' => now(),
+            ]
+        );
+
+        if ($makeDefault) {
+            $botConfig->setActiveServer((int) $bot->discord_bot_settings_id, $guildId, true);
+        } else {
+            $botConfig->clearDiscordCache((int) $bot->discord_bot_settings_id);
+        }
+
+        return back()->with('success', "Server '{$assignment->server_name}' berhasil di-assign ke bot '{$bot->label}'!");
+    }
+
+    public function updateServerAssignment(Request $request, string $id, BotConfigService $botConfig)
+    {
+        $assignment = DiscordBotServer::findOrFail($id);
+        $validated = $request->validate([
+            'server_name' => ['nullable', 'string', 'max:255'],
+            'welcome_channel_id' => ['nullable', 'string', 'max:64'],
+            'ticket_category_id' => ['nullable', 'string', 'max:64'],
+            'closed_category_id' => ['nullable', 'string', 'max:64'],
+            'verified_role_id' => ['nullable', 'string', 'max:64'],
+            'is_active' => ['nullable', 'boolean'],
+            'is_default_server' => ['nullable', 'boolean'],
+        ]);
+
+        $assignment->update([
+            'server_name' => !empty($validated['server_name']) ? trim($validated['server_name']) : $assignment->server_name,
+            'welcome_channel_id' => BotConfigService::isValidSnowflake($validated['welcome_channel_id'] ?? '') ? trim($validated['welcome_channel_id']) : null,
+            'ticket_category_id' => BotConfigService::isValidSnowflake($validated['ticket_category_id'] ?? '') ? trim($validated['ticket_category_id']) : null,
+            'closed_category_id' => BotConfigService::isValidSnowflake($validated['closed_category_id'] ?? '') ? trim($validated['closed_category_id']) : null,
+            'verified_role_id' => BotConfigService::isValidSnowflake($validated['verified_role_id'] ?? '') ? trim($validated['verified_role_id']) : null,
+            'is_active' => array_key_exists('is_active', $validated) ? (bool) $validated['is_active'] : $assignment->is_active,
+        ]);
+
+        if (!empty($validated['is_default_server'])) {
+            $botConfig->setActiveServer((int) $assignment->discord_bot_settings_id, (string) $assignment->discord_guilds_id, true);
+        } else {
+            $botConfig->clearDiscordCache((int) $assignment->discord_bot_settings_id);
+        }
+
+        return back()->with('success', "Pengaturan server '{$assignment->server_name}' berhasil diperbarui.");
+    }
+
+    public function selectServer(string $id, BotConfigService $botConfig)
+    {
+        $assignment = DiscordBotServer::findOrFail($id);
+        $botConfig->setActiveServer((int) $assignment->discord_bot_settings_id, (string) $assignment->discord_guilds_id, true);
+
+        return back()->with('success', "Server aktif beralih ke '{$assignment->server_name}' ({$assignment->discord_guilds_id}).");
+    }
+
+    public function unassignServer(string $id, BotConfigService $botConfig)
+    {
+        $assignment = DiscordBotServer::findOrFail($id);
+        $botId = (int) $assignment->discord_bot_settings_id;
+        $name = $assignment->server_name ?: $assignment->discord_guilds_id;
+        $wasDefault = (bool) $assignment->is_default_server;
+
+        $assignment->delete();
+
+        if ($wasDefault) {
+            $next = DiscordBotServer::where('discord_bot_settings_id', $botId)
+                ->where('is_active', true)
+                ->first();
+            if ($next) {
+                $botConfig->setActiveServer($botId, (string) $next->discord_guilds_id, true);
+            } else {
+                BotSetting::where('discord_bot_settings_id', $botId)->update(['guild_id' => null]);
+                $botConfig->clearDiscordCache($botId);
+            }
+        } else {
+            $botConfig->clearDiscordCache($botId);
+        }
+
+        return back()->with('success', "Server '{$name}' berhasil di-unassign dari bot.");
     }
 
     private function validateCommand(Request $request): array

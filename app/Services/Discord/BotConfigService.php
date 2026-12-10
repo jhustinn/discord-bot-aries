@@ -3,15 +3,23 @@
 namespace App\Services\Discord;
 
 use App\Models\BotSetting;
+use App\Models\DiscordBotServer;
 use App\Services\DepartemenContext;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Session;
 
 class BotConfigService
 {
-    private const CACHE_KEY = 'bot_settings_record';
-
     private const SNOWFLAKE_FIELDS = [
         'guild_id',
+        'welcome_channel_id',
+        'ticket_category_id',
+        'closed_category_id',
+        'verified_role_id',
+    ];
+
+    private const SERVER_OVERRIDE_FIELDS = [
         'welcome_channel_id',
         'ticket_category_id',
         'closed_category_id',
@@ -44,25 +52,177 @@ class BotConfigService
         return false;
     }
 
-    public function current(): ?BotSetting
+    private function botSessionKey(): string
+    {
+        $depId = app(DepartemenContext::class)->currentId() ?? 'default';
+        return "active_bot_id_{$depId}";
+    }
+
+    private function serverSessionKey(int $botId): string
+    {
+        return "active_guild_id_bot_{$botId}";
+    }
+
+    /**
+     * All bots belonging to the active Departemen.
+     */
+    public function allBots(): Collection
     {
         try {
-            return BotSetting::first();
+            return BotSetting::with('servers')
+                ->orderByDesc('is_primary')
+                ->orderBy('discord_bot_settings_id')
+                ->get();
+        } catch (\Throwable) {
+            return collect();
+        }
+    }
+
+    /**
+     * Select active bot for the current session (within current Departemen).
+     */
+    public function setActiveBot(int $botId): ?BotSetting
+    {
+        $bot = BotSetting::where('discord_bot_settings_id', $botId)->first();
+        if (!$bot) {
+            return null;
+        }
+        if (app()->bound('session') && Session::isStarted()) {
+            Session::put($this->botSessionKey(), $bot->discord_bot_settings_id);
+        }
+        return $bot;
+    }
+
+    /**
+     * Select active server for a specific bot.
+     */
+    public function setActiveServer(int $botId, string $guildId, bool $persistDefault = true): void
+    {
+        if (!self::isValidSnowflake($guildId)) {
+            return;
+        }
+
+        if (app()->bound('session') && Session::isStarted()) {
+            Session::put($this->serverSessionKey($botId), $guildId);
+        }
+
+        if ($persistDefault) {
+            DiscordBotServer::where('discord_bot_settings_id', $botId)
+                ->update(['is_default_server' => false]);
+
+            DiscordBotServer::where('discord_bot_settings_id', $botId)
+                ->where('discord_guilds_id', $guildId)
+                ->update(['is_default_server' => true, 'is_active' => true]);
+
+            BotSetting::where('discord_bot_settings_id', $botId)
+                ->update(['guild_id' => $guildId]);
+        }
+
+        $this->clearDiscordCache($botId);
+    }
+
+    /**
+     * Resolve the currently active BotSetting for the active Departemen.
+     */
+    public function current(?int $botId = null): ?BotSetting
+    {
+        try {
+            if ($botId !== null) {
+                return BotSetting::where('discord_bot_settings_id', $botId)->first();
+            }
+
+            if (app()->bound('session') && Session::isStarted()) {
+                $sessionBotId = Session::get($this->botSessionKey());
+                if ($sessionBotId) {
+                    $found = BotSetting::where('discord_bot_settings_id', (int) $sessionBotId)->first();
+                    if ($found) {
+                        return $found;
+                    }
+                }
+            }
+
+            return BotSetting::orderByDesc('is_primary')
+                ->orderBy('discord_bot_settings_id')
+                ->first();
         } catch (\Throwable) {
             return null;
         }
     }
 
+    /**
+     * Resolve the active DiscordBotServer assignment for the active (or specified) bot.
+     */
+    public function activeServer(?BotSetting $bot = null): ?DiscordBotServer
+    {
+        $bot = $bot ?? $this->current();
+        if (!$bot) {
+            return null;
+        }
+
+        try {
+            if (app()->bound('session') && Session::isStarted()) {
+                $sessionGuildId = Session::get($this->serverSessionKey((int) $bot->discord_bot_settings_id));
+                if ($sessionGuildId) {
+                    $found = DiscordBotServer::where('discord_bot_settings_id', $bot->discord_bot_settings_id)
+                        ->where('discord_guilds_id', $sessionGuildId)
+                        ->where('is_active', true)
+                        ->first();
+                    if ($found) {
+                        return $found;
+                    }
+                }
+            }
+
+            return DiscordBotServer::where('discord_bot_settings_id', $bot->discord_bot_settings_id)
+                ->where('is_active', true)
+                ->orderByDesc('is_default_server')
+                ->orderBy('assigned_at')
+                ->first();
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    public function activeBotCacheSuffix(): string
+    {
+        $bot = $this->current();
+        if ($bot) {
+            return 'bot_' . $bot->discord_bot_settings_id;
+        }
+        $depId = app(DepartemenContext::class)->currentId() ?? 'default';
+        return 'dep_' . $depId;
+    }
+
     public function get(string $key, mixed $default = null): mixed
     {
         $record = $this->current();
+        $server = $this->activeServer($record);
         $dep = app(DepartemenContext::class)->current();
-        $allowEnvFallback = !$dep || (bool) $dep->is_default;
+        // Only fall back to .env when default departemen has no non-primary secondary bot selected
+        $allowEnvFallback = (!$dep || (bool) $dep->is_default) && (!$record || (bool) $record->is_primary);
 
-        if (in_array($key, self::SNOWFLAKE_FIELDS, true)) {
-            $dbVal = $record?->{$key};
-            if (self::isValidSnowflake($dbVal)) {
-                return trim((string) $dbVal);
+        if ($key === 'guild_id') {
+            if ($server && self::isValidSnowflake($server->discord_guilds_id)) {
+                return trim((string) $server->discord_guilds_id);
+            }
+            if (self::isValidSnowflake($record?->guild_id)) {
+                return trim((string) $record->guild_id);
+            }
+            if ($allowEnvFallback) {
+                $envVal = config('services.discord.guild_id');
+                if (self::isValidSnowflake($envVal)) {
+                    return trim((string) $envVal);
+                }
+            }
+            return $default;
+        }
+
+        if (in_array($key, self::SERVER_OVERRIDE_FIELDS, true)) {
+            if ($server && self::isValidSnowflake($server->{$key})) {
+                return trim((string) $server->{$key});
+            }
+            if (self::isValidSnowflake($record?->{$key})) {
+                return trim((string) $record->{$key});
             }
             if ($allowEnvFallback) {
                 $envVal = config("services.discord.{$key}");
@@ -98,11 +258,18 @@ class BotConfigService
         return ($val !== null && $val !== '') ? $val : $default;
     }
 
-    public function save(array $data): BotSetting
+    public function save(array $data, ?int $botId = null): BotSetting
     {
-        $record = BotSetting::first() ?? new BotSetting();
+        $record = $this->current($botId) ?? new BotSetting();
+        $isNew = !$record->exists;
 
-        // Only update secrets if non-empty real value provided
+        if ($isNew) {
+            $hasAny = BotSetting::count() > 0;
+            $record->is_primary = !$hasAny;
+            $record->is_active = true;
+            $record->label = trim((string) ($data['label'] ?? ($hasAny ? 'Discord Bot' : 'Primary Bot')));
+        }
+
         if (!empty($data['discord_token']) && !self::isPlaceholderSecret($data['discord_token'])) {
             $record->discord_token = trim((string) $data['discord_token']);
         }
@@ -118,6 +285,8 @@ class BotConfigService
         }
 
         foreach ([
+            'label',
+            'discord_application_id',
             'ocr_api_key',
             'bot_name',
             'bot_description',
@@ -136,24 +305,115 @@ class BotConfigService
         if (array_key_exists('auto_reconnect', $data)) {
             $record->auto_reconnect = (bool) $data['auto_reconnect'];
         }
+        if (array_key_exists('is_active', $data)) {
+            $record->is_active = (bool) $data['is_active'];
+        }
 
         $record->save();
 
-        // Clear cached Discord bot user & guild lookups when settings change
-        Cache::forget('discord_bot_user');
-        Cache::forget('discord_default_guild_id');
-        Cache::forget('discord_bot_guilds');
-        Cache::forget(self::CACHE_KEY);
+        // Keep active server assignment in sync if valid guild_id was provided
+        if (self::isValidSnowflake($record->guild_id)) {
+            $existingServer = DiscordBotServer::where('discord_bot_settings_id', $record->discord_bot_settings_id)
+                ->where('discord_guilds_id', $record->guild_id)
+                ->first();
+            if (!$existingServer) {
+                $hasDefault = DiscordBotServer::where('discord_bot_settings_id', $record->discord_bot_settings_id)
+                    ->where('is_default_server', true)
+                    ->exists();
+                DiscordBotServer::create([
+                    'discord_bot_settings_id' => $record->discord_bot_settings_id,
+                    'discord_guilds_id' => $record->guild_id,
+                    'server_name' => 'Discord Server ' . $record->guild_id,
+                    'welcome_channel_id' => $record->welcome_channel_id,
+                    'ticket_category_id' => $record->ticket_category_id,
+                    'closed_category_id' => $record->closed_category_id,
+                    'verified_role_id' => $record->verified_role_id,
+                    'is_active' => true,
+                    'is_default_server' => !$hasDefault,
+                    'assigned_at' => now(),
+                ]);
+            }
+        }
+
+        $this->clearDiscordCache((int) $record->discord_bot_settings_id);
 
         return $record;
     }
 
+    /**
+     * Create an additional Discord Bot under the current Departemen.
+     */
+    public function createBot(array $data): BotSetting
+    {
+        $hasExisting = BotSetting::count() > 0;
+        $isPrimary = !$hasExisting || !empty($data['is_primary']);
+
+        if ($isPrimary && $hasExisting) {
+            BotSetting::query()->update(['is_primary' => false]);
+        }
+
+        $bot = BotSetting::create([
+            'label' => trim((string) ($data['label'] ?? 'New Discord Bot')),
+            'discord_token' => !self::isPlaceholderSecret($data['discord_token'] ?? '') ? trim((string) $data['discord_token']) : null,
+            'guild_id' => self::isValidSnowflake($data['guild_id'] ?? '') ? trim((string) $data['guild_id']) : null,
+            'gemini_api_key' => !self::isPlaceholderSecret($data['gemini_api_key'] ?? '') ? trim((string) $data['gemini_api_key']) : null,
+            'ocr_api_key' => !empty($data['ocr_api_key']) ? trim((string) $data['ocr_api_key']) : 'helloworld',
+            'auto_reconnect' => array_key_exists('auto_reconnect', $data) ? (bool) $data['auto_reconnect'] : true,
+            'is_active' => true,
+            'is_primary' => $isPrimary,
+            'bot_name' => trim((string) ($data['label'] ?? 'Discord Bot')),
+            'bot_status' => 'online',
+            'bot_activity_type' => 'watching',
+        ]);
+
+        if (self::isValidSnowflake($bot->guild_id)) {
+            DiscordBotServer::create([
+                'discord_bot_settings_id' => $bot->discord_bot_settings_id,
+                'discord_guilds_id' => $bot->guild_id,
+                'server_name' => 'Discord Server ' . $bot->guild_id,
+                'is_active' => true,
+                'is_default_server' => true,
+                'assigned_at' => now(),
+            ]);
+        }
+
+        $this->setActiveBot((int) $bot->discord_bot_settings_id);
+        $this->clearDiscordCache((int) $bot->discord_bot_settings_id);
+
+        return $bot;
+    }
+
+    public function clearDiscordCache(?int $botId = null): void
+    {
+        $suffixes = ['default', $this->activeBotCacheSuffix()];
+        if ($botId !== null) {
+            $suffixes[] = "bot_{$botId}";
+        }
+
+        foreach (array_unique($suffixes) as $s) {
+            Cache::forget("discord_bot_user_{$s}");
+            Cache::forget("discord_default_guild_id_{$s}");
+            Cache::forget("discord_bot_guilds_{$s}");
+            Cache::forget("discord_application_info_{$s}");
+        }
+
+        // Also clear legacy keys
+        Cache::forget('discord_bot_user');
+        Cache::forget('discord_default_guild_id');
+        Cache::forget('discord_bot_guilds');
+        Cache::forget('discord_application_info');
+    }
+
     public function maskedForUi(): array
     {
+        $record = $this->current();
         $token = (string) ($this->get('discord_token') ?? '');
         $gemini = (string) ($this->get('gemini_api_key') ?? '');
 
         return [
+            'bot_id' => $record?->discord_bot_settings_id,
+            'label' => $record?->label ?: ($record?->bot_name ?: 'Primary Bot'),
+            'discord_application_id' => $record?->discord_application_id ?: '',
             'has_discord_token' => $token !== '',
             'discord_token_preview' => $this->maskSecret($token),
             'guild_id' => (string) ($this->get('guild_id') ?? ''),

@@ -36,7 +36,17 @@ class GlobalDepartemen extends Model
     public function botSettings()
     {
         return $this->hasOne(BotSetting::class, 'global_departemen_id', 'global_departemen_id')
-            ->withoutGlobalScope('departemen');
+            ->withoutGlobalScope('departemen')
+            ->orderByDesc('is_primary')
+            ->orderBy('discord_bot_settings_id');
+    }
+
+    public function bots()
+    {
+        return $this->hasMany(BotSetting::class, 'global_departemen_id', 'global_departemen_id')
+            ->withoutGlobalScope('departemen')
+            ->orderByDesc('is_primary')
+            ->orderBy('discord_bot_settings_id');
     }
 
     public function guilds()

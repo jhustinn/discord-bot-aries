@@ -1,6 +1,6 @@
 # 📑 Database Schema Reference & Eloquent Models
 
-All 28 domain tables are separated into **7 PostgreSQL schemas** (`global`, `system`, `auth`, `discord`, `verification`, `game`, `clan`) and mapped to **24 Eloquent models** in [`app/Models/`](../../app/Models/). Every master and operational table includes `global_departemen_id` referencing `global.global_departemen(global_departemen_id)`.
+All 29 domain tables are separated into **7 PostgreSQL schemas** (`global`, `system`, `auth`, `discord`, `verification`, `game`, `clan`) and mapped to **25 Eloquent models** in [`app/Models/`](../../app/Models/). Every master and operational table includes `global_departemen_id` referencing `global.global_departemen(global_departemen_id)`.
 
 ---
 
@@ -27,11 +27,12 @@ All 28 domain tables are separated into **7 PostgreSQL schemas** (`global`, `sys
 | `auth.auth_role_permissions` | `auth_role_permissions_id` (UUID) | `RbacRolePermission` | Pivot (`global_departemen_id`, `auth_roles_id`, `auth_permissions_id`). |
 | `auth.auth_user_roles` | `auth_user_roles_id` (UUID) | `RbacUserRole` | Multi-role member assignments (`global_departemen_id`, `discord_users_id`, `auth_roles_id`). |
 
-### 3. Schema `discord` (Bot Config, Studio Commands, Guilds & Directory — Scoped by `global_departemen_id`)
+### 3. Schema `discord` (Multi-Bot, Multi-Server Assignments, Studio Commands, Guilds & Directory — Scoped by `global_departemen_id`)
 | Table | Primary Key | Eloquent Model | Purpose |
 | :--- | :--- | :--- | :--- |
-| `discord.discord_bot_settings` | `discord_bot_settings_id` (BIGINT) | `BotSetting` | Per-client encrypted `discord_token`, `gemini_api_key`, `guild_id`, category/role IDs, plus bot profile & presence (`bot_name`, `bot_description`, `bot_avatar_url`, `bot_banner_url`, `bot_status`, `bot_activity_type`, `bot_activity_text`). |
-| `discord.discord_bot_commands` | `discord_bot_commands_id` (UUID) | `DiscordBotCommand` | Dynamic & built-in Discord slash commands per client (`name`, `description`, `handler_type`, `options_schema`, `response_template`, `embed_config`, `action_config`, `default_member_permissions`, `is_builtin`, `is_enabled`, `UNIQUE(global_departemen_id, name)`). |
+| `discord.discord_bot_settings` | `discord_bot_settings_id` (BIGINT) | `BotSetting` | **Departemen → Many Bots**: per-bot `label`, `discord_application_id`, `is_primary`, `is_active`, encrypted `discord_token`, `gemini_api_key`, profile & live presence. |
+| `discord.discord_bot_servers` | `discord_bot_servers_id` (UUID) | `DiscordBotServer` | **Bot → Many Discord Servers**: links `discord_bot_settings_id` to multiple `discord_guilds_id` (`UNIQUE(discord_bot_settings_id, discord_guilds_id)`) with per-server channel/role overrides & `is_default_server`. |
+| `discord.discord_bot_commands` | `discord_bot_commands_id` (UUID) | `DiscordBotCommand` | Dynamic & built-in Discord slash commands per client/bot (`name`, `description`, `handler_type`, `options_schema`, `response_template`, `embed_config`, `action_config`, `default_member_permissions`, `is_builtin`, `is_enabled`, `UNIQUE(global_departemen_id, name)`). |
 | `discord.discord_guilds` | `discord_guilds_id` (VARCHAR 64) | `DiscordGuild` | Connected Discord servers linked to their `global_departemen_id`. |
 | `discord.discord_users` | `discord_users_id` (VARCHAR 64) | `DiscordUser` | Discord member directory (`global_departemen_id`, `username`, `global_name`, `avatar`, `is_bot`). |
 

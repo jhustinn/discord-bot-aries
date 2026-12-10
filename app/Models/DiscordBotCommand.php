@@ -35,6 +35,7 @@ class DiscordBotCommand extends Model
     protected $fillable = [
         'discord_bot_commands_id',
         'global_departemen_id',
+        'discord_bot_settings_id',
         'name',
         'description',
         'handler_type',

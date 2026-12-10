@@ -110,6 +110,17 @@ Route::middleware('auth')->group(function () {
         Route::post('/bot-monitor/sync-commands', [BotMonitorController::class, 'syncCommands'])->name('bot-monitor.sync-commands');
         Route::post('/bot-monitor/config', [BotMonitorController::class, 'saveConfig'])->name('bot-monitor.config');
         Route::post('/bot-monitor/profile', [BotMonitorController::class, 'updateProfile'])->name('bot-monitor.profile');
+        // Multi-Bot management (Departemen -> Many Bots)
+        Route::post('/bot-monitor/bots', [BotMonitorController::class, 'storeBot'])->name('bot-monitor.bots.store');
+        Route::post('/bot-monitor/bots/{id}/select', [BotMonitorController::class, 'selectBot'])->name('bot-monitor.bots.select');
+        Route::delete('/bot-monitor/bots/{id}', [BotMonitorController::class, 'destroyBot'])->name('bot-monitor.bots.destroy');
+        // Multi-Server Assignment (Bot -> Many Discord Servers)
+        Route::post('/bot-monitor/servers/discover', [BotMonitorController::class, 'discoverServers'])->name('bot-monitor.servers.discover');
+        Route::post('/bot-monitor/servers/assign', [BotMonitorController::class, 'assignServer'])->name('bot-monitor.servers.assign');
+        Route::put('/bot-monitor/servers/{id}', [BotMonitorController::class, 'updateServerAssignment'])->name('bot-monitor.servers.update');
+        Route::post('/bot-monitor/servers/{id}/select', [BotMonitorController::class, 'selectServer'])->name('bot-monitor.servers.select');
+        Route::delete('/bot-monitor/servers/{id}', [BotMonitorController::class, 'unassignServer'])->name('bot-monitor.servers.destroy');
+        // Slash commands
         Route::post('/bot-monitor/commands', [BotMonitorController::class, 'storeCommand'])->name('bot-monitor.commands.store');
         Route::put('/bot-monitor/commands/{id}', [BotMonitorController::class, 'updateCommand'])->name('bot-monitor.commands.update');
         Route::delete('/bot-monitor/commands/{id}', [BotMonitorController::class, 'destroyCommand'])->name('bot-monitor.commands.destroy');
