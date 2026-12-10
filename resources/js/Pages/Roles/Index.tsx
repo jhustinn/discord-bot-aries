@@ -77,7 +77,16 @@ interface DiscordSyncStatus {
     error: string | null;
 }
 
+interface ServerOption {
+    id: string;
+    name: string;
+    icon: string | null;
+    is_default?: boolean;
+}
+
 interface Props {
+    servers?: ServerOption[];
+    activeGuildId?: string | null;
     roles: RbacRole[];
     permissions: RbacPermission[];
     userAssignments: UserAssignment[];
@@ -87,6 +96,8 @@ interface Props {
 }
 
 export default function RolesIndex({
+    servers = [],
+    activeGuildId = null,
     roles,
     permissions,
     userAssignments,
@@ -186,12 +197,20 @@ export default function RolesIndex({
         [roles]
     );
 
+    const selectServer = (guildId: string) => {
+        router.get('/roles', { guild: guildId }, { preserveScroll: true });
+    };
+
     const handleSyncDiscord = () => {
         setSyncing(true);
-        router.post('/roles/sync-discord', {}, {
-            preserveScroll: true,
-            onFinish: () => setSyncing(false),
-        });
+        router.post(
+            '/roles/sync-discord',
+            { ...(activeGuildId ? { guild_id: activeGuildId } : {}) },
+            {
+                preserveScroll: true,
+                onFinish: () => setSyncing(false),
+            }
+        );
     };
 
     const openCreateRole = () => {
@@ -347,6 +366,20 @@ export default function RolesIndex({
                 {discordSyncStatus && (
                     <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-800 p-4 flex flex-wrap items-center justify-between gap-3">
                         <div className="flex flex-wrap items-center gap-3 text-xs">
+                            {servers.length > 0 && (
+                                <select
+                                    value={activeGuildId || servers[0]?.id || ''}
+                                    onChange={(e) => selectServer(e.target.value)}
+                                    className="px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs font-semibold text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#435ebe]"
+                                    title={tr('Pilih Server Discord', 'Select Discord Server')}
+                                >
+                                    {servers.map((srv) => (
+                                        <option key={srv.id} value={srv.id}>
+                                            🏰 {srv.name}
+                                        </option>
+                                    ))}
+                                </select>
+                            )}
                             <span
                                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-semibold ${
                                     discordSyncStatus.configured && discordSyncStatus.guildId

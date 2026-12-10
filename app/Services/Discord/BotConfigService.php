@@ -193,6 +193,76 @@ class BotConfigService
         return 'dep_' . $depId;
     }
 
+    /**
+     * Return ALL simultaneously active assigned servers for the active bot
+     * (falling back to live guilds from Discord if no explicit assignments exist yet).
+     *
+     * @return array<int, array{id: string, name: string, icon: ?string, is_default: bool}>
+     */
+    public function activeServersForSelector(?DiscordRestService $discord = null): array
+    {
+        $bot = $this->current();
+        $list = [];
+
+        if ($bot) {
+            $assigned = DiscordBotServer::with('guild')
+                ->where('discord_bot_settings_id', $bot->discord_bot_settings_id)
+                ->where('is_active', true)
+                ->orderByDesc('is_default_server')
+                ->orderBy('server_name')
+                ->get();
+
+            foreach ($assigned as $s) {
+                if (!self::isValidSnowflake($s->discord_guilds_id)) {
+                    continue;
+                }
+                $list[(string) $s->discord_guilds_id] = [
+                    'id' => (string) $s->discord_guilds_id,
+                    'name' => $s->server_name ?: ($s->guild?->name ?: 'Discord Server ' . $s->discord_guilds_id),
+                    'icon' => $s->server_icon ?: $s->guild?->icon,
+                    'is_default' => (bool) $s->is_default_server,
+                ];
+            }
+        }
+
+        if (empty($list) && $discord && $discord->isConfigured()) {
+            foreach ($discord->getBotGuilds() as $i => $g) {
+                if (!self::isValidSnowflake($g['id'] ?? '')) {
+                    continue;
+                }
+                $list[(string) $g['id']] = [
+                    'id' => (string) $g['id'],
+                    'name' => $g['name'] ?? 'Discord Server',
+                    'icon' => $g['icon'] ?? null,
+                    'is_default' => $i === 0,
+                ];
+            }
+        }
+
+        return array_values($list);
+    }
+
+    /**
+     * Resolve requested guild ID safely against active assigned servers (or default).
+     */
+    public function resolveSelectedGuildId(?string $requestedGuildId, ?DiscordRestService $discord = null): ?string
+    {
+        $servers = $this->activeServersForSelector($discord);
+        $validIds = array_column($servers, 'id');
+
+        if ($requestedGuildId && self::isValidSnowflake($requestedGuildId)) {
+            if (empty($validIds) || in_array(trim($requestedGuildId), $validIds, true)) {
+                return trim($requestedGuildId);
+            }
+        }
+
+        if (!empty($servers)) {
+            return $servers[0]['id'];
+        }
+
+        return $discord ? $discord->getGuildId() : $this->get('guild_id');
+    }
+
     public function get(string $key, mixed $default = null): mixed
     {
         $record = $this->current();

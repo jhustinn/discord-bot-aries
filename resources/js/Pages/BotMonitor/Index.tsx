@@ -282,6 +282,21 @@ export default function BotMonitorIndex({
         router.post(`/bot-monitor/servers/${srv.id}/select`, {}, { preserveScroll: true });
     };
 
+    const handleToggleServerActive = (srv: AssignedServerItem) => {
+        router.put(
+            `/bot-monitor/servers/${srv.id}`,
+            {
+                server_name: srv.server_name,
+                welcome_channel_id: srv.welcome_channel_id,
+                ticket_category_id: srv.ticket_category_id,
+                closed_category_id: srv.closed_category_id,
+                verified_role_id: srv.verified_role_id,
+                is_active: !srv.is_active,
+            },
+            { preserveScroll: true }
+        );
+    };
+
     const handleUnassignServer = (srv: AssignedServerItem) => {
         if (!confirm(`Lepas (unassign) server "${srv.server_name}" dari bot ini?`)) return;
         router.delete(`/bot-monitor/servers/${srv.id}`, { preserveScroll: true });
@@ -805,8 +820,8 @@ export default function BotMonitorIndex({
                                 </h3>
                                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
                                     {tr(
-                                        '1 Bot bisa di-assign ke banyak server Discord sekaligus dengan channel & role masing-masing. Pilih server aktif untuk mengelola channel/role/member server tersebut.',
-                                        '1 Bot can be assigned to multiple Discord servers with independent channel & role overrides. Switch active server to manage its channels/roles/members.'
+                                        'Semua server berstatus Aktif berjalan BERSAMAAN di bot ini (2, 3, atau lebih server sekaligus). Anda bebas memilih server mana pun langsung dari dropdown di halaman Member Discord, Channel & Chat, dan RBAC & Role.',
+                                        'All Active servers run SIMULTANEOUSLY on this bot. You can pick any active server directly from the dropdown inside Discord Members, Channels & Chat, and RBAC & Roles.'
                                     )}
                                 </p>
                             </div>
@@ -904,7 +919,7 @@ export default function BotMonitorIndex({
                                                                     {srv.server_name}
                                                                     {srv.is_default_server && (
                                                                         <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#435ebe]/15 text-[#435ebe] dark:text-blue-300">
-                                                                            ACTIVE TARGET
+                                                                            DEFAULT
                                                                         </span>
                                                                     )}
                                                                 </p>
@@ -924,15 +939,18 @@ export default function BotMonitorIndex({
                                                         <div>Verified Role: <span className="font-mono">{srv.verified_role_id || '—'}</span></div>
                                                     </td>
                                                     <td className="px-4 py-3">
-                                                        <span
-                                                            className={`px-2 py-0.5 rounded-full text-xs font-medium ${
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleToggleServerActive(srv)}
+                                                            title={tr('Klik untuk aktif/nonaktifkan server ini', 'Click to toggle active state')}
+                                                            className={`px-2.5 py-1 rounded-full text-xs font-semibold transition-colors ${
                                                                 srv.is_active
-                                                                    ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
-                                                                    : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400'
+                                                                    ? 'bg-green-100 text-green-700 hover:bg-green-200 dark:bg-green-900/30 dark:text-green-400'
+                                                                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-400'
                                                             }`}
                                                         >
-                                                            {srv.is_active ? tr('Aktif', 'Active') : tr('Nonaktif', 'Inactive')}
-                                                        </span>
+                                                            {srv.is_active ? `● ${tr('Aktif', 'Active')}` : `○ ${tr('Nonaktif', 'Inactive')}`}
+                                                        </button>
                                                     </td>
                                                     <td className="px-4 py-3 text-right">
                                                         <div className="inline-flex items-center gap-1.5">
@@ -941,8 +959,9 @@ export default function BotMonitorIndex({
                                                                     type="button"
                                                                     onClick={() => handleSelectServer(srv)}
                                                                     className="px-2.5 py-1.5 rounded-lg bg-[#435ebe]/10 hover:bg-[#435ebe]/20 text-[#435ebe] dark:text-blue-300 text-xs font-semibold"
+                                                                    title={tr('Server yang dibuka pertama kali secara default', 'Default server opened first')}
                                                                 >
-                                                                    {tr('Jadikan Aktif', 'Set Active')}
+                                                                    {tr('Set Default', 'Set Default')}
                                                                 </button>
                                                             )}
                                                             <button

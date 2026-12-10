@@ -16,8 +16,15 @@ use Inertia\Inertia;
 
 class RoleController extends Controller
 {
-    public function index(DiscordRestService $discord)
-    {
+    public function index(
+        Request $request,
+        DiscordRestService $discord,
+        \App\Services\Discord\BotConfigService $botConfig
+    ) {
+        $servers = $botConfig->activeServersForSelector($discord);
+        $requestedGuild = (string) $request->query('guild', '');
+        $activeGuildId = $botConfig->resolveSelectedGuildId($requestedGuild !== '' ? $requestedGuild : null, $discord);
+
         $roles = RbacRole::with('permissions')
             ->withCount(['permissions', 'userRoles'])
             ->orderBy('is_system', 'desc')
@@ -79,13 +86,13 @@ class RoleController extends Controller
                 ];
             });
 
-        $guild = $discord->getGuild();
-        $discordRoles = collect($discord->getRoles())
+        $guild = $activeGuildId ? $discord->getGuild($activeGuildId) : null;
+        $discordRoles = collect($activeGuildId ? $discord->getRoles($activeGuildId) : [])
             ->filter(fn ($r) => ($r['name'] ?? '') !== '@everyone')
             ->values()
             ->toArray();
 
-        $discordMembers = $discord->getAllMembers();
+        $discordMembers = $activeGuildId ? $discord->getAllMembers($activeGuildId) : [];
 
         $verifiedPlayers = VerifiedPlayer::orderBy('player_name')
             ->get()
@@ -98,6 +105,8 @@ class RoleController extends Controller
             ]);
 
         return Inertia::render('Roles/Index', [
+            'servers' => $servers,
+            'activeGuildId' => $activeGuildId,
             'roles' => $roles,
             'permissions' => $permissions,
             'userAssignments' => $userAssignments,
@@ -106,8 +115,8 @@ class RoleController extends Controller
             'verifiedPlayers' => $verifiedPlayers,
             'discordSyncStatus' => [
                 'configured' => $discord->isConfigured(),
-                'guildName' => $guild['name'] ?? null,
-                'guildId' => $guild['id'] ?? $discord->getGuildId(),
+                'guildName' => $guild['name'] ?? (collect($servers)->firstWhere('id', $activeGuildId)['name'] ?? null),
+                'guildId' => $activeGuildId,
                 'serverRolesCount' => count(array_filter($discordRoles, fn ($r) => empty($r['managed']))),
                 'linkedRolesCount' => $roles->whereNotNull('discord_role_id')->count(),
                 'unlinkedRolesCount' => $roles->whereNull('discord_role_id')->count(),
@@ -122,7 +131,10 @@ class RoleController extends Controller
             return back()->with('error', 'Discord Bot Token belum dikonfigurasi. Atur token terlebih dahulu di halaman Bot Studio & Monitor.');
         }
 
-        $guildId = $discord->getGuildId();
+        $requestedGuild = (string) $request->input('guild_id', '');
+        $guildId = \App\Services\Discord\BotConfigService::isValidSnowflake($requestedGuild)
+            ? trim($requestedGuild)
+            : $discord->getGuildId();
         if (!$guildId) {
             return back()->with('error', $discord->getLastError() ?: 'Server (Guild) ID Discord belum terdeteksi. Pastikan bot sudah di-invite ke server.');
         }

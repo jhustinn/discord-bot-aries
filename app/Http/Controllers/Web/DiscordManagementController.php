@@ -12,14 +12,24 @@ class DiscordManagementController extends Controller
 {
     // ─── DISCORD MEMBERS & MODERATION (/discord/members) ─────────────────────
 
-    public function members(Request $request, DiscordRestService $discord, \App\Services\DepartemenContext $depContext)
-    {
+    public function members(
+        Request $request,
+        DiscordRestService $discord,
+        \App\Services\DepartemenContext $depContext,
+        \App\Services\Discord\BotConfigService $botConfig
+    ) {
         $depId = $depContext->currentId();
-        $liveMembers = $discord->isConfigured() ? $discord->getAllMembers() : [];
+        $servers = $botConfig->activeServersForSelector($discord);
+        $requestedGuild = (string) $request->query('guild', '');
+        $activeGuildId = $botConfig->resolveSelectedGuildId($requestedGuild !== '' ? $requestedGuild : null, $discord);
+
+        $liveMembers = ($discord->isConfigured() && $activeGuildId)
+            ? $discord->getAllMembers($activeGuildId)
+            : [];
 
         // Sync live Discord members into discord.discord_users cache table
         if (!empty($liveMembers)) {
-            $syncKey = 'discord_members_synced:' . ($depId ?: 'all');
+            $syncKey = 'discord_members_synced:' . ($depId ?: 'all') . ':' . ($activeGuildId ?: 'default');
             if (!\Illuminate\Support\Facades\Cache::has($syncKey)) {
                 foreach ($liveMembers as $m) {
                     if (empty($m['id'])) {
@@ -59,7 +69,7 @@ class DiscordManagementController extends Controller
                 ->values()
                 ->toArray();
 
-        $roles = collect($discord->getRoles())
+        $roles = collect($activeGuildId ? $discord->getRoles($activeGuildId) : [])
             ->filter(fn ($r) => ($r['name'] ?? '') !== '@everyone')
             ->values()
             ->toArray();
@@ -69,6 +79,8 @@ class DiscordManagementController extends Controller
             ->toArray();
 
         return Inertia::render('Discord/Members', [
+            'servers' => $servers,
+            'activeGuildId' => $activeGuildId,
             'members' => $members,
             'roles' => $roles,
             'clanMemberDiscordIds' => $clanMemberDiscordIds,
@@ -78,21 +90,28 @@ class DiscordManagementController extends Controller
 
     public function assignMemberRole(Request $request, string $userId, DiscordRestService $discord)
     {
-        $validated = $request->validate(['role_id' => ['required', 'string']]);
-        $ok = $discord->assignMemberRole($userId, $validated['role_id']);
+        $validated = $request->validate([
+            'role_id' => ['required', 'string'],
+            'guild_id' => ['nullable', 'string'],
+        ]);
+        $ok = $discord->assignMemberRole($userId, $validated['role_id'], $validated['guild_id'] ?? null);
         return back()->with($ok ? 'success' : 'error', $ok ? 'Role assigned to member.' : 'Failed to assign Discord role.');
     }
 
-    public function removeMemberRole(string $userId, string $roleId, DiscordRestService $discord)
+    public function removeMemberRole(Request $request, string $userId, string $roleId, DiscordRestService $discord)
     {
-        $ok = $discord->removeMemberRole($userId, $roleId);
+        $guildId = $request->query('guild_id') ?: $request->input('guild_id');
+        $ok = $discord->removeMemberRole($userId, $roleId, $guildId ?: null);
         return back()->with($ok ? 'success' : 'error', $ok ? 'Role removed from member.' : 'Failed to remove Discord role.');
     }
 
     public function updateNickname(Request $request, string $userId, DiscordRestService $discord)
     {
-        $validated = $request->validate(['nickname' => ['nullable', 'string', 'max:32']]);
-        $ok = $discord->setMemberNickname($userId, $validated['nickname'] ?? null);
+        $validated = $request->validate([
+            'nickname' => ['nullable', 'string', 'max:32'],
+            'guild_id' => ['nullable', 'string'],
+        ]);
+        $ok = $discord->setMemberNickname($userId, $validated['nickname'] ?? null, $validated['guild_id'] ?? null);
         return back()->with($ok ? 'success' : 'error', $ok ? 'Nickname updated.' : 'Failed to update nickname.');
     }
 
@@ -101,48 +120,40 @@ class DiscordManagementController extends Controller
         $validated = $request->validate([
             'duration_minutes' => ['nullable', 'integer', 'min:0', 'max:40320'],
             'reason' => ['nullable', 'string', 'max:255'],
+            'guild_id' => ['nullable', 'string'],
         ]);
         $mins = (int) ($validated['duration_minutes'] ?? 0);
-        $ok = $discord->timeoutMember($userId, $mins > 0 ? $mins : null, $validated['reason'] ?? null);
+        $ok = $discord->timeoutMember($userId, $mins > 0 ? $mins : null, $validated['reason'] ?? null, $validated['guild_id'] ?? null);
         return back()->with($ok ? 'success' : 'error', $ok ? ($mins > 0 ? "Member timed out for {$mins}m." : 'Member timeout cleared.') : 'Timeout action failed.');
     }
 
     public function kickMember(Request $request, string $userId, DiscordRestService $discord)
     {
-        $ok = $discord->kickMember($userId, $request->input('reason'));
+        $ok = $discord->kickMember($userId, $request->input('reason'), $request->input('guild_id') ?: null);
         return back()->with($ok ? 'success' : 'error', $ok ? 'Member kicked from server.' : 'Failed to kick member.');
     }
 
     public function banMember(Request $request, string $userId, DiscordRestService $discord)
     {
-        $ok = $discord->banMember($userId, $request->input('reason'));
+        $ok = $discord->banMember($userId, $request->input('reason'), $request->input('guild_id') ?: null);
         return back()->with($ok ? 'success' : 'error', $ok ? 'Member banned from server.' : 'Failed to ban member.');
     }
 
     // ─── CHANNELS & CHAT ─────────────────────────────────────────────────────
 
-    public function channels(Request $request, DiscordRestService $discord)
-    {
+    public function channels(
+        Request $request,
+        DiscordRestService $discord,
+        \App\Services\Discord\BotConfigService $botConfig
+    ) {
         if ($request->boolean('refresh')) {
-            \Illuminate\Support\Facades\Cache::forget('discord_bot_guilds');
-            \Illuminate\Support\Facades\Cache::forget('discord_default_guild_id');
+            $botConfig->clearDiscordCache();
         }
 
-        $guilds = $discord->getBotGuilds();
-        $requestedGuild = $request->query('guild');
-        $activeGuildId = $requestedGuild ?: $discord->getGuildId();
-
-        // If configured guild_id isn't in bot's guild list, auto-fallback to first actual guild
+        $guilds = $botConfig->activeServersForSelector($discord);
+        $requestedGuild = (string) $request->query('guild', '');
+        $activeGuildId = $botConfig->resolveSelectedGuildId($requestedGuild !== '' ? $requestedGuild : null, $discord);
         $guildWarning = null;
-        if (!empty($guilds)) {
-            $guildIds = collect($guilds)->pluck('id')->all();
-            if (!$activeGuildId || !in_array((string) $activeGuildId, $guildIds, true)) {
-                if ($activeGuildId) {
-                    $guildWarning = "Configured Guild ID ({$activeGuildId}) tidak ditemukan di daftar server bot. Otomatis menampilkan server: {$guilds[0]['name']}.";
-                }
-                $activeGuildId = (string) $guilds[0]['id'];
-            }
-        }
 
         $channels = $activeGuildId ? $discord->getChannels($activeGuildId) : [];
         $discordError = $discord->getLastError() ?: $guildWarning;
@@ -303,7 +314,8 @@ class DiscordManagementController extends Controller
             ? ((string) $request->input('global_departemen_id') ?: $depContext->currentId())
             : $authUser?->global_departemen_id;
 
-        $count = $this->syncMembersIntoDb($discord, $depId);
+        $requestedGuildId = $request->input('guild_id') ?: null;
+        $count = $this->syncMembersIntoDb($discord, $depId, $requestedGuildId);
 
         if ($count === 0 && $discord->getLastError()) {
             return back()->with('error', $discord->getLastError());
@@ -312,25 +324,20 @@ class DiscordManagementController extends Controller
         return back()->with('success', "Berhasil sinkronisasi {$count} Discord user dari server Discord.");
     }
 
-    private function syncMembersIntoDb(DiscordRestService $discord, ?string $departemenId): int
+    private function syncMembersIntoDb(DiscordRestService $discord, ?string $departemenId, ?string $explicitGuildId = null): int
     {
         $synced = 0;
 
         try {
-            $guilds = $discord->getBotGuilds();
-            $configuredGuildId = $discord->getGuildId();
-
             $targetGuildIds = [];
-            if (!empty($guilds)) {
-                $availableIds = collect($guilds)->pluck('id')->map(fn ($id) => (string) $id)->all();
-                if ($configuredGuildId && in_array((string) $configuredGuildId, $availableIds, true)) {
-                    $targetGuildIds = [(string) $configuredGuildId];
-                } else {
-                    // Sync ALL guilds the bot belongs to so no server user is missed
-                    $targetGuildIds = $availableIds;
+            if ($explicitGuildId && \App\Services\Discord\BotConfigService::isValidSnowflake($explicitGuildId)) {
+                $targetGuildIds = [trim($explicitGuildId)];
+            } else {
+                $servers = app(\App\Services\Discord\BotConfigService::class)->activeServersForSelector($discord);
+                $targetGuildIds = array_column($servers, 'id');
+                if (empty($targetGuildIds) && ($fallback = $discord->getGuildId())) {
+                    $targetGuildIds = [$fallback];
                 }
-            } elseif ($configuredGuildId) {
-                $targetGuildIds = [(string) $configuredGuildId];
             }
 
             foreach ($targetGuildIds as $guildId) {

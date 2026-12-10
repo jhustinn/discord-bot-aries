@@ -19,7 +19,16 @@ interface DiscordMember {
     timedOutUntil: string | null;
 }
 
+interface ServerOption {
+    id: string;
+    name: string;
+    icon: string | null;
+    is_default?: boolean;
+}
+
 interface Props {
+    servers?: ServerOption[];
+    activeGuildId?: string | null;
     members: DiscordMember[];
     roles: DiscordRole[];
     clanMemberDiscordIds: string[];
@@ -27,6 +36,8 @@ interface Props {
 }
 
 export default function DiscordMembersPage({
+    servers = [],
+    activeGuildId = null,
     members,
     roles,
     clanMemberDiscordIds,
@@ -37,6 +48,10 @@ export default function DiscordMembersPage({
     const [syncing, setSyncing] = useState(false);
     const [nickModal, setNickModal] = useState<DiscordMember | null>(null);
     const [nickname, setNickname] = useState('');
+
+    const selectServer = (guildId: string) => {
+        router.get('/discord/members', { guild: guildId }, { preserveScroll: true });
+    };
 
     const clanSet = useMemo(() => new Set(clanMemberDiscordIds), [clanMemberDiscordIds]);
 
@@ -55,50 +70,75 @@ export default function DiscordMembersPage({
 
     const handleSync = () => {
         setSyncing(true);
-        router.post('/discord/members/sync', {}, {
-            preserveScroll: true,
-            onFinish: () => setSyncing(false),
-        });
+        router.post(
+            '/discord/members/sync',
+            { ...(activeGuildId ? { guild_id: activeGuildId } : {}) },
+            {
+                preserveScroll: true,
+                onFinish: () => setSyncing(false),
+            }
+        );
     };
 
     const handleAddRole = (userId: string, roleId: string) => {
         if (!roleId) return;
-        router.post(`/discord/members/${userId}/roles`, { role_id: roleId }, { preserveScroll: true });
+        router.post(
+            `/discord/members/${userId}/roles`,
+            { role_id: roleId, ...(activeGuildId ? { guild_id: activeGuildId } : {}) },
+            { preserveScroll: true }
+        );
     };
 
     const handleRemoveRole = (userId: string, roleId: string) => {
-        router.delete(`/discord/members/${userId}/roles/${roleId}`, { preserveScroll: true });
+        const qs = activeGuildId ? `?guild_id=${encodeURIComponent(activeGuildId)}` : '';
+        router.delete(`/discord/members/${userId}/roles/${roleId}${qs}`, { preserveScroll: true });
     };
 
     const handleSaveNickname = (e: React.FormEvent) => {
         e.preventDefault();
         if (!nickModal) return;
-        router.put(`/discord/members/${nickModal.id}/nickname`, { nickname }, {
-            preserveScroll: true,
-            onSuccess: () => setNickModal(null),
-        });
+        router.put(
+            `/discord/members/${nickModal.id}/nickname`,
+            { nickname, ...(activeGuildId ? { guild_id: activeGuildId } : {}) },
+            {
+                preserveScroll: true,
+                onSuccess: () => setNickModal(null),
+            }
+        );
     };
 
     const handleTimeout = (m: DiscordMember, mins: number) => {
         router.post(
             `/discord/members/${m.id}/timeout`,
-            { duration_minutes: mins, reason: 'Discord moderation via Admin Panel' },
+            {
+                duration_minutes: mins,
+                reason: 'Discord moderation via Admin Panel',
+                ...(activeGuildId ? { guild_id: activeGuildId } : {}),
+            },
             { preserveScroll: true }
         );
     };
 
     const handleKick = (m: DiscordMember) => {
         if (!confirm(`Kick ${m.displayName} dari server Discord?`)) return;
-        router.post(`/discord/members/${m.id}/kick`, { reason: 'Kicked via Admin Panel' }, { preserveScroll: true });
+        router.post(
+            `/discord/members/${m.id}/kick`,
+            { reason: 'Kicked via Admin Panel', ...(activeGuildId ? { guild_id: activeGuildId } : {}) },
+            { preserveScroll: true }
+        );
     };
 
     const handleBan = (m: DiscordMember) => {
         if (!confirm(`BAN PERMANEN ${m.displayName} dari server Discord?`)) return;
-        router.post(`/discord/members/${m.id}/ban`, { reason: 'Banned via Admin Panel' }, { preserveScroll: true });
+        router.post(
+            `/discord/members/${m.id}/ban`,
+            { reason: 'Banned via Admin Panel', ...(activeGuildId ? { guild_id: activeGuildId } : {}) },
+            { preserveScroll: true }
+        );
     };
 
     return (
-        <AppLayout>
+        <AppLayout title="Discord Members">
             <Head title="Discord Members & Moderation" />
 
             <div className="space-y-6">
@@ -112,12 +152,26 @@ export default function DiscordMembersPage({
                         </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
+                        {servers.length > 0 && (
+                            <select
+                                value={activeGuildId || servers[0]?.id || ''}
+                                onChange={(e) => selectServer(e.target.value)}
+                                className="px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs font-semibold text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#435ebe]"
+                                title="Pilih Server Discord"
+                            >
+                                {servers.map((srv) => (
+                                    <option key={srv.id} value={srv.id}>
+                                        🏰 {srv.name}
+                                    </option>
+                                ))}
+                            </select>
+                        )}
                         <input
                             type="text"
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
                             placeholder="Cari member atau Discord ID..."
-                            className="px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs text-gray-900 dark:text-white w-60"
+                            className="px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs text-gray-900 dark:text-white w-56"
                         />
                         <label className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs text-gray-600 dark:text-gray-300 cursor-pointer">
                             <input
