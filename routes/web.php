@@ -112,9 +112,12 @@ Route::middleware('auth')->group(function () {
         Route::post('/bot-monitor/profile', [BotMonitorController::class, 'updateProfile'])->name('bot-monitor.profile');
         // Multi-Bot management (Departemen -> Many Bots)
         Route::post('/bot-monitor/bots', [BotMonitorController::class, 'storeBot'])->name('bot-monitor.bots.store');
+        Route::post('/bot-monitor/bots/inspect', [BotMonitorController::class, 'inspectToken'])->name('bot-monitor.bots.inspect');
         Route::post('/bot-monitor/bots/{id}/select', [BotMonitorController::class, 'selectBot'])->name('bot-monitor.bots.select');
         Route::delete('/bot-monitor/bots/{id}', [BotMonitorController::class, 'destroyBot'])->name('bot-monitor.bots.destroy');
-        // Multi-Server Assignment (Bot -> Many Discord Servers)
+        // Multi-Server Assignment (Bot -> Many Discord Servers) + OAuth2 Auto-Assign Callback
+        Route::get('/bot-monitor/oauth-invite', [BotMonitorController::class, 'oauthInvite'])->name('bot-monitor.oauth-invite');
+        Route::get('/bot-monitor/oauth-callback', [BotMonitorController::class, 'oauthCallback'])->name('bot-monitor.oauth-callback');
         Route::post('/bot-monitor/servers/discover', [BotMonitorController::class, 'discoverServers'])->name('bot-monitor.servers.discover');
         Route::post('/bot-monitor/servers/assign', [BotMonitorController::class, 'assignServer'])->name('bot-monitor.servers.assign');
         Route::put('/bot-monitor/servers/{id}', [BotMonitorController::class, 'updateServerAssignment'])->name('bot-monitor.servers.update');

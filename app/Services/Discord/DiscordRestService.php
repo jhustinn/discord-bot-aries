@@ -955,6 +955,105 @@ class DiscordRestService
         ];
     }
 
+    /**
+     * Inspect an arbitrary Discord Bot Token (before saving) to auto-detect
+     * bot username, avatar, application ID, invite URL, and guilds the bot belongs to.
+     */
+    public function inspectBotToken(string $token): array
+    {
+        $token = trim($token);
+        if ($token === '' || BotConfigService::isPlaceholderSecret($token)) {
+            return ['ok' => false, 'message' => 'Token Discord tidak valid atau masih kosong.'];
+        }
+
+        try {
+            $http = Http::baseUrl(self::API_BASE)
+                ->withHeaders([
+                    'Authorization' => 'Bot ' . $token,
+                    'User-Agent' => 'AriesMWBot (Laravel 13, 2.0)',
+                ])
+                ->timeout(12);
+
+            $userRes = $http->get('/users/@me');
+            if (!$userRes->successful()) {
+                $msg = $userRes->json('message') ?? "HTTP {$userRes->status()}";
+                return ['ok' => false, 'message' => "Token ditolak oleh Discord API: {$msg}"];
+            }
+
+            $user = $userRes->json();
+            $appId = (string) ($user['id'] ?? '');
+            $username = (string) ($user['username'] ?? 'Discord Bot');
+            $avatar = self::avatarUrl($user);
+
+            $guilds = [];
+            $guildsRes = $http->get('/users/@me/guilds');
+            if ($guildsRes->successful() && is_array($guildsRes->json())) {
+                $guilds = collect($guildsRes->json())->map(fn ($g) => [
+                    'id' => (string) ($g['id'] ?? ''),
+                    'name' => (string) ($g['name'] ?? 'Discord Server'),
+                    'icon' => !empty($g['icon'])
+                        ? "https://cdn.discordapp.com/icons/{$g['id']}/{$g['icon']}.png?size=128"
+                        : null,
+                ])->filter(fn ($g) => $g['id'] !== '')->values()->toArray();
+            }
+
+            $inviteUrl = BotConfigService::isValidSnowflake($appId)
+                ? "https://discord.com/oauth2/authorize?client_id={$appId}&permissions=8&scope=bot%20applications.commands"
+                : null;
+
+            return [
+                'ok' => true,
+                'id' => $appId,
+                'username' => $username,
+                'tag' => $username . (!empty($user['discriminator']) && $user['discriminator'] !== '0' ? '#' . $user['discriminator'] : ''),
+                'avatar' => $avatar,
+                'invite_url' => $inviteUrl,
+                'guilds' => $guilds,
+            ];
+        } catch (\Throwable $e) {
+            return ['ok' => false, 'message' => 'Gagal menghubungi Discord API: ' . $e->getMessage()];
+        }
+    }
+
+    /**
+     * Resolve a public Discord invite link (discord.gg/code) into Guild ID, name, and icon.
+     */
+    public function resolveInviteCode(string $code): ?array
+    {
+        $code = trim($code);
+        if ($code === '') {
+            return null;
+        }
+
+        try {
+            $res = Http::baseUrl(self::API_BASE)
+                ->withHeaders(['User-Agent' => 'AriesMWBot (Laravel 13, 2.0)'])
+                ->timeout(10)
+                ->get("/invites/{$code}", ['with_counts' => 'true']);
+
+            if (!$res->successful()) {
+                return null;
+            }
+
+            $guild = $res->json('guild');
+            if (!is_array($guild) || !BotConfigService::isValidSnowflake($guild['id'] ?? '')) {
+                return null;
+            }
+
+            $gid = (string) $guild['id'];
+            return [
+                'id' => $gid,
+                'name' => (string) ($guild['name'] ?? "Discord Server {$gid}"),
+                'icon' => !empty($guild['icon'])
+                    ? "https://cdn.discordapp.com/icons/{$gid}/{$guild['icon']}.png?size=256"
+                    : null,
+                'memberCount' => (int) ($res->json('approximate_member_count') ?? 0),
+            ];
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
     public function getApplicationInfo(): ?array
     {
         if (!$this->isConfigured()) {

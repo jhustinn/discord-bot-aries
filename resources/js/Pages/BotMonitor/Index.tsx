@@ -126,6 +126,17 @@ interface DiscoveredGuildItem {
     is_assigned: boolean;
 }
 
+interface InspectedBotResult {
+    ok: boolean;
+    message?: string;
+    id?: string;
+    username?: string;
+    tag?: string;
+    avatar?: string;
+    invite_url?: string | null;
+    guilds?: { id: string; name: string; icon: string | null }[];
+}
+
 interface Props {
     botStatus: BotStatus;
     botConfig: BotConfigProps;
@@ -140,6 +151,10 @@ interface Props {
     assignedServers?: AssignedServerItem[];
     discoveredGuilds?: DiscoveredGuildItem[];
     botInviteUrl?: string | null;
+    botOAuthInviteUrl?: string | null;
+    botOAuthCallbackUrl?: string | null;
+    inspectedBot?: InspectedBotResult | null;
+    initialTab?: string | null;
 }
 
 type ActiveTab = 'monitor' | 'servers' | 'profile' | 'commands' | 'config';
@@ -158,14 +173,35 @@ export default function BotMonitorIndex({
     assignedServers = [],
     discoveredGuilds = [],
     botInviteUrl = null,
+    botOAuthInviteUrl = null,
+    botOAuthCallbackUrl = null,
+    inspectedBot = null,
+    initialTab = null,
 }: Props) {
     const { t, tr } = useLanguage();
-    const [activeTab, setActiveTab] = useState<ActiveTab>(
-        !botConfig.has_discord_token ? 'config' : 'monitor'
-    );
+    const validTabs: ActiveTab[] = ['monitor', 'servers', 'profile', 'commands', 'config'];
+    const resolvedInitialTab: ActiveTab =
+        initialTab && validTabs.includes(initialTab as ActiveTab)
+            ? (initialTab as ActiveTab)
+            : !botConfig.has_discord_token
+            ? 'config'
+            : 'monitor';
+
+    const [activeTab, setActiveTab] = useState<ActiveTab>(resolvedInitialTab);
     const [busyAction, setBusyAction] = useState<string | null>(null);
     const [autoRefresh, setAutoRefresh] = useState<boolean>(true);
     const [showTokenInput, setShowTokenInput] = useState<boolean>(false);
+    const [showTokenGuide, setShowTokenGuide] = useState<boolean>(false);
+    const [showConfigTokenGuide, setShowConfigTokenGuide] = useState<boolean>(false);
+    const [showOAuthGuide, setShowOAuthGuide] = useState<boolean>(false);
+    const [copiedCallback, setCopiedCallback] = useState<boolean>(false);
+    const [inspectingToken, setInspectingToken] = useState<boolean>(false);
+
+    useEffect(() => {
+        if (initialTab && validTabs.includes(initialTab as ActiveTab)) {
+            setActiveTab(initialTab as ActiveTab);
+        }
+    }, [initialTab]);
 
     // ─── Add Bot Modal State (Departemen -> Many Bots) ───────────────────────
     const [addBotModalOpen, setAddBotModalOpen] = useState(false);
@@ -175,6 +211,35 @@ export default function BotMonitorIndex({
         guild_id: '',
         is_primary: false,
     });
+
+    useEffect(() => {
+        if (inspectedBot?.ok && inspectedBot.username && !addBotForm.data.label.trim()) {
+            addBotForm.setData('label', inspectedBot.username);
+        }
+    }, [inspectedBot]);
+
+    const handleInspectToken = () => {
+        const token = addBotForm.data.discord_token.trim();
+        if (!token) return;
+        setInspectingToken(true);
+        router.post(
+            '/bot-monitor/bots/inspect',
+            { discord_token: token },
+            {
+                preserveState: true,
+                preserveScroll: true,
+                only: ['inspectedBot'],
+                onFinish: () => setInspectingToken(false),
+            }
+        );
+    };
+
+    const copyOAuthCallbackUrl = () => {
+        if (!botOAuthCallbackUrl) return;
+        navigator.clipboard?.writeText(botOAuthCallbackUrl);
+        setCopiedCallback(true);
+        setTimeout(() => setCopiedCallback(false), 2000);
+    };
 
     // ─── Assign / Edit Server Modal State (Bot -> Many Servers) ──────────────
     const [serverModalOpen, setServerModalOpen] = useState(false);
@@ -813,47 +878,122 @@ export default function BotMonitorIndex({
                 {activeTab === 'servers' && (
                     <div className="space-y-6">
                         {/* Action Bar */}
-                        <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-800 p-5 flex flex-wrap items-center justify-between gap-4">
-                            <div>
-                                <h3 className="text-base font-bold text-gray-900 dark:text-white">
-                                    🏰 {tr('Assign Bot ke Banyak Server Discord', 'Assign Bot to Multiple Discord Servers')}
-                                </h3>
-                                <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                                    {tr(
-                                        'Semua server berstatus Aktif berjalan BERSAMAAN di bot ini (2, 3, atau lebih server sekaligus). Anda bebas memilih server mana pun langsung dari dropdown di halaman Member Discord, Channel & Chat, dan RBAC & Role.',
-                                        'All Active servers run SIMULTANEOUSLY on this bot. You can pick any active server directly from the dropdown inside Discord Members, Channels & Chat, and RBAC & Roles.'
+                        <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-800 p-5 space-y-4">
+                            <div className="flex flex-wrap items-center justify-between gap-4">
+                                <div>
+                                    <h3 className="text-base font-bold text-gray-900 dark:text-white">
+                                        🏰 {tr('Assign Bot ke Banyak Server Discord', 'Assign Bot to Multiple Discord Servers')}
+                                    </h3>
+                                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                                        {tr(
+                                            'Klik "Invite Bot ke Server" untuk memilih server Discord dan langsung memberi akses. Semua server Aktif berjalan bersamaan.',
+                                            'Click "Invite Bot to Server" to pick a Discord server and grant access. All Active servers run simultaneously.'
+                                        )}
+                                    </p>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    {botOAuthInviteUrl && (
+                                        <a
+                                            href={botOAuthInviteUrl}
+                                            className="px-3.5 py-2 rounded-lg bg-[#5865F2] hover:bg-[#4752C4] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm"
+                                            title={tr('Invite bot & otomatis kembali ke panel untuk assign server terpilih', 'Invite bot & auto-return to assign selected server')}
+                                        >
+                                            ⚡ {tr('Invite & Auto-Assign (OAuth2)', 'Invite & Auto-Assign (OAuth2)')}
+                                        </a>
                                     )}
-                                </p>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-2">
-                                {botInviteUrl && (
-                                    <a
-                                        href={botInviteUrl}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        className="px-3.5 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 text-xs font-semibold text-gray-700 dark:text-gray-200"
+                                    {botInviteUrl && (
+                                        <a
+                                            href={botInviteUrl}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="px-3.5 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 text-xs font-semibold text-gray-700 dark:text-gray-200 inline-flex items-center gap-1.5"
+                                        >
+                                            🔗 {tr('Invite Bot ke Server', 'Invite Bot to Server')}
+                                        </a>
+                                    )}
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowOAuthGuide((v) => !v)}
+                                        title={tr('Cara kerja Invite Bot & OAuth2 Auto-Assign', 'How Invite Bot & OAuth2 Auto-Assign works')}
+                                        className={`w-7 h-7 rounded-full border text-xs font-bold flex items-center justify-center transition-colors ${
+                                            showOAuthGuide
+                                                ? 'bg-[#435ebe] border-[#435ebe] text-white'
+                                                : 'border-gray-300 dark:border-gray-600 text-gray-500 dark:text-gray-300 hover:border-[#435ebe] hover:text-[#435ebe]'
+                                        }`}
                                     >
-                                        🔗 {tr('Invite Bot ke Server Baru', 'Invite Bot to Server')}
-                                    </a>
-                                )}
-                                <button
-                                    type="button"
-                                    onClick={() => runAction('discover', '/bot-monitor/servers/discover')}
-                                    disabled={busyAction !== null || !botConfig.has_discord_token}
-                                    className="px-3.5 py-2 rounded-lg border border-brand-200 dark:border-brand-700 bg-brand-50 dark:bg-brand-500/15 hover:bg-brand-100 disabled:opacity-50 text-xs font-semibold text-brand-700 dark:text-brand-300"
-                                >
-                                    {busyAction === 'discover'
-                                        ? `⏳ ${tr('Mendeteksi...', 'Discovering...')}`
-                                        : `🔍 ${tr('Deteksi Server Discord', 'Discover Servers')}`}
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={openAssignManualServer}
-                                    className="px-4 py-2 rounded-lg bg-[#435ebe] hover:bg-[#3a51a8] text-white text-xs font-semibold"
-                                >
-                                    + {tr('Assign Server (Guild ID)', 'Assign Server (Guild ID)')}
-                                </button>
+                                        ?
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => runAction('discover', '/bot-monitor/servers/discover')}
+                                        disabled={busyAction !== null || !botConfig.has_discord_token}
+                                        className="px-3.5 py-2 rounded-lg border border-brand-200 dark:border-brand-700 bg-brand-50 dark:bg-brand-500/15 hover:bg-brand-100 disabled:opacity-50 text-xs font-semibold text-brand-700 dark:text-brand-300"
+                                    >
+                                        {busyAction === 'discover'
+                                            ? `⏳ ${tr('Mendeteksi...', 'Discovering...')}`
+                                            : `🔍 ${tr('Deteksi Server Discord', 'Discover Servers')}`}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={openAssignManualServer}
+                                        className="px-4 py-2 rounded-lg bg-[#435ebe] hover:bg-[#3a51a8] text-white text-xs font-semibold"
+                                    >
+                                        + {tr('Assign Manual / Link', 'Assign Manual / Link')}
+                                    </button>
+                                </div>
                             </div>
+
+                            {showOAuthGuide && (
+                                <div className="p-4 rounded-lg bg-blue-50/80 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/60 text-xs space-y-2.5">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <p className="font-bold text-blue-900 dark:text-blue-200">
+                                            💡 {tr('Panduan Invite Bot & Pilih Server Otomatis', 'Bot Invite & Auto-Assign Guide')}
+                                        </p>
+                                        <a
+                                            href="https://discord.com/developers/applications"
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="px-2.5 py-1 rounded-md bg-[#5865F2] hover:bg-[#4752C4] text-white font-semibold text-[11px] inline-flex items-center gap-1"
+                                        >
+                                            ↗ Discord Developer Portal
+                                        </a>
+                                    </div>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-blue-900/90 dark:text-blue-100/90">
+                                        <div className="p-3 rounded-lg bg-white/80 dark:bg-gray-900/70 border border-blue-100 dark:border-blue-900/50 space-y-1">
+                                            <p className="font-semibold">⚡ {tr('Cara 1: Invite & Auto-Assign (OAuth2)', 'Option 1: Invite & Auto-Assign (OAuth2)')}</p>
+                                            <p className="text-[11px] text-gray-600 dark:text-gray-300">
+                                                {tr(
+                                                    'Agar Discord otomatis mengarahkan balik & langsung meng-assign server setelah Anda klik Authorize, daftarkan 1 URL Redirect ini sekali saja di Developer Portal → OAuth2 → Redirects:',
+                                                    'So Discord automatically redirects back & assigns the chosen server after Authorize, add this 1 Redirect URL once in Developer Portal → OAuth2 → Redirects:'
+                                                )}
+                                            </p>
+                                            {botOAuthCallbackUrl && (
+                                                <div className="flex items-center gap-1.5 pt-1">
+                                                    <code className="flex-1 px-2 py-1 rounded bg-gray-100 dark:bg-gray-800 text-[11px] font-mono text-gray-800 dark:text-gray-200 truncate">
+                                                        {botOAuthCallbackUrl}
+                                                    </code>
+                                                    <button
+                                                        type="button"
+                                                        onClick={copyOAuthCallbackUrl}
+                                                        className="px-2.5 py-1 rounded bg-[#435ebe] text-white text-[11px] font-semibold shrink-0"
+                                                    >
+                                                        {copiedCallback ? '✓ Copied' : 'Copy'}
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </div>
+                                        <div className="p-3 rounded-lg bg-white/80 dark:bg-gray-900/70 border border-blue-100 dark:border-blue-900/50 space-y-1">
+                                            <p className="font-semibold">🔗 {tr('Cara 2: Invite Langsung (Tanpa Setup Redirect)', 'Option 2: Direct Invite (Zero Setup)')}</p>
+                                            <p className="text-[11px] text-gray-600 dark:text-gray-300">
+                                                {tr(
+                                                    'Klik "Invite Bot ke Server" → pilih server Discord Anda → klik Authorize. Lalu kembali ke halaman ini dan klik "Deteksi Server Discord" → klik "+ Assign".',
+                                                    'Click "Invite Bot to Server" → pick your Discord server → click Authorize. Return here and click "Discover Servers" → click "+ Assign".'
+                                                )}
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
                         </div>
 
                         {/* Assigned Servers Table */}
@@ -1498,9 +1638,31 @@ export default function BotMonitorIndex({
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div>
-                                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                                    Discord Bot Token {botConfig.has_discord_token && <span className="text-success-600">(Tersimpan: {botConfig.discord_token_preview})</span>}
-                                </label>
+                                <div className="flex items-center justify-between mb-1">
+                                    <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 flex items-center gap-1.5">
+                                        Discord Bot Token {botConfig.has_discord_token && <span className="text-success-600">(Tersimpan: {botConfig.discord_token_preview})</span>}
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowConfigTokenGuide((v) => !v)}
+                                            title={tr('Cara mendapatkan Discord Bot Token', 'How to get a Discord Bot Token')}
+                                            className={`w-4 h-4 rounded-full border text-[10px] font-bold inline-flex items-center justify-center transition-colors ${
+                                                showConfigTokenGuide
+                                                    ? 'bg-[#435ebe] border-[#435ebe] text-white'
+                                                    : 'border-gray-300 dark:border-gray-600 text-gray-500 hover:border-[#435ebe] hover:text-[#435ebe]'
+                                            }`}
+                                        >
+                                            ?
+                                        </button>
+                                    </label>
+                                    <a
+                                        href="https://discord.com/developers/applications"
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="text-[11px] font-semibold text-[#5865F2] hover:underline"
+                                    >
+                                        ↗ Developer Portal
+                                    </a>
+                                </div>
                                 <div className="flex gap-2">
                                     <input
                                         type={showTokenInput ? 'text' : 'password'}
@@ -1517,6 +1679,16 @@ export default function BotMonitorIndex({
                                         {showTokenInput ? '🙈' : '👁️'}
                                     </button>
                                 </div>
+                                {showConfigTokenGuide && (
+                                    <div className="mt-2 p-3 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/60 text-[11px] text-blue-900 dark:text-blue-200 space-y-1.5">
+                                        <p className="font-bold">🔑 {tr('Cara Mendapatkan Discord Bot Token:', 'How to get a Discord Bot Token:')}</p>
+                                        <ol className="list-decimal list-inside space-y-0.5 text-gray-700 dark:text-gray-300">
+                                            <li>{tr('Klik "Developer Portal" di atas lalu pilih aplikasi bot Anda (atau klik New Application).', 'Click "Developer Portal" above and open your app (or click New Application).')}</li>
+                                            <li>{tr('Buka menu Bot di sidebar kiri → klik Reset Token → salin tokennya.', 'Open the Bot menu on the left → click Reset Token → copy the token.')}</li>
+                                            <li>{tr('Aktifkan Privileged Intents: Server Members Intent & Message Content Intent → Save.', 'Enable Privileged Intents: Server Members Intent & Message Content Intent → Save.')}</li>
+                                        </ol>
+                                    </div>
+                                )}
                             </div>
 
                             <div>
@@ -1880,11 +2052,16 @@ export default function BotMonitorIndex({
             {/* ═════════ ADD NEW BOT MODAL (Departemen -> Banyak Bot) ═════════ */}
             {addBotModalOpen && (
                 <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 overflow-y-auto">
-                    <div className="w-full max-w-md rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-xl overflow-hidden">
+                    <div className="w-full max-w-lg rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-xl overflow-hidden my-6">
                         <div className="px-5 py-4 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between">
-                            <h3 className="text-base font-semibold text-gray-900 dark:text-white">
-                                🤖 {tr('Tambah Bot Baru ke Departemen', 'Add New Bot to Department')}
-                            </h3>
+                            <div>
+                                <h3 className="text-base font-semibold text-gray-900 dark:text-white">
+                                    🤖 {tr('Tambah Bot Baru ke Departemen', 'Add New Bot to Department')}
+                                </h3>
+                                <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                                    {tr('Paste Bot Token → nama bot, avatar & server langsung terdeteksi otomatis', 'Paste Bot Token → bot name, avatar & servers are auto-detected')}
+                                </p>
+                            </div>
                             <button
                                 type="button"
                                 onClick={() => setAddBotModalOpen(false)}
@@ -1894,13 +2071,154 @@ export default function BotMonitorIndex({
                             </button>
                         </div>
                         <form onSubmit={submitAddBot} className="p-5 space-y-4">
+                            {/* Discord Bot Token with ? Help Guide + 1-Click Portal Shortcut + Live Inspect */}
+                            <div>
+                                <div className="flex items-center justify-between gap-2 mb-1">
+                                    <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 flex items-center gap-1.5">
+                                        Discord Bot Token
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowTokenGuide((v) => !v)}
+                                            title={tr('Lihat cara mendapatkan Discord Bot Token', 'Show how to get a Discord Bot Token')}
+                                            className={`w-5 h-5 rounded-full border text-[11px] font-bold inline-flex items-center justify-center transition-colors ${
+                                                showTokenGuide
+                                                    ? 'bg-[#435ebe] border-[#435ebe] text-white'
+                                                    : 'border-gray-300 dark:border-gray-600 text-gray-500 dark:text-gray-300 hover:border-[#435ebe] hover:text-[#435ebe]'
+                                            }`}
+                                        >
+                                            ?
+                                        </button>
+                                    </label>
+                                    <a
+                                        href="https://discord.com/developers/applications"
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="px-2 py-0.5 rounded bg-[#5865F2]/10 hover:bg-[#5865F2]/20 text-[#5865F2] dark:text-indigo-300 text-[11px] font-semibold inline-flex items-center gap-1"
+                                    >
+                                        ↗ {tr('Buka Developer Portal', 'Open Developer Portal')}
+                                    </a>
+                                </div>
+
+                                {showTokenGuide && (
+                                    <div className="mb-2.5 p-3.5 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/60 text-xs space-y-2">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <p className="font-bold text-blue-900 dark:text-blue-200">
+                                                🔑 {tr('Cara Membuat & Mendapatkan Bot Token (1 Menit)', 'How to Create & Get a Bot Token (1 Min)')}
+                                            </p>
+                                            <a
+                                                href="https://discord.com/developers/applications"
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="px-2.5 py-1 rounded bg-[#5865F2] hover:bg-[#4752C4] text-white text-[11px] font-semibold shrink-0"
+                                            >
+                                                ↗ Developer Portal
+                                            </a>
+                                        </div>
+                                        <ol className="list-decimal list-inside space-y-1 text-[11px] text-gray-700 dark:text-gray-300 leading-relaxed">
+                                            <li>{tr('Klik tombol "Developer Portal" di atas, lalu klik "New Application" dan beri nama bot.', 'Click "Developer Portal" above, click "New Application", and name your bot.')}</li>
+                                            <li>{tr('Buka menu "Bot" di sidebar kiri → klik "Reset Token" → Copy token-nya.', 'Open the "Bot" menu on the left → click "Reset Token" → Copy the token.')}</li>
+                                            <li>{tr('Scroll ke bawah di menu Bot, aktifkan "Server Members Intent" & "Message Content Intent" lalu klik Save.', 'Scroll down on the Bot page, enable "Server Members Intent" & "Message Content Intent", then click Save.')}</li>
+                                            <li>{tr('Paste token ke kolom di bawah → klik "Cek Token" untuk mendeteksi nama bot & link Invite Server otomatis!', 'Paste the token below → click "Check Token" to auto-fill bot name & get the 1-click Server Invite link!')}</li>
+                                        </ol>
+                                    </div>
+                                )}
+
+                                <div className="flex gap-2">
+                                    <input
+                                        type="password"
+                                        value={addBotForm.data.discord_token}
+                                        onChange={(e) => addBotForm.setData('discord_token', e.target.value)}
+                                        placeholder={tr('Paste Discord Bot Token (opsional, bisa diisi nanti)', 'Paste Discord Bot Token (optional)')}
+                                        className="flex-1 px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm font-mono text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#435ebe]"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={handleInspectToken}
+                                        disabled={inspectingToken || !addBotForm.data.discord_token.trim()}
+                                        className="px-3 py-2 rounded-lg border border-brand-200 dark:border-brand-700 bg-brand-50 dark:bg-brand-500/15 hover:bg-brand-100 text-brand-700 dark:text-brand-300 text-xs font-semibold shrink-0 disabled:opacity-50"
+                                    >
+                                        {inspectingToken ? '⏳...' : `🔍 ${tr('Cek Token', 'Check Token')}`}
+                                    </button>
+                                </div>
+
+                                {/* Auto-detected bot card from Inspect Token */}
+                                {inspectedBot && (
+                                    <div
+                                        className={`mt-2.5 p-3 rounded-lg border text-xs ${
+                                            inspectedBot.ok
+                                                ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/60'
+                                                : 'bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-800/60 text-red-700 dark:text-red-300'
+                                        }`}
+                                    >
+                                        {inspectedBot.ok ? (
+                                            <div className="space-y-2">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <div className="flex items-center gap-2.5 min-w-0">
+                                                        {inspectedBot.avatar && (
+                                                            <img
+                                                                src={inspectedBot.avatar}
+                                                                alt={inspectedBot.username}
+                                                                className="w-8 h-8 rounded-full object-cover border border-emerald-300"
+                                                            />
+                                                        )}
+                                                        <div className="min-w-0">
+                                                            <p className="font-bold text-emerald-900 dark:text-emerald-200 truncate">
+                                                                ✓ {inspectedBot.tag || inspectedBot.username}
+                                                            </p>
+                                                            <p className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400">
+                                                                App ID: {inspectedBot.id}
+                                                            </p>
+                                                        </div>
+                                                    </div>
+                                                    {inspectedBot.invite_url && (
+                                                        <a
+                                                            href={inspectedBot.invite_url}
+                                                            target="_blank"
+                                                            rel="noreferrer"
+                                                            className="px-2.5 py-1.5 rounded-lg bg-[#5865F2] hover:bg-[#4752C4] text-white text-[11px] font-semibold shrink-0"
+                                                        >
+                                                            🔗 {tr('Invite ke Server', 'Invite to Server')}
+                                                        </a>
+                                                    )}
+                                                </div>
+                                                {inspectedBot.guilds && inspectedBot.guilds.length > 0 && (
+                                                    <div className="pt-1.5 border-t border-emerald-200/70 dark:border-emerald-800/50">
+                                                        <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 mb-1.5">
+                                                            {tr('Server terdeteksi (klik untuk pilih, atau otomatis masuk semua):', 'Detected servers (click to pick, or all auto-assigned):')}
+                                                        </p>
+                                                        <div className="flex flex-wrap gap-1.5">
+                                                            {inspectedBot.guilds.map((g) => (
+                                                                <button
+                                                                    key={g.id}
+                                                                    type="button"
+                                                                    onClick={() => addBotForm.setData('guild_id', g.id)}
+                                                                    className={`px-2 py-1 rounded-md text-[11px] font-medium border transition-colors ${
+                                                                        addBotForm.data.guild_id === g.id
+                                                                            ? 'bg-[#435ebe] border-[#435ebe] text-white'
+                                                                            : 'bg-white dark:bg-gray-900 border-emerald-200 dark:border-emerald-800 text-gray-700 dark:text-gray-200 hover:border-[#435ebe]'
+                                                                    }`}
+                                                                >
+                                                                    🏰 {g.name}
+                                                                </button>
+                                                            ))}
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        ) : (
+                                            <p>⚠️ {inspectedBot.message}</p>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+
                             <div>
                                 <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                                    {tr('Nama / Label Bot *', 'Bot Name / Label *')}
+                                    {tr('Nama / Label Bot', 'Bot Name / Label')} <span className="font-normal text-gray-400">({tr('otomatis jika Token diisi', 'auto-filled if Token provided')})</span>
                                 </label>
                                 <input
                                     type="text"
-                                    required
+                                    required={!addBotForm.data.discord_token.trim()}
                                     value={addBotForm.data.label}
                                     onChange={(e) => addBotForm.setData('label', e.target.value)}
                                     placeholder="Contoh: ARIES Verification Bot, ARIES Clan War Bot"
@@ -1910,33 +2228,26 @@ export default function BotMonitorIndex({
                                     <p className="text-xs text-red-500 mt-1">{addBotForm.errors.label}</p>
                                 )}
                             </div>
+
                             <div>
                                 <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                                    Discord Bot Token
-                                </label>
-                                <input
-                                    type="password"
-                                    value={addBotForm.data.discord_token}
-                                    onChange={(e) => addBotForm.setData('discord_token', e.target.value)}
-                                    placeholder="Paste Discord Bot Token (opsional, bisa diisi nanti)"
-                                    className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm font-mono text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#435ebe]"
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                                    {tr('Server / Guild ID Awal (Opsional)', 'Initial Server / Guild ID (Optional)')}
+                                    {tr('Server Discord Awal (Opsional — Guild ID atau Link Discord)', 'Initial Discord Server (Optional — Guild ID or Discord Link)')}
                                 </label>
                                 <input
                                     type="text"
                                     value={addBotForm.data.guild_id}
                                     onChange={(e) => addBotForm.setData('guild_id', e.target.value)}
-                                    placeholder="Contoh: 1230512877606277130"
-                                    className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm font-mono text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#435ebe]"
+                                    placeholder={tr('Kosongkan untuk pilih server via tombol "Invite Bot", atau paste link discord.gg / channel', 'Leave blank to invite via link, or paste discord.gg / channel URL / Guild ID')}
+                                    className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs font-mono text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#435ebe]"
                                 />
+                                <p className="text-[11px] text-gray-400 mt-1">
+                                    💡 {tr('Setelah klik Tambah Bot, Anda langsung diarahkan ke tombol "Invite Bot ke Server" untuk memilih server Discord secara otomatis.', 'After clicking Add Bot, you will be taken straight to the "Invite Bot to Server" button to pick your Discord server automatically.')}
+                                </p>
                                 {addBotForm.errors.guild_id && (
                                     <p className="text-xs text-red-500 mt-1">{addBotForm.errors.guild_id}</p>
                                 )}
                             </div>
+
                             <label className="flex items-center gap-2 text-xs text-gray-700 dark:text-gray-300 cursor-pointer">
                                 <input
                                     type="checkbox"
@@ -1959,7 +2270,7 @@ export default function BotMonitorIndex({
                                     disabled={addBotForm.processing}
                                     className="px-4 py-2 rounded-lg bg-[#435ebe] hover:bg-[#3a51a8] text-white text-xs font-semibold disabled:opacity-50"
                                 >
-                                    {addBotForm.processing ? tr('Menyimpan...', 'Saving...') : tr('Tambah Bot', 'Add Bot')}
+                                    {addBotForm.processing ? tr('Menyimpan...', 'Saving...') : tr('Tambah Bot & Pilih Server →', 'Add Bot & Pick Server →')}
                                 </button>
                             </div>
                         </form>
@@ -1987,7 +2298,7 @@ export default function BotMonitorIndex({
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <div>
                                     <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                                        Discord Server / Guild ID *
+                                        {tr('Guild ID atau Link Discord *', 'Guild ID or Discord Link *')}
                                     </label>
                                     <input
                                         type="text"
@@ -1995,8 +2306,8 @@ export default function BotMonitorIndex({
                                         disabled={!!editingServer}
                                         value={serverForm.data.guild_id}
                                         onChange={(e) => serverForm.setData('guild_id', e.target.value)}
-                                        placeholder="1230512877606277130"
-                                        className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm font-mono text-gray-900 dark:text-white disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-[#435ebe]"
+                                        placeholder="1230512877606277130 / discord.gg/... / discord.com/channels/..."
+                                        className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs font-mono text-gray-900 dark:text-white disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-[#435ebe]"
                                     />
                                     {serverForm.errors.guild_id && (
                                         <p className="text-xs text-red-500 mt-1">{serverForm.errors.guild_id}</p>

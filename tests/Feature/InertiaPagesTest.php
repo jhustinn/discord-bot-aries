@@ -744,4 +744,104 @@ class InertiaPagesTest extends TestCase
             ->assertRedirect();
         $this->assertEquals(1, \App\Models\BotSetting::count());
     }
+
+    public function test_bot_token_inspect_link_resolver_and_oauth_invite_callback_work(): void
+    {
+        config(['services.discord.token' => '', 'services.discord.guild_id' => '']);
+
+        $user = User::firstOrCreate(
+            ['email' => 'admin@aries.com'],
+            [
+                'name' => 'ARIES Administrator',
+                'password' => Hash::make('admin123'),
+                'role' => User::ROLE_SUPERADMIN,
+                'is_active' => true,
+            ]
+        );
+
+        \Illuminate\Support\Facades\Http::fake([
+            'https://discord.com/api/v10/users/@me' => \Illuminate\Support\Facades\Http::response([
+                'id' => '1444555666777888999',
+                'username' => 'AriesAutoBot',
+                'discriminator' => '0',
+                'avatar' => null,
+            ], 200),
+            'https://discord.com/api/v10/users/@me/guilds' => \Illuminate\Support\Facades\Http::response([
+                ['id' => '1543771156362952854', 'name' => 'Project ARIES', 'icon' => null],
+            ], 200),
+            'https://discord.com/api/v10/invites/ariesclan*' => \Illuminate\Support\Facades\Http::response([
+                'guild' => ['id' => '778899001122334455', 'name' => 'ARIES Invite Guild', 'icon' => null],
+                'approximate_member_count' => 88,
+            ], 200),
+            'https://discord.com/api/v10/guilds/888999000111222333*' => \Illuminate\Support\Facades\Http::response([
+                'id' => '888999000111222333',
+                'name' => 'OAuth Connected Server',
+                'icon' => null,
+                'approximate_member_count' => 42,
+            ], 200),
+            'https://discord.com/api/v10/applications/*/guilds/*/commands' => \Illuminate\Support\Facades\Http::response([], 200),
+        ]);
+
+        // 1. Inspect token flashes auto-detected bot metadata + invite link
+        $inspectRes = $this->actingAs($user)->post('/bot-monitor/bots/inspect', [
+            'discord_token' => 'MTQ0NDU1NTY2Njc3Nzg4ODk5OQ.fake.token123',
+        ]);
+        $inspectRes->assertRedirect();
+        $inspectRes->assertSessionHas('inspected_bot.ok', true);
+        $inspectRes->assertSessionHas('inspected_bot.username', 'AriesAutoBot');
+
+        // 2. Create bot with ONLY token (empty label) -> auto-fills label & auto-assigns discovered guild
+        $storeRes = $this->actingAs($user)->post('/bot-monitor/bots', [
+            'label' => '',
+            'discord_token' => 'MTQ0NDU1NTY2Njc3Nzg4ODk5OQ.fake.token123',
+            'is_primary' => true,
+        ]);
+        $storeRes->assertRedirect('/bot-monitor?tab=servers');
+        $bot = \App\Models\BotSetting::where('label', 'AriesAutoBot')->firstOrFail();
+        $this->assertEquals('1444555666777888999', $bot->discord_application_id);
+        $this->assertDatabaseHas('discord.discord_bot_servers', [
+            'discord_bot_settings_id' => $bot->discord_bot_settings_id,
+            'discord_guilds_id' => '1543771156362952854',
+            'server_name' => 'Project ARIES',
+        ]);
+
+        // 3. Assign server by Discord Channel URL and by Discord Invite Link (discord.gg/...)
+        $this->actingAs($user)->post('/bot-monitor/servers/assign', [
+            'guild_id' => 'https://discord.com/channels/555666777888999000/111222333444555666',
+        ])->assertRedirect();
+        $this->assertDatabaseHas('discord.discord_bot_servers', [
+            'discord_bot_settings_id' => $bot->discord_bot_settings_id,
+            'discord_guilds_id' => '555666777888999000',
+        ]);
+
+        $this->actingAs($user)->post('/bot-monitor/servers/assign', [
+            'guild_id' => 'https://discord.gg/ariesclan',
+        ])->assertRedirect();
+        $this->assertDatabaseHas('discord.discord_bot_servers', [
+            'discord_bot_settings_id' => $bot->discord_bot_settings_id,
+            'discord_guilds_id' => '778899001122334455',
+            'server_name' => 'ARIES Invite Guild',
+        ]);
+
+        // 4. OAuth2 Invite Redirect -> Callback auto-assigns selected Discord server
+        $oauthStart = $this->actingAs($user)->get('/bot-monitor/oauth-invite');
+        $oauthStart->assertRedirect();
+        $location = (string) $oauthStart->headers->get('Location');
+        $this->assertStringContainsString('https://discord.com/oauth2/authorize?', $location);
+        $this->assertStringContainsString('client_id=1444555666777888999', $location);
+
+        parse_str((string) parse_url($location, PHP_URL_QUERY), $params);
+        $this->assertNotEmpty($params['state'] ?? '');
+
+        $callbackRes = $this->actingAs($user)->get(
+            '/bot-monitor/oauth-callback?guild_id=888999000111222333&permissions=8&state=' . urlencode((string) $params['state'])
+        );
+        $callbackRes->assertRedirect('/bot-monitor?tab=servers');
+        $callbackRes->assertSessionHas('success');
+        $this->assertDatabaseHas('discord.discord_bot_servers', [
+            'discord_bot_settings_id' => $bot->discord_bot_settings_id,
+            'discord_guilds_id' => '888999000111222333',
+            'server_name' => 'OAuth Connected Server',
+        ]);
+    }
 }

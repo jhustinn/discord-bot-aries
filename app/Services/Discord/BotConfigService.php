@@ -54,6 +54,54 @@ class BotConfigService
         return $clean !== '' && preg_match('/^\d{15,22}$/', $clean) === 1;
     }
 
+    /**
+     * Extract a Discord Guild ID (Snowflake) from either:
+     * - Raw numeric Snowflake (e.g. "1543771156362952854")
+     * - Discord channel/message URL (e.g. "https://discord.com/channels/1543771156362952854/1543771156362952858")
+     * - OAuth2 callback URL containing ?guild_id=1543771156362952854
+     */
+    public static function extractGuildIdFromInput(?string $input): ?string
+    {
+        if (!$input) {
+            return null;
+        }
+        $clean = trim($input);
+        if ($clean === '') {
+            return null;
+        }
+
+        if (self::isValidSnowflake($clean)) {
+            return $clean;
+        }
+
+        // https://discord.com/channels/{guild_id}/... or ptb./canary.discord.com
+        if (preg_match('#discord(?:app)?\.com/channels/(\d{15,22})#i', $clean, $m)) {
+            return $m[1];
+        }
+
+        // Query param ?guild_id={snowflake}
+        if (preg_match('/[?&]guild_id=(\d{15,22})/i', $clean, $m)) {
+            return $m[1];
+        }
+
+        return null;
+    }
+
+    /**
+     * Extract Discord invite code from links like https://discord.gg/abc123 or https://discord.com/invite/abc123
+     */
+    public static function extractInviteCode(?string $input): ?string
+    {
+        if (!$input) {
+            return null;
+        }
+        $clean = trim($input);
+        if (preg_match('#(?:discord\.gg|discord(?:app)?\.com/invite)/([a-zA-Z0-9-]+)#i', $clean, $m)) {
+            return $m[1];
+        }
+        return null;
+    }
+
     public static function isPlaceholderSecret(mixed $value): bool
     {
         if (!is_scalar($value)) {
