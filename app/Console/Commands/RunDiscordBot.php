@@ -11,6 +11,7 @@ use App\Models\RbacUserRole;
 use App\Models\VerificationTicket;
 use App\Models\VerifiedPlayer;
 use App\Services\BattleRecordService;
+use App\Services\DepartemenContext;
 use App\Services\Discord\BotConfigService;
 use App\Services\Discord\DiscordRestService;
 use App\Services\MediaStorageService;
@@ -41,6 +42,7 @@ class RunDiscordBot extends Command
     private ?BotConfigService $botConfig = null;
 
     public function handle(
+        DepartemenContext $departemenContext,
         BotConfigService $botConfig,
         DiscordRestService $discordRest,
         OcrService $ocr,
@@ -64,7 +66,7 @@ class RunDiscordBot extends Command
                 'intents' => Intents::getDefaultIntents() | Intents::MESSAGE_CONTENT | Intents::GUILD_MEMBERS,
             ]);
 
-            $discord->on('init', function (Discord $discord) use ($discordRest) {
+            $discord->on('init', function (Discord $discord) use ($departemenContext, $discordRest) {
                 $this->newLine();
                 $this->info('======================================================');
                 $this->info('🚀 ARIES DISCORD BOT CONNECTED (100% FULL Laravel 13)');
@@ -72,10 +74,13 @@ class RunDiscordBot extends Command
                 $this->info("🏰 Guilds connected: {$discord->guilds->count()}");
 
                 foreach ($discord->guilds as $guild) {
-                    $this->line("   - {$guild->name} (ID: {$guild->id}, Members: {$guild->member_count})");
-                    DiscordGuild::updateOrCreate(
+                    $dep = $departemenContext->setCurrentByGuild((string) $guild->id);
+                    $depLabel = $dep ? "{$dep->code}" : 'DEFAULT';
+                    $this->line("   - {$guild->name} (ID: {$guild->id}, Members: {$guild->member_count}, Client: {$depLabel})");
+                    DiscordGuild::withoutGlobalScope('departemen')->updateOrCreate(
                         ['discord_guilds_id' => (string) $guild->id],
                         [
+                            'global_departemen_id' => $dep?->global_departemen_id,
                             'name' => (string) $guild->name,
                             'icon' => $guild->icon ? (string) $guild->icon : null,
                             'member_count' => (int) ($guild->member_count ?? 0),
@@ -120,8 +125,9 @@ class RunDiscordBot extends Command
             });
 
             // ─── Slash Commands & Button Interactions ────────────────────────
-            $discord->on(Event::INTERACTION_CREATE, function (Interaction $interaction, Discord $discord) use ($discordRest, $ocr, $storage, $battleRecords) {
+            $discord->on(Event::INTERACTION_CREATE, function (Interaction $interaction, Discord $discord) use ($departemenContext, $discordRest, $ocr, $storage, $battleRecords) {
                 try {
+                    $departemenContext->setCurrentByGuild((string) ($interaction->guild_id ?? ''));
                     // Button interaction (type 3 = MESSAGE_COMPONENT)
                     if ($interaction->type === 3) {
                         $customId = $interaction->data->custom_id ?? '';
@@ -152,11 +158,13 @@ class RunDiscordBot extends Command
             });
 
             // ─── Messages (Tickets, Submissions, Closed Lock, !ping) ─────────
-            $discord->on(Event::MESSAGE_CREATE, function (Message $message, Discord $discord) use ($ocr, $storage, $battleRecords) {
+            $discord->on(Event::MESSAGE_CREATE, function (Message $message, Discord $discord) use ($departemenContext, $ocr, $storage, $battleRecords) {
                 try {
                     if ($message->author && $message->author->bot) {
                         return;
                     }
+
+                    $departemenContext->setCurrentByGuild((string) ($message->guild_id ?? ''));
 
                     $channelName = strtolower($message->channel->name ?? '');
                     $content = trim((string) $message->content);

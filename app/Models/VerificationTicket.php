@@ -2,12 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToDepartemen;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 class VerificationTicket extends Model
 {
-    use HasUuids;
+    use BelongsToDepartemen, HasUuids;
 
     protected $table = 'verification.verification_tickets';
     protected $primaryKey = 'verification_tickets_id';
@@ -16,6 +17,7 @@ class VerificationTicket extends Model
 
     protected $fillable = [
         'verification_tickets_id',
+        'global_departemen_id',
         'discord_users_id',
         'in_game_name',
         'player_id',

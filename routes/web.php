@@ -4,6 +4,7 @@ use App\Http\Controllers\Web\AuthController;
 use App\Http\Controllers\Web\BotMonitorController;
 use App\Http\Controllers\Web\ClanController;
 use App\Http\Controllers\Web\DashboardController;
+use App\Http\Controllers\Web\DepartemenController;
 use App\Http\Controllers\Web\DiscordManagementController;
 use App\Http\Controllers\Web\RoleController;
 use App\Http\Controllers\Web\TicketController;
@@ -52,6 +53,13 @@ Route::get('/transcript/{ticketId}/raw', [TicketController::class, 'downloadTran
 // ─── Authenticated Inertia Admin Panel Routes ───────────────────────────────
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+
+    // Global Departemen (Clients / Multi-Tenant Master)
+    Route::get('/departemen', [DepartemenController::class, 'index'])->name('departemen.index');
+    Route::post('/departemen', [DepartemenController::class, 'store'])->name('departemen.store');
+    Route::post('/departemen/switch', [DepartemenController::class, 'switch'])->name('departemen.switch');
+    Route::put('/departemen/{id}', [DepartemenController::class, 'update'])->name('departemen.update');
+    Route::delete('/departemen/{id}', [DepartemenController::class, 'destroy'])->name('departemen.destroy');
 
     // Dashboard, Bot Control & Settings
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');

@@ -22,6 +22,7 @@ const navItems: NavItem[] = [
         name: 'Dashboard',
         subItems: [
             { name: 'Overview', path: '/' },
+            { name: 'Clients / Departemen', path: '/departemen', badge: 'global' },
             { name: 'Bot Monitor', path: '/bot-monitor', badge: 'live' },
             { name: 'Channels & Chat', path: '/channels' },
             { name: 'RBAC & Roles', path: '/roles', badge: '1:1' },
@@ -51,8 +52,11 @@ const navItems: NavItem[] = [
 
 const AppSidebar: React.FC = () => {
     const { isExpanded, isMobileOpen, isHovered, setIsHovered, toggleMobileSidebar } = useSidebar();
-    const { url } = usePage();
+    const { url, props } = usePage<{
+        departemen?: { current: { code: string; name: string } | null };
+    }>();
     const currentPath = url.split('?')[0];
+    const currentDep = props.departemen?.current;
 
     const [openMenus, setOpenMenus] = useState<Record<string, boolean>>({
         Dashboard: true,
@@ -73,12 +77,14 @@ const AppSidebar: React.FC = () => {
             <div className={`py-7 flex ${!expanded ? 'lg:justify-center' : 'justify-start'}`}>
                 <Link href="/" className="flex items-center gap-3">
                     <div className="w-9 h-9 rounded-xl bg-brand-500 text-white font-bold flex items-center justify-center shadow-sm">
-                        âš¡
+                        ⚡
                     </div>
                     {expanded && (
                         <div>
-                            <p className="text-base font-bold text-gray-900 dark:text-white leading-tight">ARIES Admin</p>
-                            <p className="text-[11px] text-gray-400">Full Laravel 13 â€¢ Inertia</p>
+                            <p className="text-base font-bold text-gray-900 dark:text-white leading-tight">
+                                {currentDep?.code || 'ARIES'} Admin
+                            </p>
+                            <p className="text-[11px] text-gray-400">Full Laravel 13 • Multi-Client</p>
                         </div>
                     )}
                 </Link>
@@ -169,9 +175,11 @@ const AppSidebar: React.FC = () => {
 
                 {expanded && (
                     <div className="mt-auto mb-6 p-4 rounded-2xl bg-gray-50 dark:bg-white/[0.03] border border-gray-200 dark:border-gray-800">
-                        <p className="text-xs font-semibold text-gray-800 dark:text-white">ARIES Verification Hub</p>
+                        <p className="text-xs font-semibold text-gray-800 dark:text-white">
+                            {currentDep?.name || 'ARIES Clan'}
+                        </p>
                         <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5 mb-3">
-                            Monolith v2.0 â€¢ Zero REST API
+                            Multi-Client • 7 PostgreSQL Schemas
                         </p>
                         <button
                             onClick={() => router.post('/logout')}

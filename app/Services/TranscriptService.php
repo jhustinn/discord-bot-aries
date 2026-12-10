@@ -91,8 +91,9 @@ class TranscriptService
 
     public function getTicketTranscript(string $ticketId): array
     {
-        $ticket = VerificationTicket::find($ticketId);
-        $archived = VerificationTicketTranscript::where('verification_tickets_id', $ticketId)
+        $ticket = VerificationTicket::withoutGlobalScope('departemen')->find($ticketId);
+        $archived = VerificationTicketTranscript::withoutGlobalScope('departemen')
+            ->where('verification_tickets_id', $ticketId)
             ->orderBy('archived_at', 'desc')
             ->first();
 

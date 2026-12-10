@@ -56,6 +56,7 @@ class TicketController extends Controller
                 ]
             );
 
+            $defaultTag = app(\App\Services\DepartemenContext::class)->current()?->clan_tag ?: 'ARIES';
             $playerId = $ticket->player_id ?: ('discord_' . $ticket->discord_users_id);
             VerifiedPlayer::updateOrCreate(
                 ['verification_players_id' => $playerId],
@@ -63,7 +64,7 @@ class TicketController extends Controller
                     'discord_users_id' => $ticket->discord_users_id,
                     'player_name' => $ticket->player_name ?: $ticket->in_game_name ?: 'Unknown',
                     'player_level' => $ticket->player_level ?: 1,
-                    'clan_tag' => 'ARIES',
+                    'clan_tag' => $defaultTag,
                     'status' => 'ACTIVE',
                     'verified_at' => now(),
                     'verified_by' => $request->user()?->name ?? 'Admin',

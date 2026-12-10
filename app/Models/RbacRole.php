@@ -2,12 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToDepartemen;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 class RbacRole extends Model
 {
-    use HasUuids;
+    use BelongsToDepartemen, HasUuids;
 
     protected $table = 'auth.auth_roles';
     protected $primaryKey = 'auth_roles_id';
@@ -16,6 +17,7 @@ class RbacRole extends Model
 
     protected $fillable = [
         'auth_roles_id',
+        'global_departemen_id',
         'role_name',
         'role_slug',
         'description',

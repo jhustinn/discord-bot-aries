@@ -2,12 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToDepartemen;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 class RankHistory extends Model
 {
-    use HasUuids;
+    use BelongsToDepartemen, HasUuids;
 
     protected $table = 'game.game_rank_histories';
     protected $primaryKey = 'game_rank_histories_id';
@@ -16,6 +17,7 @@ class RankHistory extends Model
 
     protected $fillable = [
         'game_rank_histories_id',
+        'global_departemen_id',
         'discord_users_id',
         'verification_players_id',
         'player_name',

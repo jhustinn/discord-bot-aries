@@ -2,12 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToDepartemen;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 class Ship extends Model
 {
-    use HasUuids;
+    use BelongsToDepartemen, HasUuids;
 
     protected $table = 'game.game_ships';
     protected $primaryKey = 'game_ships_id';
@@ -16,6 +17,7 @@ class Ship extends Model
 
     protected $fillable = [
         'game_ships_id',
+        'global_departemen_id',
         'name',
         'class',
         'tier',

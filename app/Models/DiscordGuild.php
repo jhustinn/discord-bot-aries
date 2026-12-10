@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToDepartemen;
 use Illuminate\Database\Eloquent\Model;
 
 class DiscordGuild extends Model
 {
+    use BelongsToDepartemen;
+
     protected $table = 'discord.discord_guilds';
     protected $primaryKey = 'discord_guilds_id';
     public $incrementing = false;
@@ -13,6 +16,7 @@ class DiscordGuild extends Model
 
     protected $fillable = [
         'discord_guilds_id',
+        'global_departemen_id',
         'name',
         'icon',
         'member_count',

@@ -8,6 +8,7 @@ use App\Models\ClanTeam;
 use App\Models\ClanWar;
 use App\Models\DiscordGuild;
 use App\Models\DiscordUser;
+use App\Models\GlobalDepartemen;
 use App\Models\RbacPermission;
 use App\Models\RbacRole;
 use App\Models\RbacUserRole;
@@ -16,6 +17,7 @@ use App\Models\User;
 use App\Models\VerificationTicket;
 use App\Models\VerificationTicketTranscript;
 use App\Models\VerifiedPlayer;
+use App\Services\DepartemenContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
@@ -46,6 +48,7 @@ class InertiaPagesTest extends TestCase
 
         $pages = [
             '/' => 'Dashboard\/Index',
+            '/departemen' => 'Departemen\/Index',
             '/tickets' => 'Tickets\/Index',
             '/users' => 'Users\/Index',
             '/ships' => 'Ships\/Index',
@@ -121,6 +124,7 @@ class InertiaPagesTest extends TestCase
         ]);
         $role->permissions()->attach($perm->auth_permissions_id, [
             'auth_role_permissions_id' => (string) \Illuminate\Support\Str::uuid(),
+            'global_departemen_id' => $role->global_departemen_id,
         ]);
         RbacUserRole::create([
             'discord_users_id' => $discordUser->discord_users_id,
@@ -198,5 +202,65 @@ class InertiaPagesTest extends TestCase
             'status' => 'SCHEDULED',
         ]);
         $this->assertEquals($team->clan_teams_id, $war->team->clan_teams_id);
+    }
+
+    public function test_global_departemen_multi_client_isolation_works(): void
+    {
+        $user = User::firstOrCreate(
+            ['email' => 'admin@aries.com'],
+            ['name' => 'ARIES Administrator', 'password' => Hash::make('admin123')]
+        );
+
+        // 1. Default ARIES departemen exists
+        $aries = GlobalDepartemen::where('code', 'ARIES')->firstOrFail();
+        $this->assertTrue($aries->is_default);
+
+        // Create master data under ARIES
+        app(DepartemenContext::class)->setCurrent($aries->global_departemen_id);
+        $ariesShip = Ship::create([
+            'name' => 'USS Zumwalt (DDG-1000)',
+            'class' => 'destroyers',
+            'tier' => 3,
+            'category' => 'Shop',
+            'is_active' => true,
+        ]);
+        $this->assertEquals($aries->global_departemen_id, $ariesShip->global_departemen_id);
+
+        // 2. Create second client NOVA via UI endpoint
+        $res = $this->actingAs($user)->post('/departemen', [
+            'code' => 'NOVA',
+            'name' => 'NOVA Fleet',
+            'clan_tag' => 'NOVA',
+            'description' => 'Second independent clan client',
+            'clone_master_data' => false,
+        ]);
+        $res->assertRedirect();
+
+        $nova = GlobalDepartemen::where('code', 'NOVA')->firstOrFail();
+
+        // 3. Switch context to NOVA -> ARIES ships must NOT leak into NOVA
+        $switchRes = $this->actingAs($user)->post('/departemen/switch', [
+            'global_departemen_id' => $nova->global_departemen_id,
+        ]);
+        $switchRes->assertRedirect();
+
+        $this->assertEquals(0, Ship::count());
+
+        // 4. Same ship name can exist independently in NOVA (per-departemen unique constraint)
+        $novaShip = Ship::create([
+            'name' => 'USS Zumwalt (DDG-1000)',
+            'class' => 'destroyers',
+            'tier' => 3,
+            'category' => 'Market',
+            'is_active' => true,
+        ]);
+        $this->assertEquals($nova->global_departemen_id, $novaShip->global_departemen_id);
+        $this->assertEquals(1, Ship::count());
+
+        // 5. Switch back to ARIES -> only ARIES ship is visible
+        app(DepartemenContext::class)->setCurrent($aries->global_departemen_id);
+        $this->assertEquals(1, Ship::count());
+        $this->assertEquals('Shop', Ship::first()->category);
+        $this->assertEquals(2, Ship::withoutGlobalScope('departemen')->count());
     }
 }

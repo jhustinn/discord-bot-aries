@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToDepartemen;
 use Illuminate\Database\Eloquent\Model;
 
 class VerifiedPlayer extends Model
 {
+    use BelongsToDepartemen;
+
     protected $table = 'verification.verification_players';
     protected $primaryKey = 'verification_players_id';
     public $incrementing = false;
@@ -13,6 +16,7 @@ class VerifiedPlayer extends Model
 
     protected $fillable = [
         'verification_players_id',
+        'global_departemen_id',
         'discord_users_id',
         'player_name',
         'player_level',

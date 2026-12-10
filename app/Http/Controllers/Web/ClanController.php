@@ -223,13 +223,14 @@ class ClanController extends Controller
             );
         }
 
+        $defaultTag = app(\App\Services\DepartemenContext::class)->current()?->clan_tag ?: 'ARIES';
         VerifiedPlayer::updateOrCreate(
             ['verification_players_id' => $validated['player_id']],
             [
                 'discord_users_id' => $discordUserId,
                 'player_name' => $validated['player_name'],
                 'player_level' => $validated['player_level'] ?? 1,
-                'clan_tag' => $validated['clan_tag'] ?? 'ARIES',
+                'clan_tag' => $validated['clan_tag'] ?? $defaultTag,
                 'region' => $validated['region'] ?? 'GLOBAL',
                 'timezone' => $validated['timezone'] ?? 'UTC',
                 'status' => $validated['status'] ?? 'ACTIVE',

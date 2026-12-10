@@ -2,12 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToDepartemen;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 class Notification extends Model
 {
-    use HasUuids;
+    use BelongsToDepartemen, HasUuids;
 
     protected $table = 'system.system_notifications';
     protected $primaryKey = 'system_notifications_id';
@@ -16,6 +17,7 @@ class Notification extends Model
 
     protected $fillable = [
         'system_notifications_id',
+        'global_departemen_id',
         'type',
         'title',
         'message',

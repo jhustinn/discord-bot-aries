@@ -2,7 +2,9 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\GlobalDepartemen;
 use App\Models\Notification;
+use App\Services\DepartemenContext;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -31,8 +33,27 @@ class HandleInertiaRequests extends Middleware
         $user = $request->user();
         $notifications = [];
         $unreadCount = 0;
+        $currentDep = null;
+        $departemenList = [];
 
         if ($user) {
+            $depContext = app(DepartemenContext::class);
+            $currentDep = $depContext->current();
+            $departemenList = GlobalDepartemen::where('is_active', true)
+                ->orderBy('is_default', 'desc')
+                ->orderBy('name')
+                ->get()
+                ->map(fn ($d) => [
+                    'global_departemen_id' => $d->global_departemen_id,
+                    'code' => $d->code,
+                    'name' => $d->name,
+                    'slug' => $d->slug,
+                    'clan_tag' => $d->clan_tag,
+                    'is_default' => (bool) $d->is_default,
+                ])
+                ->values()
+                ->toArray();
+
             $notifications = Notification::orderBy('created_at', 'desc')
                 ->limit(30)
                 ->get()
@@ -61,8 +82,20 @@ class HandleInertiaRequests extends Middleware
                     'email' => $user->email,
                     'avatar' => $user->avatar,
                     'discord_users_id' => $user->discord_users_id,
+                    'global_departemen_id' => $user->global_departemen_id,
                     'role' => 'Superadmin',
                 ] : null,
+            ],
+            'departemen' => [
+                'current' => $currentDep ? [
+                    'global_departemen_id' => $currentDep->global_departemen_id,
+                    'code' => $currentDep->code,
+                    'name' => $currentDep->name,
+                    'slug' => $currentDep->slug,
+                    'clan_tag' => $currentDep->clan_tag,
+                    'is_default' => (bool) $currentDep->is_default,
+                ] : null,
+                'list' => $departemenList,
             ],
             'notifications' => [
                 'items' => $notifications,

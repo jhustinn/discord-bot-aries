@@ -62,16 +62,17 @@ discord-bot-aries/
 
 ---
 
-## 💾 Multi-Schema Database Overview
+## 💾 Multi-Schema & Multi-Client Database Overview
 
-| Schema | Tables (`{schema}_{entity}`) | Primary Key Convention |
+| Schema | Tables (`{schema}_{entity}`) | Scoping & Primary Key |
 | :--- | :--- | :--- |
-| `system` | `system_notifications`, `system_audit_logs` | `{table}_id` |
-| `auth` | `auth_users`, `auth_password_reset_tokens`, `auth_roles`, `auth_permissions`, `auth_role_permissions`, `auth_user_roles` | `{table}_id` |
-| `discord` | `discord_bot_settings`, `discord_guilds`, `discord_users` | `{table}_id` |
-| `verification` | `verification_tickets`, `verification_ticket_transcripts`, `verification_players` | `{table}_id` |
-| `game` | `game_ships`, `game_battle_records`, `game_rank_histories` | `{table}_id` |
-| `clan` | `clan_seasons`, `clan_teams`, `clan_team_members`, `clan_wars`, `clan_war_rosters`, `clan_ranks`, `clan_points`, `clan_points_history`, `clan_player_availabilities` | `{table}_id` |
+| `global` | `global_departemen` *(Clients: ARIES, ...)* | `global_departemen_id` (Tenant Root) |
+| `system` | `system_notifications`, `system_audit_logs` | `{table}_id` + `global_departemen_id` |
+| `auth` | `auth_users`, `auth_password_reset_tokens`, `auth_roles`, `auth_permissions`, `auth_role_permissions`, `auth_user_roles` | `{table}_id` + `global_departemen_id` |
+| `discord` | `discord_bot_settings`, `discord_guilds`, `discord_users` | `{table}_id` + `global_departemen_id` |
+| `verification` | `verification_tickets`, `verification_ticket_transcripts`, `verification_players` | `{table}_id` + `global_departemen_id` |
+| `game` | `game_ships`, `game_battle_records`, `game_rank_histories` | `{table}_id` + `global_departemen_id` |
+| `clan` | `clan_seasons`, `clan_teams`, `clan_team_members`, `clan_wars`, `clan_war_rosters`, `clan_ranks`, `clan_points`, `clan_points_history`, `clan_player_availabilities` | `{table}_id` + `global_departemen_id` |
 | `public` | `migrations`, `sessions`, `cache`, `cache_locks`, `jobs`, `job_batches`, `failed_jobs` | Laravel Core |
 
 See [Database Schema Reference](docs/database/SCHEMA_REFERENCE.md) for the full ERD and column mapping.

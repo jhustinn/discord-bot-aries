@@ -1,18 +1,20 @@
-# 💾 PostgreSQL Multi-Schema Database Architecture
+# 💾 PostgreSQL Multi-Schema & Multi-Client Database Architecture
 
-In the **Full Laravel 13 + Inertia React Monolith**, all persistence flows through **Laravel Eloquent ORM (22 Models)** organized into **6 domain-separated PostgreSQL schemas**, shared directly in memory between the Inertia Web Controllers (`routes/web.php`) and the Native DiscordPHP Bot Daemon (`php artisan discord:run`).
+In the **Full Laravel 13 + Inertia React Monolith**, all persistence flows through **Laravel Eloquent ORM (23 Models)** organized into **7 domain-separated PostgreSQL schemas** (`global`, `system`, `auth`, `discord`, `verification`, `game`, `clan`) with full **multi-client isolation by `global_departemen_id`**.
 
 ---
 
-## 🏗️ 6-Schema Domain Architecture
+## 🏗️ 7-Schema Multi-Client Architecture
 
 ```mermaid
 graph TD
     Bot["Native Discord Bot Daemon (php artisan discord:run)"]
     Web["Inertia Web Controllers (routes/web.php)"]
-    ORM["Laravel Eloquent ORM (22 Models)"]
+    CTX["DepartemenContext + BelongsToDepartemen Scope"]
+    ORM["Laravel Eloquent ORM (23 Models)"]
 
-    subgraph PostgreSQL ["PostgreSQL 14–17 (Multi-Schema)"]
+    subgraph PostgreSQL ["PostgreSQL 14–17 (7 Domain Schemas + public)"]
+        S_GLOB[("global\nglobal_departemen (Clients: ARIES, ...)")]
         S_SYS[("system\nNotifications & Audit Logs")]
         S_AUTH[("auth\nUsers & Unified RBAC")]
         S_DISC[("discord\nBot Settings, Guilds & Users")]
@@ -22,32 +24,32 @@ graph TD
         S_PUB[("public\nLaravel Framework Tables")]
     end
 
-    Bot -->|Direct In-Memory Calls| ORM
-    Web -->|Direct In-Memory Calls| ORM
-    ORM --> S_SYS
-    ORM --> S_AUTH
-    ORM --> S_DISC
-    ORM --> S_VER
-    ORM --> S_GAME
-    ORM --> S_CLAN
+    Bot --> CTX
+    Web --> CTX
+    CTX --> ORM
+    ORM --> S_GLOB
+    S_GLOB -.->|global_departemen_id| S_SYS
+    S_GLOB -.->|global_departemen_id| S_AUTH
+    S_GLOB -.->|global_departemen_id| S_DISC
+    S_GLOB -.->|global_departemen_id| S_VER
+    S_GLOB -.->|global_departemen_id| S_GAME
+    S_GLOB -.->|global_departemen_id| S_CLAN
     ORM --> S_PUB
 ```
 
 ---
 
-## 📏 Strict Naming Convention
+## 📏 Strict Naming Convention & Multi-Client Isolation
 
-Every domain table follows a uniform, self-documenting PostgreSQL naming convention:
-
-| Element | Pattern | Example (`clan` schema) |
+| Element | Pattern | Example |
 | :--- | :--- | :--- |
-| **Schema** | `{domain}` | `clan` |
-| **Table** | `{domain}.{domain}_{entity_plural}` | `clan.clan_seasons` |
-| **Primary Key** | `{table_name}_id` | `clan_seasons_id` |
-| **Foreign Key** | `{referenced_table_name}_id` | `clan_teams_id`, `verification_players_id`, `game_ships_id` |
+| **Schema** | `{domain}` | `global`, `clan`, `game` |
+| **Table** | `{domain}.{domain}_{entity}` | `global.global_departemen`, `clan.clan_seasons`, `game.game_ships` |
+| **Primary Key** | `{table_name}_id` | `global_departemen_id`, `clan_seasons_id`, `game_ships_id` |
+| **Tenant Key** | `global_departemen_id` (UUID FK → `global.global_departemen`) | Present on all 25 domain & master tables |
 
-> [!NOTE]
-> Laravel framework plumbing tables (`migrations`, `sessions`, `cache`, `cache_locks`, `jobs`, `job_batches`, `failed_jobs`) intentionally stay in the default `public` schema so Artisan and Queue/Cache drivers work out of the box.
+- **Default Client**: `ARIES` (`code = 'ARIES'`, `is_default = true`) is seeded automatically in `global.global_departemen`, and all existing records are backfilled to its `global_departemen_id`.
+- **Automatic Scoping**: Every tenant/master model uses `App\Models\Concerns\BelongsToDepartemen`, which automatically filters queries and populates `global_departemen_id` from `App\Services\DepartemenContext` (active Web session switcher or Discord guild ID).
 
 ---
 
@@ -60,15 +62,5 @@ DB_PORT=5432
 DB_DATABASE=discord_mw_bot
 DB_USERNAME=postgres
 DB_PASSWORD=your_password
-DB_SEARCH_PATH=public,system,auth,discord,verification,game,clan
+DB_SEARCH_PATH=public,global,system,auth,discord,verification,game,clan
 ```
-
-Setting `DB_SEARCH_PATH` in [`config/database.php`](../../config/database.php) ensures that `php artisan migrate`, `php artisan migrate:fresh`, and PHPUnit's `RefreshDatabase` cleanly manage all 7 schemas (`public` + 6 domain schemas).
-
----
-
-## 🗄️ Migrations & Seed Data
-
-- **Active Schema Source**: [`database/migrations/`](../../database/migrations/) — includes the zero-data-loss multi-schema migration [`2026_12_10_020000_redesign_multi_schema_database.php`](../../database/migrations/2026_12_10_020000_redesign_multi_schema_database.php).
-- **Historical SQL Reference**: [`docs/database/sql/`](sql/) — archived legacy SQL scripts preserved for historical reference.
-- **Seed Backup Snapshots**: [`data/`](../../data/) — optional JSON backup dataset imported and mapped automatically by `RestoreBackupSeeder`.

@@ -3,6 +3,7 @@
 namespace App\Services\Discord;
 
 use App\Models\BotSetting;
+use App\Services\DepartemenContext;
 use Illuminate\Support\Facades\Cache;
 
 class BotConfigService
@@ -21,15 +22,17 @@ class BotConfigService
     public function get(string $key, mixed $default = null): mixed
     {
         $record = $this->current();
+        $dep = app(DepartemenContext::class)->current();
+        $allowEnvFallback = !$dep || (bool) $dep->is_default;
 
         $val = match ($key) {
-            'discord_token' => $record?->discord_token ?: config('services.discord.token'),
-            'guild_id' => $record?->guild_id ?: config('services.discord.guild_id'),
-            'welcome_channel_id' => $record?->welcome_channel_id ?: config('services.discord.welcome_channel_id'),
-            'ticket_category_id' => $record?->ticket_category_id ?: config('services.discord.ticket_category_id'),
-            'closed_category_id' => $record?->closed_category_id ?: config('services.discord.closed_category_id'),
-            'verified_role_id' => $record?->verified_role_id ?: config('services.discord.verified_role_id'),
-            'gemini_api_key' => $record?->gemini_api_key ?: config('services.ocr.gemini_api_key'),
+            'discord_token' => $record?->discord_token ?: ($allowEnvFallback ? config('services.discord.token') : null),
+            'guild_id' => $record?->guild_id ?: ($allowEnvFallback ? config('services.discord.guild_id') : null),
+            'welcome_channel_id' => $record?->welcome_channel_id ?: ($allowEnvFallback ? config('services.discord.welcome_channel_id') : null),
+            'ticket_category_id' => $record?->ticket_category_id ?: ($allowEnvFallback ? config('services.discord.ticket_category_id') : null),
+            'closed_category_id' => $record?->closed_category_id ?: ($allowEnvFallback ? config('services.discord.closed_category_id') : null),
+            'verified_role_id' => $record?->verified_role_id ?: ($allowEnvFallback ? config('services.discord.verified_role_id') : null),
+            'gemini_api_key' => $record?->gemini_api_key ?: ($allowEnvFallback ? config('services.ocr.gemini_api_key') : null),
             'ocr_api_key' => $record?->ocr_api_key ?: config('services.ocr.ocr_space_key', 'helloworld'),
             'auto_reconnect' => $record ? (bool) $record->auto_reconnect : true,
             default => $default,

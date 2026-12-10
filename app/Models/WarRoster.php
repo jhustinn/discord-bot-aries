@@ -2,12 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToDepartemen;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 class WarRoster extends Model
 {
-    use HasUuids;
+    use BelongsToDepartemen, HasUuids;
 
     protected $table = 'clan.clan_war_rosters';
     protected $primaryKey = 'clan_war_rosters_id';
@@ -16,6 +17,7 @@ class WarRoster extends Model
 
     protected $fillable = [
         'clan_war_rosters_id',
+        'global_departemen_id',
         'clan_wars_id',
         'verification_players_id',
         'team_side',

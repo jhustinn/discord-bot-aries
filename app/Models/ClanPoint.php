@@ -2,12 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToDepartemen;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 class ClanPoint extends Model
 {
-    use HasUuids;
+    use BelongsToDepartemen, HasUuids;
 
     protected $table = 'clan.clan_points';
     protected $primaryKey = 'clan_points_id';
@@ -16,6 +17,7 @@ class ClanPoint extends Model
 
     protected $fillable = [
         'clan_points_id',
+        'global_departemen_id',
         'verification_players_id',
         'clan_seasons_id',
         'total_points',

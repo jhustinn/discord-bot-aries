@@ -156,6 +156,10 @@ class RestoreBackupSeeder extends Seeder
             return;
         }
 
+        $defaultDepId = DB::table('global.global_departemen')
+            ->where('is_default', true)
+            ->value('global_departemen_id');
+
         foreach (self::TABLE_MAP as $legacyName => $cfg) {
             $jsonFile = "{$dataDir}/{$legacyName}.json";
             if (!File::exists($jsonFile)) {
@@ -173,6 +177,10 @@ class RestoreBackupSeeder extends Seeder
                 foreach ($row as $k => $v) {
                     $newKey = $cfg['map'][$k] ?? $k;
                     $mapped[$newKey] = is_array($v) ? json_encode($v) : $v;
+                }
+
+                if ($defaultDepId && empty($mapped['global_departemen_id'])) {
+                    $mapped['global_departemen_id'] = $defaultDepId;
                 }
 
                 $pkCol = $cfg['pk'];

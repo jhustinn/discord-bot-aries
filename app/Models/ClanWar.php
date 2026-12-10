@@ -2,12 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToDepartemen;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 class ClanWar extends Model
 {
-    use HasUuids;
+    use BelongsToDepartemen, HasUuids;
 
     protected $table = 'clan.clan_wars';
     protected $primaryKey = 'clan_wars_id';
@@ -16,6 +17,7 @@ class ClanWar extends Model
 
     protected $fillable = [
         'clan_wars_id',
+        'global_departemen_id',
         'clan_teams_id',
         'opponent_name',
         'opponent_team',

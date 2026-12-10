@@ -2,12 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToDepartemen;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 class RbacPermission extends Model
 {
-    use HasUuids;
+    use BelongsToDepartemen, HasUuids;
 
     protected $table = 'auth.auth_permissions';
     protected $primaryKey = 'auth_permissions_id';
@@ -16,6 +17,7 @@ class RbacPermission extends Model
 
     protected $fillable = [
         'auth_permissions_id',
+        'global_departemen_id',
         'permission_name',
         'permission_slug',
         'category',

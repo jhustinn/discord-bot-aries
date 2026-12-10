@@ -2,12 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToDepartemen;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 class TeamMember extends Model
 {
-    use HasUuids;
+    use BelongsToDepartemen, HasUuids;
 
     protected $table = 'clan.clan_team_members';
     protected $primaryKey = 'clan_team_members_id';
@@ -16,6 +17,7 @@ class TeamMember extends Model
 
     protected $fillable = [
         'clan_team_members_id',
+        'global_departemen_id',
         'clan_teams_id',
         'verification_players_id',
         'role',

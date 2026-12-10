@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToDepartemen;
 use Illuminate\Database\Eloquent\Model;
 
 class DiscordUser extends Model
 {
+    use BelongsToDepartemen;
+
     protected $table = 'discord.discord_users';
     protected $primaryKey = 'discord_users_id';
     public $incrementing = false;
@@ -13,6 +16,7 @@ class DiscordUser extends Model
 
     protected $fillable = [
         'discord_users_id',
+        'global_departemen_id',
         'username',
         'global_name',
         'avatar',

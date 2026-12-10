@@ -2,12 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToDepartemen;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 class BattleRecord extends Model
 {
-    use HasUuids;
+    use BelongsToDepartemen, HasUuids;
 
     protected $table = 'game.game_battle_records';
     protected $primaryKey = 'game_battle_records_id';
@@ -16,6 +17,7 @@ class BattleRecord extends Model
 
     protected $fillable = [
         'game_battle_records_id',
+        'global_departemen_id',
         'discord_users_id',
         'verification_players_id',
         'game_ships_id',

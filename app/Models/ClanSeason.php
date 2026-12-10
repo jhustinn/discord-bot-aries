@@ -2,12 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToDepartemen;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 class ClanSeason extends Model
 {
-    use HasUuids;
+    use BelongsToDepartemen, HasUuids;
 
     protected $table = 'clan.clan_seasons';
     protected $primaryKey = 'clan_seasons_id';
@@ -16,6 +17,7 @@ class ClanSeason extends Model
 
     protected $fillable = [
         'clan_seasons_id',
+        'global_departemen_id',
         'season_name',
         'season_number',
         'description',

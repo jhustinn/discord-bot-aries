@@ -260,7 +260,10 @@ class RoleController extends Controller
         if (!empty($validated['permission_ids'])) {
             $syncData = [];
             foreach ($validated['permission_ids'] as $pid) {
-                $syncData[$pid] = ['auth_role_permissions_id' => (string) Str::uuid()];
+                $syncData[$pid] = [
+                    'auth_role_permissions_id' => (string) Str::uuid(),
+                    'global_departemen_id' => $role->global_departemen_id,
+                ];
             }
             $role->permissions()->sync($syncData);
         }
@@ -321,7 +324,10 @@ class RoleController extends Controller
 
         $syncData = [];
         foreach (($validated['permission_ids'] ?? []) as $pid) {
-            $syncData[$pid] = ['auth_role_permissions_id' => (string) Str::uuid()];
+            $syncData[$pid] = [
+                'auth_role_permissions_id' => (string) Str::uuid(),
+                'global_departemen_id' => $role->global_departemen_id,
+            ];
         }
         $role->permissions()->sync($syncData);
 

@@ -2,12 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToDepartemen;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 class AuditLog extends Model
 {
-    use HasUuids;
+    use BelongsToDepartemen, HasUuids;
 
     protected $table = 'system.system_audit_logs';
     protected $primaryKey = 'system_audit_logs_id';
@@ -16,6 +17,7 @@ class AuditLog extends Model
 
     protected $fillable = [
         'system_audit_logs_id',
+        'global_departemen_id',
         'action',
         'action_category',
         'user_id',
