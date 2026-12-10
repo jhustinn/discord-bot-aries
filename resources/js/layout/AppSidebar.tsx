@@ -45,6 +45,7 @@ const navItems: NavItem[] = [
             { name: 'Users', path: '/users', menuKey: 'users' },
             { name: 'Tickets & Logs', path: '/tickets', menuKey: 'tickets' },
             { name: 'Members', path: '/members', menuKey: 'members' },
+            { name: 'Discord Users', path: '/discord-users', menuKey: 'discord-users' },
         ],
     },
     {

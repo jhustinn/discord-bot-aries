@@ -138,6 +138,16 @@ Route::middleware('auth')->group(function () {
         Route::delete('/users/{id}', [UserController::class, 'destroy'])->name('users.destroy');
     });
 
+    // Discord Users Directory
+    Route::get('/discord-users', [DiscordManagementController::class, 'users'])
+        ->middleware('rbac:menu,discord-users')
+        ->name('discord-users.index');
+
+    // Discord Users Directory
+    Route::get('/discord-users', [DiscordManagementController::class, 'users'])
+        ->middleware('rbac:menu,discord-users')
+        ->name('discord-users.index');
+
     // Clan: Ships
     Route::middleware('rbac:menu,ships')->group(function () {
         Route::get('/ships', [ClanController::class, 'ships'])->name('ships.index');

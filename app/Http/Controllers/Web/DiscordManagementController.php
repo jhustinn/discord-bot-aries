@@ -195,21 +195,52 @@ class DiscordManagementController extends Controller
 
     // ─── DISCORD USERS ───────────────────────────────────────────────────────
 
-    public function users()
+    public function users(Request $request)
     {
-        $users = DiscordUser::orderBy('created_at', 'desc')
-            ->get()
+        $authUser = $request->user();
+        $isSuperAdmin = $authUser?->isSuperAdmin() ?? false;
+        $selectedDepartemenId = $isSuperAdmin
+            ? (string) $request->query('departemen', '')
+            : (string) ($authUser?->global_departemen_id ?? '');
+
+        $query = DiscordUser::withoutGlobalScope('departemen')
+            ->with('departemen')
+            ->orderBy('created_at', 'desc');
+
+        if ($selectedDepartemenId !== '') {
+            $query->where('global_departemen_id', $selectedDepartemenId);
+        }
+
+        $users = $query->get()
             ->map(fn ($u) => [
                 'user_id' => $u->discord_users_id,
                 'username' => $u->username,
                 'global_name' => $u->global_name,
                 'avatar' => $u->avatar,
-                'is_verified' => (bool) $u->is_verified,
+                'is_bot' => (bool) $u->is_bot,
+                'departemen' => $u->departemen ? [
+                    'global_departemen_id' => $u->departemen->global_departemen_id,
+                    'code' => $u->departemen->code,
+                    'name' => $u->departemen->name,
+                ] : null,
                 'joined_at' => $u->joined_at?->toIso8601String() ?? $u->created_at?->toIso8601String(),
-            ]);
+            ])
+            ->values();
 
-        return Inertia::render('Users/Index', [
+        $departemens = $isSuperAdmin
+            ? \App\Models\GlobalDepartemen::orderBy('is_default', 'desc')->orderBy('name')->get()->map(fn ($d) => [
+                'global_departemen_id' => $d->global_departemen_id,
+                'code' => $d->code,
+                'name' => $d->name,
+                'is_default' => (bool) $d->is_default,
+            ])->values()
+            : [];
+
+        return Inertia::render('DiscordUsers/Index', [
             'users' => $users,
+            'departemens' => $departemens,
+            'selectedDepartemenId' => $selectedDepartemenId,
+            'canFilterDepartemen' => $isSuperAdmin,
         ]);
     }
 }

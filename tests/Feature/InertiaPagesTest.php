@@ -56,6 +56,7 @@ class InertiaPagesTest extends TestCase
             '/departemen' => 'Departemen\/Index',
             '/tickets' => 'Tickets\/Index',
             '/users' => 'Users\/Index',
+            '/discord-users' => 'DiscordUsers\/Index',
             '/ships' => 'Ships\/Index',
             '/records' => 'Records\/Index',
             '/players' => 'Players\/Index',
