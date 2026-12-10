@@ -66,24 +66,24 @@ export default function UserDropdown() {
                     </div>
 
                     {user?.is_superadmin && (
-                        <>
-                            <Link
-                                href="/departemen"
-                                onClick={() => setIsOpen(false)}
-                                className="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 rounded-lg hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/5"
-                            >
-                                <span>🏢</span>
-                                <span>Clients / Departemen</span>
-                            </Link>
-                            <Link
-                                href="/admin-users"
-                                onClick={() => setIsOpen(false)}
-                                className="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 rounded-lg hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/5"
-                            >
-                                <span>👑</span>
-                                <span>Admin Accounts (RBAC)</span>
-                            </Link>
-                        </>
+                        <Link
+                            href="/departemen"
+                            onClick={() => setIsOpen(false)}
+                            className="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 rounded-lg hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/5"
+                        >
+                            <span>🏢</span>
+                            <span>Clients / Departemen</span>
+                        </Link>
+                    )}
+                    {(!user?.allowed_menus || user.allowed_menus.includes('users')) && (
+                        <Link
+                            href="/users"
+                            onClick={() => setIsOpen(false)}
+                            className="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 rounded-lg hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/5"
+                        >
+                            <span>👥</span>
+                            <span>Users</span>
+                        </Link>
                     )}
                     {(!user?.allowed_menus || user.allowed_menus.includes('settings')) && (
                         <Link

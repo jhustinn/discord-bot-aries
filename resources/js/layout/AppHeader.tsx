@@ -133,11 +133,11 @@ const AppHeader: React.FC = () => {
                                             ⚙ Kelola Clients / Departemen →
                                         </Link>
                                         <Link
-                                            href="/admin-users"
+                                            href="/users"
                                             onClick={() => setDepOpen(false)}
                                             className="block px-3 py-2 text-xs font-medium text-brand-600 dark:text-brand-400 hover:bg-gray-50 dark:hover:bg-gray-800"
                                         >
-                                            👑 Kelola Admin &amp; RBAC →
+                                            👥 Kelola Users →
                                         </Link>
                                     </div>
                                 )}

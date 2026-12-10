@@ -54,7 +54,6 @@ class InertiaPagesTest extends TestCase
         $pages = [
             '/' => 'Dashboard\/Index',
             '/departemen' => 'Departemen\/Index',
-            '/admin-users' => 'AdminUsers\/Index',
             '/tickets' => 'Tickets\/Index',
             '/users' => 'Users\/Index',
             '/ships' => 'Ships\/Index',
@@ -303,6 +302,31 @@ class InertiaPagesTest extends TestCase
             'is_default' => false,
         ]);
 
+        // Seed roles in auth.auth_roles (same table as /roles) for ARIES & NOVA
+        $superRole = RbacRole::withoutGlobalScope('departemen')->firstOrCreate(
+            ['global_departemen_id' => $aries->global_departemen_id, 'role_slug' => 'super_admin'],
+            ['role_name' => 'Super Admin', 'is_system' => true, 'is_active' => true, 'color' => '#dc2626', 'icon' => '👑']
+        );
+        $ariesModRole = RbacRole::withoutGlobalScope('departemen')->firstOrCreate(
+            ['global_departemen_id' => $aries->global_departemen_id, 'role_slug' => 'moderator'],
+            ['role_name' => 'Moderator', 'is_system' => true, 'is_active' => true, 'color' => '#10b981', 'icon' => '🛡️']
+        );
+        $novaAdminRole = RbacRole::withoutGlobalScope('departemen')->firstOrCreate(
+            ['global_departemen_id' => $nova->global_departemen_id, 'role_slug' => 'admin'],
+            ['role_name' => 'Admin', 'is_system' => true, 'is_active' => true, 'color' => '#8b5cf6', 'icon' => '⚡']
+        );
+
+        // Seed 1 user in ARIES
+        $ariesMod = User::create([
+            'name' => 'Mod ARIES',
+            'email' => 'mod@aries.com',
+            'password' => Hash::make('secret123'),
+            'role' => User::ROLE_ADMIN,
+            'auth_roles_id' => $ariesModRole->auth_roles_id,
+            'global_departemen_id' => $aries->global_departemen_id,
+            'is_active' => true,
+        ]);
+
         // Seed 1 ship in ARIES and 1 ship in NOVA
         Ship::withoutGlobalScope('departemen')->create([
             'global_departemen_id' => $aries->global_departemen_id,
@@ -321,14 +345,14 @@ class InertiaPagesTest extends TestCase
             'is_active' => true,
         ]);
 
-        // Super Admin creates a NOVA Admin limited to ['dashboard', 'ships']
-        $createRes = $this->actingAs($superAdmin)->post('/admin-users', [
+        // Super Admin creates a NOVA Admin via /users using auth_roles_id from /roles
+        $createRes = $this->actingAs($superAdmin)->post('/users', [
             'name' => 'Admin NOVA',
             'email' => 'admin@nova.com',
             'password' => 'secret123',
-            'role' => User::ROLE_ADMIN,
+            'auth_roles_id' => $novaAdminRole->auth_roles_id,
             'global_departemen_id' => $nova->global_departemen_id,
-            'allowed_menus' => ['dashboard', 'ships'],
+            'allowed_menus' => ['dashboard', 'users', 'ships'],
             'is_active' => true,
         ]);
         $createRes->assertRedirect();
@@ -336,19 +360,49 @@ class InertiaPagesTest extends TestCase
         $novaAdmin = User::where('email', 'admin@nova.com')->firstOrFail();
         $this->assertFalse($novaAdmin->isSuperAdmin());
         $this->assertEquals($nova->global_departemen_id, $novaAdmin->global_departemen_id);
+        $this->assertEquals($novaAdminRole->auth_roles_id, $novaAdmin->auth_roles_id);
 
-        // 1. NOVA Admin is BLOCKED (403) from Super Admin routes
+        // 1. Legacy /admin-users redirects to /users
+        $this->actingAs($superAdmin)->get('/admin-users')->assertRedirect('/users');
+
+        // 2. Super Admin sees ALL departemen users on /users and can filter by ?departemen=
+        $superUsersAll = $this->actingAs($superAdmin)->get('/users');
+        $superUsersAll->assertStatus(200);
+        $superUsersAll->assertSee('mod@aries.com', false);
+        $superUsersAll->assertSee('admin@nova.com', false);
+
+        $superUsersFiltered = $this->actingAs($superAdmin)->get('/users?departemen=' . $nova->global_departemen_id);
+        $superUsersFiltered->assertStatus(200);
+        $superUsersFiltered->assertSee('admin@nova.com', false);
+        $superUsersFiltered->assertDontSee('mod@aries.com', false);
+
+        // 3. NOVA Admin on /users sees ONLY NOVA users (no ARIES users, no Super Admin)
+        $novaUsersRes = $this->actingAs($novaAdmin)->get('/users');
+        $novaUsersRes->assertStatus(200);
+        $novaUsersRes->assertSee('admin@nova.com', false);
+        $novaUsersRes->assertDontSee('mod@aries.com', false);
+        $novaUsersRes->assertDontSee('super@aries.com', false);
+
+        // 4. NOVA Admin cannot escalate to Super Admin role or edit ARIES user
+        $this->actingAs($novaAdmin)->post('/users', [
+            'name' => 'Hacker',
+            'email' => 'hacker@nova.com',
+            'password' => 'secret123',
+            'auth_roles_id' => $superRole->auth_roles_id,
+            'global_departemen_id' => $nova->global_departemen_id,
+        ])->assertStatus(403);
+
+        $this->actingAs($novaAdmin)->delete('/users/' . $ariesMod->auth_users_id)->assertStatus(403);
+
+        // 5. NOVA Admin is BLOCKED (403) from Super Admin routes & non-granted menus
         $this->actingAs($novaAdmin)->get('/departemen')->assertStatus(403);
-        $this->actingAs($novaAdmin)->get('/admin-users')->assertStatus(403);
         $this->actingAs($novaAdmin)->post('/departemen/switch', [
             'global_departemen_id' => $aries->global_departemen_id,
         ])->assertStatus(403);
-
-        // 2. NOVA Admin is BLOCKED (403) from menus not granted to them
         $this->actingAs($novaAdmin)->get('/roles')->assertStatus(403);
         $this->actingAs($novaAdmin)->get('/settings')->assertStatus(403);
 
-        // 3. NOVA Admin CAN access their granted menus and ONLY sees NOVA data even if session tries ARIES
+        // 6. NOVA Admin CAN access /ships and ONLY sees NOVA data even if session tries ARIES
         $shipsRes = $this->actingAs($novaAdmin)
             ->withSession(['active_departemen_id' => $aries->global_departemen_id])
             ->get('/ships');
@@ -357,8 +411,7 @@ class InertiaPagesTest extends TestCase
         $shipsRes->assertSee('NOVA Destroyer', false);
         $shipsRes->assertDontSee('ARIES Flagship', false);
 
-        // 4. Super Admin can access everything
+        // 7. Super Admin can access /departemen
         $this->actingAs($superAdmin)->get('/departemen')->assertStatus(200);
-        $this->actingAs($superAdmin)->get('/admin-users')->assertStatus(200);
     }
 }

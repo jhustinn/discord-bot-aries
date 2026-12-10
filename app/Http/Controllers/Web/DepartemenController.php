@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ClanRank;
 use App\Models\GlobalDepartemen;
 use App\Models\RbacPermission;
+use App\Models\RbacRole;
 use App\Models\Ship;
 use App\Services\DepartemenContext;
 use Illuminate\Http\Request;
@@ -95,6 +96,7 @@ class DepartemenController extends Controller
             if ($source) {
                 $clonedShips = 0;
                 $clonedPerms = 0;
+                $clonedRoles = 0;
                 $clonedRanks = 0;
 
                 foreach (Ship::withoutGlobalScope('departemen')->where('global_departemen_id', $source->global_departemen_id)->get() as $ship) {
@@ -124,6 +126,23 @@ class DepartemenController extends Controller
                     $clonedPerms++;
                 }
 
+                foreach (RbacRole::withoutGlobalScope('departemen')->where('global_departemen_id', $source->global_departemen_id)->where('is_system', true)->get() as $role) {
+                    if (in_array(strtolower((string) $role->role_slug), ['super_admin', 'superadmin'], true)) {
+                        continue;
+                    }
+                    RbacRole::withoutGlobalScope('departemen')->create([
+                        'global_departemen_id' => $dep->global_departemen_id,
+                        'role_name' => $role->role_name,
+                        'role_slug' => $role->role_slug,
+                        'description' => $role->description,
+                        'is_system' => true,
+                        'is_active' => true,
+                        'color' => $role->color,
+                        'icon' => $role->icon,
+                    ]);
+                    $clonedRoles++;
+                }
+
                 foreach (ClanRank::withoutGlobalScope('departemen')->where('global_departemen_id', $source->global_departemen_id)->get() as $rank) {
                     ClanRank::withoutGlobalScope('departemen')->create([
                         'global_departemen_id' => $dep->global_departemen_id,
@@ -136,7 +155,7 @@ class DepartemenController extends Controller
                     $clonedRanks++;
                 }
 
-                $clonedMsg = " (cloned {$clonedShips} ships, {$clonedPerms} permissions, {$clonedRanks} ranks)";
+                $clonedMsg = " (cloned {$clonedShips} ships, {$clonedRoles} roles, {$clonedPerms} permissions, {$clonedRanks} ranks)";
             }
         }
 

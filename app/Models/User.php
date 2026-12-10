@@ -16,10 +16,9 @@ class User extends Authenticatable
     public const ROLE_SUPERADMIN = 'superadmin';
     public const ROLE_ADMIN = 'admin';
 
-    /** Menus accessible ONLY to Super Admin (cross-departemen & system management) */
+    /** Menus accessible ONLY to Super Admin (cross-departemen & client management) */
     public const SUPERADMIN_ONLY_MENUS = [
         'departemen',
-        'admin-users',
     ];
 
     /** Menus available inside a departemen for Admin Departemen (configurable per account) */
@@ -47,7 +46,7 @@ class User extends Authenticatable
         'roles' => ['label' => 'RBAC & Discord Roles', 'group' => 'Dashboard'],
         'tickets' => ['label' => 'Tickets & Logs', 'group' => 'Dashboard'],
         'members' => ['label' => 'Members Moderation', 'group' => 'Dashboard'],
-        'users' => ['label' => 'Discord Users', 'group' => 'Dashboard'],
+        'users' => ['label' => 'Users Management', 'group' => 'Dashboard'],
         'ships' => ['label' => 'Master Ships', 'group' => 'Clan Operations'],
         'records' => ['label' => 'Clan Records', 'group' => 'Clan Operations'],
         'players' => ['label' => 'Verified Players', 'group' => 'Clan Operations'],
@@ -108,7 +107,11 @@ class User extends Authenticatable
 
     public function isSuperAdmin(): bool
     {
-        return strtolower((string) $this->role) === self::ROLE_SUPERADMIN;
+        if (in_array(strtolower((string) $this->role), ['superadmin', 'super_admin'], true)) {
+            return true;
+        }
+        $slug = strtolower((string) ($this->relationLoaded('rbacRole') ? $this->rbacRole?->role_slug : ''));
+        return in_array($slug, ['superadmin', 'super_admin'], true);
     }
 
     public function isAdmin(): bool
@@ -118,7 +121,13 @@ class User extends Authenticatable
 
     public function roleLabel(): string
     {
-        return $this->isSuperAdmin() ? 'Super Admin' : 'Admin Departemen';
+        if ($this->auth_roles_id) {
+            $role = $this->relationLoaded('rbacRole') ? $this->rbacRole : $this->rbacRole()->first();
+            if ($role) {
+                return $role->role_name;
+            }
+        }
+        return $this->isSuperAdmin() ? 'Super Admin' : 'Admin';
     }
 
     /**

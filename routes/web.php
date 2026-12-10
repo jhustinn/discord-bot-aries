@@ -1,6 +1,5 @@
 <?php
 
-use App\Http\Controllers\Web\AdminUserController;
 use App\Http\Controllers\Web\AuthController;
 use App\Http\Controllers\Web\BotMonitorController;
 use App\Http\Controllers\Web\ClanController;
@@ -9,6 +8,7 @@ use App\Http\Controllers\Web\DepartemenController;
 use App\Http\Controllers\Web\DiscordManagementController;
 use App\Http\Controllers\Web\RoleController;
 use App\Http\Controllers\Web\TicketController;
+use App\Http\Controllers\Web\UserController;
 use App\Services\MediaStorageService;
 use Illuminate\Support\Facades\Route;
 
@@ -55,7 +55,7 @@ Route::get('/transcript/{ticketId}/raw', [TicketController::class, 'downloadTran
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
-    // ─── SUPER ADMIN ONLY (Global Multi-Client & Admin Account RBAC) ────────
+    // ─── SUPER ADMIN ONLY (Global Multi-Client Management) ──────────────────
     Route::middleware('rbac:superadmin')->group(function () {
         // Global Departemen (Clients / Multi-Tenant Master)
         Route::get('/departemen', [DepartemenController::class, 'index'])->name('departemen.index');
@@ -63,13 +63,10 @@ Route::middleware('auth')->group(function () {
         Route::post('/departemen/switch', [DepartemenController::class, 'switch'])->name('departemen.switch');
         Route::put('/departemen/{id}', [DepartemenController::class, 'update'])->name('departemen.update');
         Route::delete('/departemen/{id}', [DepartemenController::class, 'destroy'])->name('departemen.destroy');
-
-        // Admin Accounts & Role Assignment
-        Route::get('/admin-users', [AdminUserController::class, 'index'])->name('admin-users.index');
-        Route::post('/admin-users', [AdminUserController::class, 'store'])->name('admin-users.store');
-        Route::put('/admin-users/{id}', [AdminUserController::class, 'update'])->name('admin-users.update');
-        Route::delete('/admin-users/{id}', [AdminUserController::class, 'destroy'])->name('admin-users.destroy');
     });
+
+    // Legacy redirect so old /admin-users links seamlessly go to /users
+    Route::redirect('/admin-users', '/users');
 
     // ─── DEPARTEMEN-SCOPED ROUTES (Super Admin = all clients, Admin = own departemen & allowed menus) ─
     Route::get('/', [DashboardController::class, 'index'])
@@ -133,10 +130,13 @@ Route::middleware('auth')->group(function () {
         Route::post('/channels/{channelId}/purge', [DiscordManagementController::class, 'purgeMessages']);
     });
 
-    // Discord Users
-    Route::get('/users', [DiscordManagementController::class, 'users'])
-        ->middleware('rbac:menu,users')
-        ->name('users.index');
+    // Users Management (Super Admin = all departemen + filter, Admin = own departemen only; unified /roles picker)
+    Route::middleware('rbac:menu,users')->group(function () {
+        Route::get('/users', [UserController::class, 'index'])->name('users.index');
+        Route::post('/users', [UserController::class, 'store'])->name('users.store');
+        Route::put('/users/{id}', [UserController::class, 'update'])->name('users.update');
+        Route::delete('/users/{id}', [UserController::class, 'destroy'])->name('users.destroy');
+    });
 
     // Clan: Ships
     Route::middleware('rbac:menu,ships')->group(function () {

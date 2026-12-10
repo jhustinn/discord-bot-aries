@@ -32,7 +32,6 @@ const navItems: NavItem[] = [
         superAdminOnly: true,
         subItems: [
             { name: 'Clients / Departemen', path: '/departemen', menuKey: 'departemen', badge: 'global' },
-            { name: 'Admin Accounts', path: '/admin-users', menuKey: 'admin-users', badge: 'RBAC' },
         ],
     },
     {
@@ -43,9 +42,9 @@ const navItems: NavItem[] = [
             { name: 'Bot Monitor', path: '/bot-monitor', menuKey: 'bot-monitor', badge: 'live' },
             { name: 'Channels & Chat', path: '/channels', menuKey: 'channels' },
             { name: 'RBAC & Roles', path: '/roles', menuKey: 'roles', badge: '1:1' },
+            { name: 'Users', path: '/users', menuKey: 'users' },
             { name: 'Tickets & Logs', path: '/tickets', menuKey: 'tickets' },
             { name: 'Members', path: '/members', menuKey: 'members' },
-            { name: 'Discord Users', path: '/users', menuKey: 'users' },
         ],
     },
     {
