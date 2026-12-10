@@ -38,18 +38,20 @@ class RunDiscordBot extends Command
     private int $startedAt = 0;
 
     public function handle(
+        \App\Services\Discord\BotConfigService $botConfig,
         DiscordRestService $discordRest,
         OcrService $ocr,
         MediaStorageService $storage,
         BattleRecordService $battleRecords
     ): int {
-        $token = (string) config('services.discord.token');
+        $token = (string) ($botConfig->get('discord_token') ?? '');
         if (empty($token)) {
-            $this->error('DISCORD_TOKEN is not configured in .env!');
+            $this->error('DISCORD_TOKEN is not configured in database or .env!');
             return 1;
         }
 
         $this->startedAt = time();
+        Cache::forget('discord_bot_stop_requested');
         $this->info('Initializing Full Laravel Discord Bot (DiscordPHP)...');
 
         try {
@@ -77,17 +79,27 @@ class RunDiscordBot extends Command
                 $this->info('======================================================');
                 $this->newLine();
 
+                Cache::forget('discord_bot_connecting');
                 $this->writeHeartbeat();
 
                 if ($this->option('test')) {
-                    $this->info('âœ… Self-test completed successfully! Disconnecting...');
+                    $this->info('Self-test completed successfully! Disconnecting...');
                     $discord->close();
                     return;
                 }
 
-                // Periodic heartbeat every 30s for BotMonitor Inertia page
-                $discord->getLoop()->addPeriodicTimer(30, function () {
+                // Periodic heartbeat every 15s + graceful stop check every 5s
+                $discord->getLoop()->addPeriodicTimer(15, function () {
                     $this->writeHeartbeat();
+                });
+
+                $discord->getLoop()->addPeriodicTimer(5, function () use ($discord) {
+                    if (Cache::get('discord_bot_stop_requested')) {
+                        $this->warn('Stop requested from Admin Panel. Disconnecting gracefully...');
+                        Cache::forget('discord_bot_stop_requested');
+                        Cache::forget('discord_bot_heartbeat');
+                        $discord->close();
+                    }
                 });
 
                 $this->info('ðŸ“¡ Listening for Slash Commands, Ticket Buttons, Scoreboards & OCR Submissions...');
@@ -194,6 +206,7 @@ class RunDiscordBot extends Command
     private function writeHeartbeat(): void
     {
         Cache::put('discord_bot_heartbeat', [
+            'pid' => getmypid(),
             'timestamp' => time(),
             'started_at' => $this->startedAt,
             'memory_mb' => round(memory_get_usage(true) / 1048576, 1),
@@ -204,7 +217,7 @@ class RunDiscordBot extends Command
 
     private function registerSlashCommands(string $applicationId, string $guildId): void
     {
-        $token = (string) config('services.discord.token');
+        $token = (string) (app(\App\Services\Discord\BotConfigService::class)->get('discord_token') ?? '');
         $shipChoices = [];
         foreach (BattleRecordService::SHIP_CLASSES as $key => $meta) {
             $shipChoices[] = ['name' => "{$meta['icon']} {$meta['name']}", 'value' => $key];

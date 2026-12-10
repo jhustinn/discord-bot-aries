@@ -53,4 +53,26 @@ class InertiaPagesTest extends TestCase
             $response->assertSee($component, false);
         }
     }
+
+    public function test_admin_can_save_bot_configuration_encrypted(): void
+    {
+        $user = User::firstOrCreate(
+            ['email' => 'admin@aries.com'],
+            ['name' => 'ARIES Administrator', 'password' => Hash::make('admin123')]
+        );
+
+        $response = $this->actingAs($user)->post('/bot-monitor/config', [
+            'discord_token' => 'MTUyODk0OTYzNjc0NjcwNjk0NQ.test.token1234',
+            'guild_id' => '1230512877606277130',
+            'welcome_channel_id' => '1528937473936199761',
+            'verified_role_id' => '1528941116257472683',
+            'connect_after_save' => false,
+        ]);
+
+        $response->assertRedirect();
+        $this->assertDatabaseHas('bot_settings', [
+            'guild_id' => '1230512877606277130',
+            'welcome_channel_id' => '1528937473936199761',
+        ]);
+    }
 }

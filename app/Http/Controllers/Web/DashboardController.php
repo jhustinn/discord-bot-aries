@@ -72,14 +72,7 @@ class DashboardController extends Controller
         ]);
     }
 
-    public function botMonitor(DiscordRestService $discord)
-    {
-        return Inertia::render('BotMonitor/Index', [
-            'botStatus' => $discord->getBotStatus(),
-        ]);
-    }
-
-    public function settings(DiscordRestService $discord)
+    public function settings(DiscordRestService $discord, \App\Services\Discord\BotConfigService $botConfig)
     {
         return Inertia::render('Settings/Index', [
             'botConfig' => [
@@ -89,12 +82,12 @@ class DashboardController extends Controller
                 'dbConnection' => config('database.default'),
                 'dbDatabase' => config('database.connections.' . config('database.default') . '.database'),
                 'guildId' => $discord->getGuildId() ?: 'Not configured',
-                'welcomeChannelId' => config('services.discord.welcome_channel_id') ?: 'Not configured',
-                'ticketCategoryId' => config('services.discord.ticket_category_id') ?: 'Not configured',
-                'closedCategoryId' => config('services.discord.closed_category_id') ?: 'Not configured',
-                'verifiedRoleId' => config('services.discord.verified_role_id') ?: 'Not configured',
+                'welcomeChannelId' => $botConfig->get('welcome_channel_id') ?: 'Not configured',
+                'ticketCategoryId' => $botConfig->get('ticket_category_id') ?: 'Not configured',
+                'closedCategoryId' => $botConfig->get('closed_category_id') ?: 'Not configured',
+                'verifiedRoleId' => $botConfig->get('verified_role_id') ?: 'Not configured',
                 'discordConfigured' => $discord->isConfigured(),
-                'ocrEngine' => config('services.ocr.gemini_api_key') ? 'Google Gemini 1.5 Flash Vision' : 'OCR.space Engine 2',
+                'ocrEngine' => $botConfig->get('gemini_api_key') ? 'Google Gemini 1.5 Flash Vision' : 'OCR.space Engine 2',
             ],
         ]);
     }

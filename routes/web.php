@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Web\AuthController;
+use App\Http\Controllers\Web\BotMonitorController;
 use App\Http\Controllers\Web\ClanController;
 use App\Http\Controllers\Web\DashboardController;
 use App\Http\Controllers\Web\DiscordManagementController;
@@ -52,9 +53,16 @@ Route::get('/transcript/{ticketId}/raw', [TicketController::class, 'downloadTran
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
-    // Dashboard, Monitor & Settings
+    // Dashboard, Bot Control & Settings
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
-    Route::get('/bot-monitor', [DashboardController::class, 'botMonitor'])->name('bot-monitor');
+    Route::get('/bot-monitor', [BotMonitorController::class, 'index'])->name('bot-monitor');
+    Route::post('/bot-monitor/connect', [BotMonitorController::class, 'connect'])->name('bot-monitor.connect');
+    Route::post('/bot-monitor/disconnect', [BotMonitorController::class, 'disconnect'])->name('bot-monitor.disconnect');
+    Route::post('/bot-monitor/restart', [BotMonitorController::class, 'restart'])->name('bot-monitor.restart');
+    Route::post('/bot-monitor/test', [BotMonitorController::class, 'test'])->name('bot-monitor.test');
+    Route::post('/bot-monitor/sync-commands', [BotMonitorController::class, 'syncCommands'])->name('bot-monitor.sync-commands');
+    Route::post('/bot-monitor/config', [BotMonitorController::class, 'saveConfig'])->name('bot-monitor.config');
+    Route::delete('/bot-monitor/logs', [BotMonitorController::class, 'clearLogs'])->name('bot-monitor.logs.clear');
     Route::get('/settings', [DashboardController::class, 'settings'])->name('settings');
 
     // Verification Tickets

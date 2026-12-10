@@ -8,6 +8,10 @@ use Illuminate\Support\Facades\Log;
 
 class OcrService
 {
+    public function __construct(private \App\Services\Discord\BotConfigService $botConfig)
+    {
+    }
+
     private const MAPS = [
         'Lost City', 'Arctic', 'Storm', 'Islands of Stone', 'Greenland',
         'Uncompleted Base', 'Two Islands', 'Way of the Dragon', 'Sunken City', 'Sunset',
@@ -18,7 +22,7 @@ class OcrService
      */
     public function extractProfile(string $imageBinary, string $mimeType = 'image/png'): array
     {
-        $geminiKey = config('services.ocr.gemini_api_key');
+        $geminiKey = $this->botConfig->get('gemini_api_key');
 
         if (!empty($geminiKey)) {
             $geminiResult = $this->runGeminiProfileOcr($imageBinary, $mimeType, $geminiKey);
@@ -38,7 +42,7 @@ class OcrService
      */
     public function extractScoreboard(string $imageBinary, string $mimeType = 'image/png', array $context = []): array
     {
-        $geminiKey = config('services.ocr.gemini_api_key');
+        $geminiKey = $this->botConfig->get('gemini_api_key');
         $rawText = '';
 
         if (!empty($geminiKey)) {
@@ -195,7 +199,7 @@ PROMPT;
     private function callOcrSpaceRaw(string $imageBinary, string $mimeType): array
     {
         try {
-            $apiKey = config('services.ocr.ocr_space_key', 'helloworld');
+            $apiKey = (string) $this->botConfig->get('ocr_api_key', 'helloworld');
             $res = Http::asForm()->timeout(25)->post('https://api.ocr.space/parse/image', [
                 'apikey' => $apiKey,
                 'base64Image' => 'data:' . ($mimeType ?: 'image/png') . ';base64,' . base64_encode($imageBinary),

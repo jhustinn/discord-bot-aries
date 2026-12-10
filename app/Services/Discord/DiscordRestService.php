@@ -12,9 +12,13 @@ class DiscordRestService
 {
     private const API_BASE = 'https://discord.com/api/v10';
 
+    public function __construct(private BotConfigService $botConfig)
+    {
+    }
+
     private function token(): string
     {
-        return (string) config('services.discord.token', '');
+        return (string) ($this->botConfig->get('discord_token') ?? '');
     }
 
     private function client(array $extraHeaders = [])
@@ -34,7 +38,7 @@ class DiscordRestService
 
     public function getGuildId(): ?string
     {
-        $configured = config('services.discord.guild_id');
+        $configured = $this->botConfig->get('guild_id');
         if (!empty($configured)) {
             return (string) $configured;
         }
@@ -554,12 +558,121 @@ class DiscordRestService
 
     // â”€â”€â”€ BOT STATUS / MONITOR â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
+    // ─── BOT STATUS / MONITOR & COMMAND SYNC ─────────────────────────────────
+
+    public function testConnection(): array
+    {
+        if (!$this->isConfigured()) {
+            return ['ok' => false, 'message' => 'Discord Bot Token belum dikonfigurasi.'];
+        }
+
+        Cache::forget('discord_bot_user');
+        Cache::forget('discord_default_guild_id');
+
+        $res = $this->client()->get('/users/@me');
+        if (!$res->successful()) {
+            return [
+                'ok' => false,
+                'message' => "Token ditolak oleh Discord API (HTTP {$res->status()}). Periksa kembali Discord Bot Token Anda.",
+            ];
+        }
+
+        $bot = $res->json();
+        $guild = $this->getGuild();
+        $tag = ($bot['username'] ?? 'Bot') . '#' . ($bot['discriminator'] ?? '0000');
+
+        return [
+            'ok' => true,
+            'bot' => $tag,
+            'guild' => $guild['name'] ?? 'Tidak ditemukan (pastikan bot sudah di-invite ke server)',
+            'message' => "Koneksi Discord REST berhasil! Bot: {$tag}" . ($guild ? " • Server: {$guild['name']}" : ''),
+        ];
+    }
+
+    public function registerSlashCommands(?string $guildId = null): array
+    {
+        if (!$this->isConfigured()) {
+            return ['ok' => false, 'message' => 'Discord Bot Token belum dikonfigurasi.'];
+        }
+
+        $bot = $this->getBotUser();
+        $appId = $bot['id'] ?? null;
+        $guildId = $guildId ?: $this->getGuildId();
+
+        if (!$appId || !$guildId) {
+            return ['ok' => false, 'message' => 'Gagal mendeteksi Application ID atau Guild ID.'];
+        }
+
+        $shipChoices = [];
+        foreach (\App\Services\BattleRecordService::SHIP_CLASSES as $key => $meta) {
+            $shipChoices[] = ['name' => "{$meta['icon']} {$meta['name']}", 'value' => $key];
+        }
+
+        $commands = [
+            ['name' => 'verify-panel', 'description' => 'Post the verification panel in this channel', 'default_member_permissions' => '8'],
+            ['name' => 'verify-close', 'description' => 'Close, archive, and lock the current verification ticket', 'default_member_permissions' => '16'],
+            ['name' => 'verify-stats', 'description' => 'View verification statistics', 'default_member_permissions' => '8'],
+            [
+                'name' => 'rank-check',
+                'description' => 'Submit your profile screenshot for a season rank check',
+                'options' => [
+                    ['name' => 'season', 'description' => 'Season number (e.g. 14)', 'type' => 4, 'required' => true, 'min_value' => 1, 'max_value' => 100],
+                    ['name' => 'screenshot', 'description' => 'Modern Warships profile / statistics screenshot', 'type' => 11, 'required' => true],
+                ],
+            ],
+            [
+                'name' => 'rank-history',
+                'description' => 'View rank history and seasonal points progression',
+                'options' => [
+                    ['name' => 'user', 'description' => 'Member to view rank history for (default: yourself)', 'type' => 6, 'required' => false],
+                ],
+            ],
+            [
+                'name' => 'record-submit',
+                'description' => 'Submit an end-of-battle scoreboard screenshot for clan damage records',
+                'options' => [
+                    ['name' => 'screenshot', 'description' => 'Scoreboard results screenshot showing damage and ship', 'type' => 11, 'required' => true],
+                    ['name' => 'rewards_screenshot', 'description' => 'Optional: Rewards screenshot', 'type' => 11, 'required' => false],
+                    ['name' => 'ship', 'description' => 'Optional: Ship name override', 'type' => 3, 'required' => false],
+                    ['name' => 'damage', 'description' => 'Optional: Damage amount override', 'type' => 4, 'required' => false],
+                ],
+            ],
+            [
+                'name' => 'record-board',
+                'description' => 'Display the Clan Damage Leaderboard for a ship class',
+                'options' => [
+                    ['name' => 'class', 'description' => 'Ship class', 'type' => 3, 'required' => false, 'choices' => $shipChoices],
+                ],
+            ],
+            [
+                'name' => 'rbac',
+                'description' => 'Manage Clan & Server RBAC Roles, Permissions, and Discord Role sync',
+                'options' => [
+                    ['name' => 'list', 'description' => 'List all RBAC roles', 'type' => 1],
+                    ['name' => 'user', 'description' => 'View user RBAC roles & permissions', 'type' => 1, 'options' => [['name' => 'target', 'description' => 'Target user', 'type' => 6, 'required' => false]]],
+                    ['name' => 'assign', 'description' => 'Assign an RBAC role to a member', 'type' => 1, 'options' => [['name' => 'target', 'description' => 'Target member', 'type' => 6, 'required' => true], ['name' => 'role', 'description' => 'Role slug or name', 'type' => 3, 'required' => true]]],
+                    ['name' => 'revoke', 'description' => 'Revoke an RBAC role from a member', 'type' => 1, 'options' => [['name' => 'target', 'description' => 'Target member', 'type' => 6, 'required' => true], ['name' => 'role', 'description' => 'Role slug or name', 'type' => 3, 'required' => true]]],
+                    ['name' => 'link-discord', 'description' => 'Link an RBAC role to a Discord role', 'type' => 1, 'options' => [['name' => 'role', 'description' => 'RBAC role slug or name', 'type' => 3, 'required' => true], ['name' => 'discord_role', 'description' => 'Discord server role', 'type' => 8, 'required' => true]]],
+                ],
+            ],
+        ];
+
+        $res = $this->client()->put("/applications/{$appId}/guilds/{$guildId}/commands", $commands);
+        if (!$res->successful()) {
+            return ['ok' => false, 'message' => "Gagal sinkronisasi slash commands (HTTP {$res->status()})."];
+        }
+
+        return ['ok' => true, 'count' => count($commands), 'message' => 'Berhasil mendaftarkan ' . count($commands) . " slash commands ke guild {$guildId}."];
+    }
+
     public function getBotStatus(): array
     {
         $heartbeat = Cache::get('discord_bot_heartbeat');
+        $connecting = Cache::get('discord_bot_connecting');
         $isDaemonOnline = is_array($heartbeat)
             && isset($heartbeat['timestamp'])
             && (time() - (int) $heartbeat['timestamp']) < 90;
+        $isConnecting = !$isDaemonOnline && is_array($connecting);
 
         $botUser = $this->getBotUser();
         $guild = $this->getGuild();
@@ -570,7 +683,7 @@ class DiscordRestService
         $voiceCount = collect($channels)->where('type', 2)->count();
         $catCount = collect($channels)->where('type', 4)->count();
 
-        $ocrEngine = config('services.ocr.gemini_api_key')
+        $ocrEngine = $this->botConfig->get('gemini_api_key')
             ? 'Google Gemini 1.5 Flash Vision'
             : 'OCR.space Engine 2';
 
@@ -587,9 +700,13 @@ class DiscordRestService
             ? (float) $heartbeat['memory_mb']
             : round(memory_get_usage(true) / 1048576, 1);
 
+        $status = $isDaemonOnline ? 'online' : ($isConnecting ? 'connecting' : ($botUser ? 'rest-only' : 'offline'));
+
         return [
-            'status' => $isDaemonOnline ? 'online' : ($botUser ? 'rest-only' : 'offline'),
+            'status' => $status,
             'daemonRunning' => $isDaemonOnline,
+            'isConnecting' => $isConnecting,
+            'pid' => $isDaemonOnline ? ($heartbeat['pid'] ?? null) : ($connecting['pid'] ?? null),
             'bot' => $botUser ? [
                 'id' => $botUser['id'] ?? '',
                 'username' => $botUser['username'] ?? 'Bot',
