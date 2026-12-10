@@ -58,12 +58,16 @@ export default function DashboardIndex({ stats, weeklyData, recentTickets }: Pro
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
                         <Link
                             href="/tickets"
+                            prefetch
+                            cacheFor="30s"
                             className="px-4 py-2 bg-[#435ebe] hover:bg-[#3a51a8] text-white text-sm font-medium rounded-lg transition-colors"
                         >
                             {t('dashboard.manageTickets')}
                         </Link>
                         <Link
                             href="/bot-monitor"
+                            prefetch
+                            cacheFor="30s"
                             className="px-4 py-2 border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 text-sm font-medium rounded-lg transition-colors"
                         >
                             {t('dashboard.botStudio')}
@@ -75,6 +79,8 @@ export default function DashboardIndex({ stats, weeklyData, recentTickets }: Pro
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                     <Link
                         href="/tickets"
+                        prefetch
+                        cacheFor="30s"
                         className={`bg-white dark:bg-gray-900 rounded-lg border p-4 transition-colors ${
                             stats.pendingTickets > 0
                                 ? 'border-orange-300 dark:border-orange-800 hover:border-[#435ebe]'
@@ -115,6 +121,8 @@ export default function DashboardIndex({ stats, weeklyData, recentTickets }: Pro
 
                     <Link
                         href="/members"
+                        prefetch
+                        cacheFor="30s"
                         className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-800 p-4 hover:border-[#435ebe] transition-colors"
                     >
                         <div className="flex items-center justify-between">
@@ -137,6 +145,8 @@ export default function DashboardIndex({ stats, weeklyData, recentTickets }: Pro
 
                     <Link
                         href="/records"
+                        prefetch
+                        cacheFor="30s"
                         className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-800 p-4 hover:border-[#435ebe] transition-colors"
                     >
                         <div className="flex items-center justify-between">
@@ -159,6 +169,8 @@ export default function DashboardIndex({ stats, weeklyData, recentTickets }: Pro
 
                     <Link
                         href="/tickets"
+                        prefetch
+                        cacheFor="30s"
                         className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-800 p-4 hover:border-[#435ebe] transition-colors"
                     >
                         <div className="flex items-center justify-between">
@@ -193,6 +205,8 @@ export default function DashboardIndex({ stats, weeklyData, recentTickets }: Pro
                             <li>
                                 <Link
                                     href="/discord/members"
+                                    prefetch
+                                    cacheFor="30s"
                                     className="flex items-center justify-between rounded-lg border border-gray-200 dark:border-gray-800 px-4 py-3 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
                                 >
                                     <span className="text-sm text-gray-700 dark:text-gray-300">{t('dashboard.discordMembers')}</span>
@@ -202,6 +216,8 @@ export default function DashboardIndex({ stats, weeklyData, recentTickets }: Pro
                             <li>
                                 <Link
                                     href="/ships"
+                                    prefetch
+                                    cacheFor="30s"
                                     className="flex items-center justify-between rounded-lg border border-gray-200 dark:border-gray-800 px-4 py-3 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
                                 >
                                     <span className="text-sm text-gray-700 dark:text-gray-300">{t('dashboard.masterShips')}</span>
@@ -211,6 +227,8 @@ export default function DashboardIndex({ stats, weeklyData, recentTickets }: Pro
                             <li>
                                 <Link
                                     href="/wars"
+                                    prefetch
+                                    cacheFor="30s"
                                     className="flex items-center justify-between rounded-lg border border-gray-200 dark:border-gray-800 px-4 py-3 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
                                 >
                                     <span className="text-sm text-gray-700 dark:text-gray-300">{t('dashboard.activeWars')}</span>
@@ -300,7 +318,7 @@ export default function DashboardIndex({ stats, weeklyData, recentTickets }: Pro
                         <h3 className="text-base font-semibold text-gray-900 dark:text-white">
                             {t('dashboard.recentActivity')}
                         </h3>
-                        <Link href="/tickets" className="text-xs font-medium text-[#435ebe] hover:underline">
+                        <Link href="/tickets" prefetch cacheFor="30s" className="text-xs font-medium text-[#435ebe] hover:underline">
                             {t('common.viewAll')}
                         </Link>
                     </div>

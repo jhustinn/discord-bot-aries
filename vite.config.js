@@ -25,4 +25,23 @@ export default defineConfig({
             '@': '/resources/js',
         },
     },
+    build: {
+        target: 'es2020',
+        cssCodeSplit: true,
+        rollupOptions: {
+            output: {
+                manualChunks(id) {
+                    if (id.includes('node_modules')) {
+                        if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('/scheduler/')) {
+                            return 'vendor-react';
+                        }
+                        if (id.includes('@inertiajs') || id.includes('/axios/')) {
+                            return 'vendor-inertia';
+                        }
+                        return 'vendor-misc';
+                    }
+                },
+            },
+        },
+    },
 });

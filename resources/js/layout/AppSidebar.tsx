@@ -138,7 +138,7 @@ const AppSidebar: React.FC = () => {
         >
             {/* Header: Logo + Collapse Toggle */}
             <div className="h-16 flex items-center justify-between px-4 border-b border-slate-800/80 shrink-0">
-                <Link href="/" onClick={closeMobileSidebar} className="flex items-center min-w-0">
+                <Link href="/" prefetch cacheFor="30s" onClick={closeMobileSidebar} className="flex items-center min-w-0">
                     <div className="h-8 w-8 rounded-lg bg-[#435ebe] text-white font-bold flex items-center justify-center shrink-0 shadow-sm text-sm">
                         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                             <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
@@ -238,6 +238,8 @@ const AppSidebar: React.FC = () => {
                                                     <li key={child.id}>
                                                         <Link
                                                             href={child.path}
+                                                            prefetch
+                                                            cacheFor="30s"
                                                             onClick={closeMobileSidebar}
                                                             className={`px-3 py-2 text-sm pl-8 ${itemClass(active)}`}
                                                         >
@@ -271,6 +273,8 @@ const AppSidebar: React.FC = () => {
                                 <div className="relative">
                                     <Link
                                         href={item.path || '#'}
+                                        prefetch
+                                        cacheFor="30s"
                                         onClick={closeMobileSidebar}
                                         onMouseEnter={(e) => handleMouseEnter(itemLabel, e)}
                                         onMouseLeave={() => setHoveredItem(null)}
@@ -344,6 +348,8 @@ const AppSidebar: React.FC = () => {
                                         <li key={child.id}>
                                             <Link
                                                 href={child.path}
+                                                prefetch
+                                                cacheFor="30s"
                                                 onClick={() => setFlyoutMenuId(null)}
                                                 className={`flex items-center gap-2 px-3 py-2 text-sm transition-colors ${
                                                     active

@@ -30,9 +30,9 @@ interface ChatMessage {
 interface Props {
     guilds?: GuildItem[];
     activeGuildId?: string | null;
-    channels: ChannelItem[];
-    activeChannelId: string | null;
-    messages: ChatMessage[];
+    channels?: ChannelItem[];
+    activeChannelId?: string | null;
+    messages?: ChatMessage[];
     discordError?: string | null;
 }
 
@@ -48,10 +48,14 @@ export default function ChannelsIndex({
     guilds = [],
     activeGuildId = null,
     channels,
-    activeChannelId,
+    activeChannelId = null,
     messages,
     discordError = null,
 }: Props) {
+    const isLoadingChannels = channels === undefined;
+    const isLoadingMessages = messages === undefined;
+    const channelList = channels ?? [];
+    const messageList = messages ?? [];
     const [messageText, setMessageText] = useState('');
     const [embedMode, setEmbedMode] = useState(false);
     const [embedTitle, setEmbedTitle] = useState('');
@@ -64,16 +68,16 @@ export default function ChannelsIndex({
     const [channelSearch, setChannelSearch] = useState('');
 
     const categories = useMemo(
-        () => channels.filter((c) => c.type === 4).sort((a, b) => a.position - b.position),
-        [channels]
+        () => channelList.filter((c) => c.type === 4).sort((a, b) => a.position - b.position),
+        [channelList]
     );
 
     const visibleChannels = useMemo(() => {
         const q = channelSearch.trim().toLowerCase();
-        return channels
+        return channelList
             .filter((c) => c.type !== 4)
             .filter((c) => !q || c.name.toLowerCase().includes(q));
-    }, [channels, channelSearch]);
+    }, [channelList, channelSearch]);
 
     const groupedByCategory = useMemo(() => {
         const uncategorized = visibleChannels.filter((c) => !c.parentId);
@@ -100,11 +104,11 @@ export default function ChannelsIndex({
         return groups;
     }, [categories, visibleChannels]);
 
-    const activeChannel = channels.find((c) => c.id === activeChannelId);
+    const activeChannel = channelList.find((c) => c.id === activeChannelId);
     const isMessageable = activeChannel ? [0, 5].includes(activeChannel.type) : false;
 
     const selectGuild = (guildId: string) => {
-        router.get('/channels', { guild: guildId, refresh: 1 }, { preserveScroll: true });
+        router.get('/channels', { guild: guildId }, { preserveScroll: true });
     };
 
     const selectChannel = (channelId: string) => {
@@ -260,7 +264,13 @@ export default function ChannelsIndex({
                         </div>
 
                         <div className="flex-1 overflow-y-auto p-2 space-y-3 custom-scrollbar">
-                            {groupedByCategory.length === 0 ? (
+                            {isLoadingChannels ? (
+                                <div className="p-2 space-y-2.5">
+                                    {Array.from({ length: 8 }).map((_, i) => (
+                                        <div key={i} className="h-7 rounded-lg bg-gray-100 dark:bg-gray-800 animate-pulse" />
+                                    ))}
+                                </div>
+                            ) : groupedByCategory.length === 0 ? (
                                 <div className="p-4 text-center space-y-2">
                                     <p className="text-xs text-gray-400">Tidak ada channel yang ditemukan.</p>
                                     <button
@@ -337,7 +347,19 @@ export default function ChannelsIndex({
                         </div>
 
                         <div className="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar">
-                            {!activeChannel ? (
+                            {isLoadingMessages || isLoadingChannels ? (
+                                <div className="space-y-4 py-2">
+                                    {Array.from({ length: 6 }).map((_, i) => (
+                                        <div key={i} className="flex items-start gap-3">
+                                            <div className="w-9 h-9 rounded-full bg-gray-200 dark:bg-gray-800 animate-pulse shrink-0" />
+                                            <div className="flex-1 space-y-2">
+                                                <div className="h-3.5 w-32 rounded bg-gray-200 dark:bg-gray-800 animate-pulse" />
+                                                <div className="h-3 w-3/4 rounded bg-gray-100 dark:bg-gray-800/70 animate-pulse" />
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            ) : !activeChannel ? (
                                 <p className="text-center text-sm text-gray-400 py-12">
                                     Pilih channel teks di sebelah kiri untuk melihat & mengirim pesan.
                                 </p>
@@ -345,10 +367,10 @@ export default function ChannelsIndex({
                                 <p className="text-center text-sm text-gray-400 py-12">
                                     Channel ini bertipe Voice/Forum (bukan channel teks standar). Pilih channel bertanda `#` atau `📢` untuk chat.
                                 </p>
-                            ) : messages.length === 0 ? (
+                            ) : messageList.length === 0 ? (
                                 <p className="text-center text-sm text-gray-400 py-12">Belum ada pesan di channel ini (atau bot tidak memiliki izin Read Message History).</p>
                             ) : (
-                                messages.map((m) => (
+                                messageList.map((m) => (
                                     <div key={m.id} className="group flex items-start gap-3">
                                         <img src={m.author.avatar} alt={m.author.username} className="w-9 h-9 rounded-full object-cover" />
                                         <div className="flex-1 min-w-0">

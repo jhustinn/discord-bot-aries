@@ -3,46 +3,82 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
-use App\Models\BattleRecord;
-use App\Models\ClanWar;
-use App\Models\DiscordUser;
-use App\Models\Ship;
 use App\Models\VerificationTicket;
-use App\Models\VerifiedPlayer;
+use App\Services\DepartemenContext;
 use App\Services\Discord\DiscordRestService;
 use App\Services\MediaStorageService;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class DashboardController extends Controller
 {
     public function index()
     {
-        $totalUsers = DiscordUser::count();
-        $totalTickets = VerificationTicket::count();
-        $pending = VerificationTicket::where('ticket_status', 'PENDING')->count();
-        $approved = VerificationTicket::where('ticket_status', 'APPROVED')->count();
-        $rejected = VerificationTicket::where('ticket_status', 'REJECTED')->count();
-        $totalPlayers = VerifiedPlayer::count();
-        $totalRecords = BattleRecord::count();
-        $totalShips = Ship::count();
-        $activeWars = ClanWar::whereIn('status', ['SCHEDULED', 'IN_PROGRESS'])->count();
+        $depId = app(DepartemenContext::class)->currentId();
 
-        // Last 7 days ticket volume
+        // 1. Single aggregated PostgreSQL query for all 9 dashboard KPIs (replaces 9 separate COUNT queries)
+        if ($depId) {
+            $kpi = DB::selectOne("
+                SELECT
+                    (SELECT COUNT(*) FROM discord.discord_users WHERE global_departemen_id = ?) AS total_users,
+                    (SELECT COUNT(*) FROM verification.verification_tickets WHERE global_departemen_id = ?) AS total_tickets,
+                    (SELECT COUNT(*) FROM verification.verification_tickets WHERE global_departemen_id = ? AND ticket_status = 'PENDING') AS pending_tickets,
+                    (SELECT COUNT(*) FROM verification.verification_tickets WHERE global_departemen_id = ? AND ticket_status = 'APPROVED') AS approved_tickets,
+                    (SELECT COUNT(*) FROM verification.verification_tickets WHERE global_departemen_id = ? AND ticket_status = 'REJECTED') AS rejected_tickets,
+                    (SELECT COUNT(*) FROM verification.verification_players WHERE global_departemen_id = ?) AS total_players,
+                    (SELECT COUNT(*) FROM game.game_battle_records WHERE global_departemen_id = ?) AS total_records,
+                    (SELECT COUNT(*) FROM game.game_ships WHERE global_departemen_id = ?) AS total_ships,
+                    (SELECT COUNT(*) FROM clan.clan_wars WHERE global_departemen_id = ? AND status IN ('SCHEDULED', 'IN_PROGRESS')) AS active_wars
+            ", array_fill(0, 9, $depId));
+        } else {
+            $kpi = DB::selectOne("
+                SELECT
+                    (SELECT COUNT(*) FROM discord.discord_users) AS total_users,
+                    (SELECT COUNT(*) FROM verification.verification_tickets) AS total_tickets,
+                    (SELECT COUNT(*) FROM verification.verification_tickets WHERE ticket_status = 'PENDING') AS pending_tickets,
+                    (SELECT COUNT(*) FROM verification.verification_tickets WHERE ticket_status = 'APPROVED') AS approved_tickets,
+                    (SELECT COUNT(*) FROM verification.verification_tickets WHERE ticket_status = 'REJECTED') AS rejected_tickets,
+                    (SELECT COUNT(*) FROM verification.verification_players) AS total_players,
+                    (SELECT COUNT(*) FROM game.game_battle_records) AS total_records,
+                    (SELECT COUNT(*) FROM game.game_ships) AS total_ships,
+                    (SELECT COUNT(*) FROM clan.clan_wars WHERE status IN ('SCHEDULED', 'IN_PROGRESS')) AS active_wars
+            ");
+        }
+
+        // 2. Single GROUP BY query for last 7 days ticket volume (replaces 7 separate whereDate queries)
+        $startDate = Carbon::today()->subDays(6);
+        $dailyCounts = VerificationTicket::query()
+            ->selectRaw('DATE(created_at) as ticket_date, COUNT(*) as total')
+            ->where('created_at', '>=', $startDate)
+            ->groupByRaw('DATE(created_at)')
+            ->pluck('total', 'ticket_date');
+
         $weeklyData = [];
         for ($i = 6; $i >= 0; $i--) {
             $day = Carbon::today()->subDays($i);
-            $count = VerificationTicket::whereDate('created_at', $day)->count();
+            $dateStr = $day->format('Y-m-d');
             $weeklyData[] = [
                 'label' => $day->format('D'),
-                'date' => $day->format('Y-m-d'),
-                'count' => $count,
+                'date' => $dateStr,
+                'count' => (int) ($dailyCounts[$dateStr] ?? 0),
             ];
         }
 
+        // 3. Recent 8 tickets (narrow column select)
         $recentTickets = VerificationTicket::orderBy('created_at', 'desc')
             ->limit(8)
-            ->get()
+            ->get([
+                'verification_tickets_id',
+                'discord_users_id',
+                'in_game_name',
+                'player_id',
+                'player_name',
+                'player_level',
+                'ticket_status',
+                'permanent_image_url',
+                'created_at',
+            ])
             ->map(fn ($t) => [
                 'ticket_id' => $t->verification_tickets_id,
                 'user_id' => $t->discord_users_id,
@@ -57,15 +93,15 @@ class DashboardController extends Controller
 
         return Inertia::render('Dashboard/Index', [
             'stats' => [
-                'totalUsers' => $totalUsers,
-                'totalTickets' => $totalTickets,
-                'pendingTickets' => $pending,
-                'approvedTickets' => $approved,
-                'rejectedTickets' => $rejected,
-                'totalPlayers' => $totalPlayers,
-                'totalRecords' => $totalRecords,
-                'totalShips' => $totalShips,
-                'activeWars' => $activeWars,
+                'totalUsers' => (int) ($kpi->total_users ?? 0),
+                'totalTickets' => (int) ($kpi->total_tickets ?? 0),
+                'pendingTickets' => (int) ($kpi->pending_tickets ?? 0),
+                'approvedTickets' => (int) ($kpi->approved_tickets ?? 0),
+                'rejectedTickets' => (int) ($kpi->rejected_tickets ?? 0),
+                'totalPlayers' => (int) ($kpi->total_players ?? 0),
+                'totalRecords' => (int) ($kpi->total_records ?? 0),
+                'totalShips' => (int) ($kpi->total_ships ?? 0),
+                'activeWars' => (int) ($kpi->active_wars ?? 0),
             ],
             'weeklyData' => $weeklyData,
             'recentTickets' => $recentTickets,

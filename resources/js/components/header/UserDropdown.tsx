@@ -74,6 +74,8 @@ export default function UserDropdown() {
                         {user?.is_superadmin && (
                             <Link
                                 href="/departemen"
+                                prefetch
+                                cacheFor="30s"
                                 onClick={() => setIsOpen(false)}
                                 className="flex items-center gap-2 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg"
                             >
@@ -86,6 +88,8 @@ export default function UserDropdown() {
                         {(!user?.allowed_menus || user.allowed_menus.includes('users')) && (
                             <Link
                                 href="/users"
+                                prefetch
+                                cacheFor="30s"
                                 onClick={() => setIsOpen(false)}
                                 className="flex items-center gap-2 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg"
                             >
@@ -98,6 +102,8 @@ export default function UserDropdown() {
                         {(!user?.allowed_menus || user.allowed_menus.includes('bot-monitor')) && (
                             <Link
                                 href="/bot-monitor"
+                                prefetch
+                                cacheFor="30s"
                                 onClick={() => setIsOpen(false)}
                                 className="flex items-center gap-2 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg"
                             >
@@ -110,6 +116,8 @@ export default function UserDropdown() {
                         {(!user?.allowed_menus || user.allowed_menus.includes('settings')) && (
                             <Link
                                 href="/settings"
+                                prefetch
+                                cacheFor="30s"
                                 onClick={() => setIsOpen(false)}
                                 className="flex items-center gap-2 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg"
                             >

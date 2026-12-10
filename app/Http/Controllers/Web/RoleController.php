@@ -86,14 +86,6 @@ class RoleController extends Controller
                 ];
             });
 
-        $guild = $activeGuildId ? $discord->getGuild($activeGuildId) : null;
-        $discordRoles = collect($activeGuildId ? $discord->getRoles($activeGuildId) : [])
-            ->filter(fn ($r) => ($r['name'] ?? '') !== '@everyone')
-            ->values()
-            ->toArray();
-
-        $discordMembers = $activeGuildId ? $discord->getAllMembers($activeGuildId) : [];
-
         $verifiedPlayers = VerifiedPlayer::orderBy('player_name')
             ->get()
             ->map(fn ($p) => [
@@ -104,24 +96,39 @@ class RoleController extends Controller
                 'clan_tag' => $p->clan_tag,
             ]);
 
+        $linkedRolesCount = $roles->whereNotNull('discord_role_id')->count();
+        $unlinkedRolesCount = $roles->whereNull('discord_role_id')->count();
+        $fallbackGuildName = collect($servers)->firstWhere('id', $activeGuildId)['name'] ?? null;
+
         return Inertia::render('Roles/Index', [
             'servers' => $servers,
             'activeGuildId' => $activeGuildId,
             'roles' => $roles,
             'permissions' => $permissions,
             'userAssignments' => $userAssignments,
-            'discordRoles' => $discordRoles,
-            'discordMembers' => $discordMembers,
             'verifiedPlayers' => $verifiedPlayers,
-            'discordSyncStatus' => [
-                'configured' => $discord->isConfigured(),
-                'guildName' => $guild['name'] ?? (collect($servers)->firstWhere('id', $activeGuildId)['name'] ?? null),
-                'guildId' => $activeGuildId,
-                'serverRolesCount' => count(array_filter($discordRoles, fn ($r) => empty($r['managed']))),
-                'linkedRolesCount' => $roles->whereNotNull('discord_role_id')->count(),
-                'unlinkedRolesCount' => $roles->whereNull('discord_role_id')->count(),
-                'error' => $discord->getLastError(),
-            ],
+            'discordRoles' => Inertia::defer(fn () => collect($activeGuildId ? $discord->getRoles($activeGuildId) : [])
+                ->filter(fn ($r) => ($r['name'] ?? '') !== '@everyone')
+                ->values()
+                ->toArray(), 'discord_sync'),
+            'discordMembers' => Inertia::defer(fn () => $activeGuildId ? $discord->getAllMembers($activeGuildId) : [], 'discord_sync'),
+            'discordSyncStatus' => Inertia::defer(function () use ($discord, $activeGuildId, $fallbackGuildName, $linkedRolesCount, $unlinkedRolesCount) {
+                $guild = $activeGuildId ? $discord->getGuild($activeGuildId) : null;
+                $discordRoles = collect($activeGuildId ? $discord->getRoles($activeGuildId) : [])
+                    ->filter(fn ($r) => ($r['name'] ?? '') !== '@everyone')
+                    ->values()
+                    ->toArray();
+
+                return [
+                    'configured' => $discord->isConfigured(),
+                    'guildName' => $guild['name'] ?? $fallbackGuildName,
+                    'guildId' => $activeGuildId,
+                    'serverRolesCount' => count(array_filter($discordRoles, fn ($r) => empty($r['managed']))),
+                    'linkedRolesCount' => $linkedRolesCount,
+                    'unlinkedRolesCount' => $unlinkedRolesCount,
+                    'error' => $discord->getLastError(),
+                ];
+            }, 'discord_sync'),
         ]);
     }
 
@@ -139,7 +146,7 @@ class RoleController extends Controller
             return back()->with('error', $discord->getLastError() ?: 'Server (Guild) ID Discord belum terdeteksi. Pastikan bot sudah di-invite ke server.');
         }
 
-        $allServerRoles = $discord->getRoles($guildId);
+        $allServerRoles = $discord->getRoles($guildId, true);
         if (empty($allServerRoles) && $discord->getLastError()) {
             return back()->with('error', $discord->getLastError());
         }

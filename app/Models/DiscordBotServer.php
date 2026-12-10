@@ -3,12 +3,19 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToDepartemen;
+use App\Services\Discord\BotConfigService;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 class DiscordBotServer extends Model
 {
     use BelongsToDepartemen, HasUuids;
+
+    protected static function booted(): void
+    {
+        static::saved(fn () => BotConfigService::flushMemo());
+        static::deleted(fn () => BotConfigService::flushMemo());
+    }
 
     protected $table = 'discord.discord_bot_servers';
     protected $primaryKey = 'discord_bot_servers_id';

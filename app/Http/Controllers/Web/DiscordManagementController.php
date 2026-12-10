@@ -23,38 +23,41 @@ class DiscordManagementController extends Controller
         $requestedGuild = (string) $request->query('guild', '');
         $activeGuildId = $botConfig->resolveSelectedGuildId($requestedGuild !== '' ? $requestedGuild : null, $discord);
 
-        $liveMembers = ($discord->isConfigured() && $activeGuildId)
-            ? $discord->getAllMembers($activeGuildId)
-            : [];
+        $clanMemberDiscordIds = \App\Models\VerifiedPlayer::whereNotNull('discord_users_id')
+            ->pluck('discord_users_id')
+            ->toArray();
 
-        // Sync live Discord members into discord.discord_users cache table
-        if (!empty($liveMembers)) {
-            $syncKey = 'discord_members_synced:' . ($depId ?: 'all') . ':' . ($activeGuildId ?: 'default');
-            if (!\Illuminate\Support\Facades\Cache::has($syncKey)) {
-                foreach ($liveMembers as $m) {
-                    if (empty($m['id'])) {
-                        continue;
+        $fetchLiveMembers = function () use ($discord, $activeGuildId, $depId) {
+            $liveMembers = ($discord->isConfigured() && $activeGuildId)
+                ? $discord->getAllMembers($activeGuildId)
+                : [];
+
+            if (!empty($liveMembers)) {
+                $syncKey = 'discord_members_synced:' . ($depId ?: 'all') . ':' . ($activeGuildId ?: 'default');
+                if (!\Illuminate\Support\Facades\Cache::has($syncKey)) {
+                    foreach ($liveMembers as $m) {
+                        if (empty($m['id'])) {
+                            continue;
+                        }
+                        DiscordUser::withoutGlobalScope('departemen')->updateOrCreate(
+                            ['discord_users_id' => (string) $m['id']],
+                            [
+                                'global_departemen_id' => $depId,
+                                'username' => $m['username'] ?? (string) $m['id'],
+                                'global_name' => $m['displayName'] ?? null,
+                                'avatar' => $m['avatar'] ?? null,
+                                'is_bot' => (bool) ($m['isBot'] ?? false),
+                                'joined_at' => !empty($m['joinedAt']) ? $m['joinedAt'] : now(),
+                            ]
+                        );
                     }
-                    DiscordUser::withoutGlobalScope('departemen')->updateOrCreate(
-                        ['discord_users_id' => (string) $m['id']],
-                        [
-                            'global_departemen_id' => $depId,
-                            'username' => $m['username'] ?? (string) $m['id'],
-                            'global_name' => $m['displayName'] ?? null,
-                            'avatar' => $m['avatar'] ?? null,
-                            'is_bot' => (bool) ($m['isBot'] ?? false),
-                            'joined_at' => !empty($m['joinedAt']) ? $m['joinedAt'] : now(),
-                        ]
-                    );
+                    \Illuminate\Support\Facades\Cache::put($syncKey, true, 300);
                 }
-                \Illuminate\Support\Facades\Cache::put($syncKey, true, 300);
-            }
-        }
 
-        // If live list is empty (e.g. bot offline/not configured), fall back to stored discord.discord_users
-        $members = !empty($liveMembers)
-            ? collect($liveMembers)->values()->toArray()
-            : DiscordUser::orderBy('created_at', 'desc')
+                return collect($liveMembers)->values()->toArray();
+            }
+
+            return DiscordUser::orderBy('created_at', 'desc')
                 ->get()
                 ->map(fn ($u) => [
                     'id' => $u->discord_users_id,
@@ -68,23 +71,18 @@ class DiscordManagementController extends Controller
                 ])
                 ->values()
                 ->toArray();
-
-        $roles = collect($activeGuildId ? $discord->getRoles($activeGuildId) : [])
-            ->filter(fn ($r) => ($r['name'] ?? '') !== '@everyone')
-            ->values()
-            ->toArray();
-
-        $clanMemberDiscordIds = \App\Models\VerifiedPlayer::whereNotNull('discord_users_id')
-            ->pluck('discord_users_id')
-            ->toArray();
+        };
 
         return Inertia::render('Discord/Members', [
             'servers' => $servers,
             'activeGuildId' => $activeGuildId,
-            'members' => $members,
-            'roles' => $roles,
             'clanMemberDiscordIds' => $clanMemberDiscordIds,
-            'discordError' => $discord->getLastError(),
+            'members' => Inertia::defer($fetchLiveMembers, 'discord_members'),
+            'roles' => Inertia::defer(fn () => collect($activeGuildId ? $discord->getRoles($activeGuildId) : [])
+                ->filter(fn ($r) => ($r['name'] ?? '') !== '@everyone')
+                ->values()
+                ->toArray(), 'discord_members'),
+            'discordError' => Inertia::defer(fn () => $discord->getLastError(), 'discord_members'),
         ]);
     }
 
@@ -146,33 +144,46 @@ class DiscordManagementController extends Controller
         DiscordRestService $discord,
         \App\Services\Discord\BotConfigService $botConfig
     ) {
-        if ($request->boolean('refresh')) {
+        $forceRefresh = $request->boolean('refresh');
+        if ($forceRefresh) {
             $botConfig->clearDiscordCache();
         }
 
         $guilds = $botConfig->activeServersForSelector($discord);
         $requestedGuild = (string) $request->query('guild', '');
         $activeGuildId = $botConfig->resolveSelectedGuildId($requestedGuild !== '' ? $requestedGuild : null, $discord);
-        $guildWarning = null;
 
-        $channels = $activeGuildId ? $discord->getChannels($activeGuildId) : [];
-        $discordError = $discord->getLastError() ?: $guildWarning;
-
-        $activeChannelId = $request->query('channel');
-        if (!$activeChannelId) {
-            $firstMessageable = collect($channels)->first(fn ($c) => in_array((int) $c['type'], [0, 5], true));
-            $activeChannelId = $firstMessageable['id'] ?? null;
+        if ($forceRefresh && $activeGuildId) {
+            $discord->forgetGuildCache($activeGuildId);
         }
 
-        $messages = $activeChannelId ? $discord->getChannelMessages($activeChannelId, 50) : [];
+        $requestedChannelId = $request->query('channel');
+        if ($forceRefresh && is_string($requestedChannelId) && $requestedChannelId !== '') {
+            $discord->forgetChannelMessagesCache($requestedChannelId);
+        }
+
+        $resolveActiveChannelId = function () use ($requestedChannelId, $activeGuildId, $discord, $forceRefresh): ?string {
+            if (is_string($requestedChannelId) && $requestedChannelId !== '') {
+                return $requestedChannelId;
+            }
+            $channels = $activeGuildId ? $discord->getChannels($activeGuildId, $forceRefresh) : [];
+            $firstMessageable = collect($channels)->first(fn ($c) => in_array((int) $c['type'], [0, 5], true));
+            return $firstMessageable['id'] ?? null;
+        };
 
         return Inertia::render('Channels/Index', [
             'guilds' => $guilds,
             'activeGuildId' => $activeGuildId,
-            'channels' => $channels,
-            'activeChannelId' => $activeChannelId,
-            'messages' => $messages,
-            'discordError' => $discordError,
+            'channels' => Inertia::defer(
+                fn () => $activeGuildId ? $discord->getChannels($activeGuildId, $forceRefresh) : [],
+                'discord_channels'
+            ),
+            'activeChannelId' => Inertia::defer($resolveActiveChannelId, 'discord_channels'),
+            'messages' => Inertia::defer(function () use ($resolveActiveChannelId, $discord, $forceRefresh) {
+                $channelId = $resolveActiveChannelId();
+                return $channelId ? $discord->getChannelMessages($channelId, 50, $forceRefresh) : [];
+            }, 'discord_channels'),
+            'discordError' => Inertia::defer(fn () => $discord->getLastError(), 'discord_channels'),
         ]);
     }
 
@@ -341,7 +352,7 @@ class DiscordManagementController extends Controller
             }
 
             foreach ($targetGuildIds as $guildId) {
-                foreach ($discord->getAllMembers($guildId) as $m) {
+                foreach ($discord->getAllMembers($guildId, 20, true) as $m) {
                     $uid = (string) ($m['id'] ?? '');
                     if ($uid === '') {
                         continue;

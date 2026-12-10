@@ -13,8 +13,41 @@ class DiscordRestService
     private const API_BASE = 'https://discord.com/api/v10';
     private ?string $lastError = null;
 
+    /** @var array<string, mixed> In-request memory cache to avoid duplicate HTTP calls in one request */
+    private array $requestMemo = [];
+
     public function __construct(private BotConfigService $botConfig)
     {
+    }
+
+    private function shouldUsePersistentCache(): bool
+    {
+        return !app()->runningUnitTests();
+    }
+
+    private function guildCacheKey(string $type, string $guildId): string
+    {
+        return "discord_{$type}_{$this->botConfig->activeBotCacheSuffix()}_{$guildId}";
+    }
+
+    public function forgetGuildCache(?string $guildId = null): void
+    {
+        $guildId = $guildId ?: $this->getGuildId();
+        $this->requestMemo = [];
+        if (!$guildId) {
+            return;
+        }
+        foreach (['guild', 'roles', 'channels', 'all_members'] as $type) {
+            Cache::forget($this->guildCacheKey($type, $guildId));
+        }
+    }
+
+    public function forgetChannelMessagesCache(string $channelId): void
+    {
+        unset($this->requestMemo["messages:{$channelId}"]);
+        foreach ([20, 30, 50, 100] as $limit) {
+            Cache::forget("discord_msgs_{$this->botConfig->activeBotCacheSuffix()}_{$channelId}_{$limit}");
+        }
     }
 
     public function getLastError(): ?string
@@ -160,11 +193,24 @@ class DiscordRestService
         return null;
     }
 
-    public function getGuild(?string $guildId = null): ?array
+    public function getGuild(?string $guildId = null, bool $forceRefresh = false): ?array
     {
         $guildId = $guildId ?: $this->getGuildId();
         if (!$guildId || !$this->isConfigured()) {
             return null;
+        }
+
+        $memoKey = "guild:{$guildId}";
+        if (!$forceRefresh && array_key_exists($memoKey, $this->requestMemo)) {
+            return $this->requestMemo[$memoKey];
+        }
+
+        $cacheKey = $this->guildCacheKey('guild', $guildId);
+        if (!$forceRefresh && $this->shouldUsePersistentCache()) {
+            $cached = Cache::get($cacheKey);
+            if (is_array($cached) && !empty($cached['id'])) {
+                return $this->requestMemo[$memoKey] = $cached;
+            }
         }
 
         $res = $this->client()->get("/guilds/{$guildId}", ['with_counts' => 'true']);
@@ -173,7 +219,7 @@ class DiscordRestService
         }
 
         $g = $res->json();
-        return [
+        $result = [
             'id' => $g['id'] ?? $guildId,
             'name' => $g['name'] ?? 'Unknown Server',
             'icon' => !empty($g['icon'])
@@ -183,6 +229,13 @@ class DiscordRestService
             'onlineCount' => $g['approximate_presence_count'] ?? 0,
             'ownerId' => $g['owner_id'] ?? null,
         ];
+
+        $this->requestMemo[$memoKey] = $result;
+        if ($this->shouldUsePersistentCache()) {
+            Cache::put($cacheKey, $result, 60);
+        }
+
+        return $result;
     }
 
     public static function intToHexColor(?int $color): string
@@ -217,12 +270,25 @@ class DiscordRestService
 
     // â”€â”€â”€ ROLES â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-    public function getRoles(?string $guildId = null): array
+    public function getRoles(?string $guildId = null, bool $forceRefresh = false): array
     {
         $guildId = $guildId ?: $this->getGuildId();
         if (!$guildId || !$this->isConfigured()) {
             $this->setError('Discord Bot Token atau Server (Guild) ID belum dikonfigurasi.');
             return [];
+        }
+
+        $memoKey = "roles:{$guildId}";
+        if (!$forceRefresh && array_key_exists($memoKey, $this->requestMemo)) {
+            return $this->requestMemo[$memoKey];
+        }
+
+        $cacheKey = $this->guildCacheKey('roles', $guildId);
+        if (!$forceRefresh && $this->shouldUsePersistentCache()) {
+            $cached = Cache::get($cacheKey);
+            if (is_array($cached)) {
+                return $this->requestMemo[$memoKey] = $cached;
+            }
         }
 
         try {
@@ -248,6 +314,11 @@ class DiscordRestService
                     'permissions' => (string) ($r['permissions'] ?? '0'),
                 ])
                 ->toArray();
+
+            $this->requestMemo[$memoKey] = $roles;
+            if ($this->shouldUsePersistentCache()) {
+                Cache::put($cacheKey, $roles, 60);
+            }
 
             return $roles;
         } catch (\Throwable $e) {
@@ -283,6 +354,7 @@ class DiscordRestService
             }
 
             $r = $res->json();
+            $this->forgetGuildCache($guildId);
             return [
                 'id' => (string) $r['id'],
                 'name' => $r['name'],
@@ -326,6 +398,7 @@ class DiscordRestService
                 return null;
             }
 
+            $this->forgetGuildCache($guildId);
             return $res->json();
         } catch (\Throwable $e) {
             $this->setError('Error koneksi saat update role di Discord: ' . $e->getMessage());
@@ -348,6 +421,7 @@ class DiscordRestService
                 $this->setError("Gagal menghapus role di Discord: {$msg}");
                 return false;
             }
+            $this->forgetGuildCache($guildId);
             return true;
         } catch (\Throwable $e) {
             $this->setError('Error koneksi saat hapus role di Discord: ' . $e->getMessage());
@@ -410,11 +484,24 @@ class DiscordRestService
     /**
      * Fetch ALL guild members using Discord cursor pagination (?limit=1000&after={lastId}).
      */
-    public function getAllMembers(?string $guildId = null, int $maxPages = 20): array
+    public function getAllMembers(?string $guildId = null, int $maxPages = 20, bool $forceRefresh = false): array
     {
         $guildId = $guildId ?: $this->getGuildId();
         if (!$guildId || !$this->isConfigured()) {
             return [];
+        }
+
+        $memoKey = "all_members:{$guildId}";
+        if (!$forceRefresh && array_key_exists($memoKey, $this->requestMemo)) {
+            return $this->requestMemo[$memoKey];
+        }
+
+        $cacheKey = $this->guildCacheKey('all_members', $guildId);
+        if (!$forceRefresh && $this->shouldUsePersistentCache()) {
+            $cached = Cache::get($cacheKey);
+            if (is_array($cached)) {
+                return $this->requestMemo[$memoKey] = $cached;
+            }
         }
 
         $all = [];
@@ -443,7 +530,15 @@ class DiscordRestService
             }
         }
 
-        return array_values($all);
+        $result = array_values($all);
+        if (!empty($result)) {
+            $this->requestMemo[$memoKey] = $result;
+            if ($this->shouldUsePersistentCache()) {
+                Cache::put($cacheKey, $result, 60);
+            }
+        }
+
+        return $result;
     }
 
     public function assignMemberRole(string $userId, string $roleId, ?string $guildId = null): bool
@@ -453,6 +548,9 @@ class DiscordRestService
             return false;
         }
         $res = $this->client()->put("/guilds/{$guildId}/members/{$userId}/roles/{$roleId}");
+        if ($res->successful()) {
+            $this->forgetGuildCache($guildId);
+        }
         return $res->successful();
     }
 
@@ -463,6 +561,9 @@ class DiscordRestService
             return false;
         }
         $res = $this->client()->delete("/guilds/{$guildId}/members/{$userId}/roles/{$roleId}");
+        if ($res->successful()) {
+            $this->forgetGuildCache($guildId);
+        }
         return $res->successful();
     }
 
@@ -475,6 +576,9 @@ class DiscordRestService
         $res = $this->client()->patch("/guilds/{$guildId}/members/{$userId}", [
             'nick' => $nickname ?: null,
         ]);
+        if ($res->successful()) {
+            $this->forgetGuildCache($guildId);
+        }
         return $res->successful();
     }
 
@@ -492,6 +596,9 @@ class DiscordRestService
         $res = $this->client($headers)->patch("/guilds/{$guildId}/members/{$userId}", [
             'communication_disabled_until' => $until,
         ]);
+        if ($res->successful()) {
+            $this->forgetGuildCache($guildId);
+        }
         return $res->successful();
     }
 
@@ -503,6 +610,9 @@ class DiscordRestService
         }
         $headers = $reason ? ['X-Audit-Log-Reason' => rawurlencode($reason)] : [];
         $res = $this->client($headers)->delete("/guilds/{$guildId}/members/{$userId}");
+        if ($res->successful()) {
+            $this->forgetGuildCache($guildId);
+        }
         return $res->successful();
     }
 
@@ -516,12 +626,15 @@ class DiscordRestService
         $res = $this->client($headers)->put("/guilds/{$guildId}/bans/{$userId}", [
             'delete_message_seconds' => 0,
         ]);
+        if ($res->successful()) {
+            $this->forgetGuildCache($guildId);
+        }
         return $res->successful();
     }
 
     // â”€â”€â”€ CHANNELS & MESSAGES â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-    public function getChannels(?string $guildId = null): array
+    public function getChannels(?string $guildId = null, bool $forceRefresh = false): array
     {
         $guildId = $guildId ?: $this->getGuildId();
         if (!$this->isConfigured()) {
@@ -533,6 +646,19 @@ class DiscordRestService
                 $this->setError('Server Discord (Guild ID) belum terdeteksi. Pastikan bot sudah di-invite ke server Discord Anda.');
             }
             return [];
+        }
+
+        $memoKey = "channels:{$guildId}";
+        if (!$forceRefresh && array_key_exists($memoKey, $this->requestMemo)) {
+            return $this->requestMemo[$memoKey];
+        }
+
+        $cacheKey = $this->guildCacheKey('channels', $guildId);
+        if (!$forceRefresh && $this->shouldUsePersistentCache()) {
+            $cached = Cache::get($cacheKey);
+            if (is_array($cached)) {
+                return $this->requestMemo[$memoKey] = $cached;
+            }
         }
 
         try {
@@ -552,7 +678,7 @@ class DiscordRestService
             $raw = collect($res->json());
             $parents = $raw->where('type', 4)->keyBy('id');
 
-            return $raw->sortBy('position')->values()->map(function ($c) use ($parents) {
+            $channels = $raw->sortBy('position')->values()->map(function ($c) use ($parents) {
                 $parentId = $c['parent_id'] ?? null;
                 return [
                     'id' => (string) $c['id'],
@@ -566,6 +692,13 @@ class DiscordRestService
                     'permissionOverwrites' => $c['permission_overwrites'] ?? [],
                 ];
             })->toArray();
+
+            $this->requestMemo[$memoKey] = $channels;
+            if ($this->shouldUsePersistentCache()) {
+                Cache::put($cacheKey, $channels, 45);
+            }
+
+            return $channels;
         } catch (\Throwable $e) {
             $this->setError('Koneksi ke Discord API gagal saat memuat channel: ' . $e->getMessage());
             Log::warning('Discord getChannels exception', ['guild_id' => $guildId, 'error' => $e->getMessage()]);
@@ -595,7 +728,11 @@ class DiscordRestService
         }
 
         $res = $this->client()->post("/guilds/{$guildId}/channels", $payload);
-        return $res->successful() ? $res->json() : null;
+        if ($res->successful()) {
+            $this->forgetGuildCache($guildId);
+            return $res->json();
+        }
+        return null;
     }
 
     public function updateChannel(string $channelId, array $data): ?array
@@ -612,7 +749,12 @@ class DiscordRestService
         if (isset($data['permission_overwrites'])) $payload['permission_overwrites'] = $data['permission_overwrites'];
 
         $res = $this->client()->patch("/channels/{$channelId}", $payload);
-        return $res->successful() ? $res->json() : null;
+        if ($res->successful()) {
+            $json = $res->json();
+            $this->forgetGuildCache($json['guild_id'] ?? null);
+            return $json;
+        }
+        return null;
     }
 
     public function deleteChannel(string $channelId): bool
@@ -621,23 +763,37 @@ class DiscordRestService
             return false;
         }
         $res = $this->client()->delete("/channels/{$channelId}");
-        return $res->successful() || $res->status() === 404;
+        if ($res->successful() || $res->status() === 404) {
+            $json = $res->successful() ? $res->json() : [];
+            $this->forgetGuildCache($json['guild_id'] ?? null);
+            return true;
+        }
+        return false;
     }
 
-    public function getChannelMessages(string $channelId, int $limit = 50): array
+    public function getChannelMessages(string $channelId, int $limit = 50, bool $forceRefresh = false): array
     {
         if (!$this->isConfigured()) {
             return [];
         }
 
+        $limit = min(max($limit, 1), 100);
+        $cacheKey = "discord_msgs_{$this->botConfig->activeBotCacheSuffix()}_{$channelId}_{$limit}";
+        if (!$forceRefresh && $this->shouldUsePersistentCache()) {
+            $cached = Cache::get($cacheKey);
+            if (is_array($cached)) {
+                return $cached;
+            }
+        }
+
         $res = $this->client()->get("/channels/{$channelId}/messages", [
-            'limit' => min(max($limit, 1), 100),
+            'limit' => $limit,
         ]);
         if (!$res->successful()) {
             return [];
         }
 
-        return collect($res->json())
+        $messages = collect($res->json())
             ->reverse()
             ->values()
             ->map(function ($m) {
@@ -670,6 +826,12 @@ class DiscordRestService
                     ])->toArray(),
                 ];
             })->toArray();
+
+        if ($this->shouldUsePersistentCache()) {
+            Cache::put($cacheKey, $messages, 10);
+        }
+
+        return $messages;
     }
 
     public function sendChannelMessage(string $channelId, array $payload): ?array
@@ -705,6 +867,7 @@ class DiscordRestService
             Log::warning('Discord sendChannelMessage failed', ['status' => $res->status(), 'body' => $res->body()]);
             return null;
         }
+        $this->forgetChannelMessagesCache($channelId);
         return $res->json();
     }
 
@@ -714,7 +877,11 @@ class DiscordRestService
             return false;
         }
         $res = $this->client()->delete("/channels/{$channelId}/messages/{$messageId}");
-        return $res->successful() || $res->status() === 404;
+        if ($res->successful() || $res->status() === 404) {
+            $this->forgetChannelMessagesCache($channelId);
+            return true;
+        }
+        return false;
     }
 
     public function purgeChannelMessages(string $channelId, int $count = 10): int
@@ -748,7 +915,11 @@ class DiscordRestService
             'messages' => $ids,
         ]);
 
-        return $res->successful() ? count($ids) : 0;
+        if ($res->successful()) {
+            $this->forgetChannelMessagesCache($channelId);
+            return count($ids);
+        }
+        return 0;
     }
 
     // â”€â”€â”€ BOT STATUS / MONITOR â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

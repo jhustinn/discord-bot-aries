@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Head, router } from '@inertiajs/react';
 import AppLayout from '../../layout/AppLayout';
+import { TableSkeleton } from '../../components/common/Skeleton';
 
 interface DiscordRole {
     id: string;
@@ -29,8 +30,8 @@ interface ServerOption {
 interface Props {
     servers?: ServerOption[];
     activeGuildId?: string | null;
-    members: DiscordMember[];
-    roles: DiscordRole[];
+    members?: DiscordMember[];
+    roles?: DiscordRole[];
     clanMemberDiscordIds: string[];
     discordError?: string | null;
 }
@@ -39,10 +40,12 @@ export default function DiscordMembersPage({
     servers = [],
     activeGuildId = null,
     members,
-    roles,
+    roles = [],
     clanMemberDiscordIds,
     discordError,
 }: Props) {
+    const isLoadingMembers = members === undefined;
+    const memberList = members ?? [];
     const [search, setSearch] = useState('');
     const [showBots, setShowBots] = useState(false);
     const [syncing, setSyncing] = useState(false);
@@ -57,7 +60,7 @@ export default function DiscordMembersPage({
 
     const filtered = useMemo(() => {
         const q = search.trim().toLowerCase();
-        return members.filter((m) => {
+        return memberList.filter((m) => {
             if (!showBots && m.isBot) return false;
             if (!q) return true;
             return (
@@ -66,7 +69,7 @@ export default function DiscordMembersPage({
                 m.id.includes(q)
             );
         });
-    }, [members, search, showBots]);
+    }, [memberList, search, showBots]);
 
     const handleSync = () => {
         setSyncing(true);
@@ -148,7 +151,9 @@ export default function DiscordMembersPage({
                             Discord Members &amp; Moderation
                         </h1>
                         <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                            {filtered.length} member server • Kelola role Discord, nickname, timeout, kick &amp; ban langsung dari Laravel.
+                            {isLoadingMembers
+                                ? 'Memuat daftar member server Discord...'
+                                : `${filtered.length} member server • Kelola role Discord, nickname, timeout, kick & ban langsung dari Laravel.`}
                         </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -198,6 +203,9 @@ export default function DiscordMembersPage({
                     </div>
                 )}
 
+                {isLoadingMembers ? (
+                    <TableSkeleton rows={8} cols={4} />
+                ) : (
                 <div className="rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 overflow-hidden">
                     <div className="overflow-x-auto">
                         <table className="w-full text-sm text-left">
@@ -351,6 +359,7 @@ export default function DiscordMembersPage({
                         </table>
                     </div>
                 </div>
+                )}
             </div>
 
             {/* Edit Nickname Modal */}

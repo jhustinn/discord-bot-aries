@@ -3,6 +3,8 @@
 namespace App\Providers;
 
 use App\Services\DepartemenContext;
+use App\Services\Discord\BotConfigService;
+use App\Services\Discord\DiscordRestService;
 use Composer\CaBundle\CaBundle;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\ServiceProvider;
@@ -15,6 +17,8 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(DepartemenContext::class, fn () => new DepartemenContext());
+        $this->app->singleton(BotConfigService::class, fn () => new BotConfigService());
+        $this->app->singleton(DiscordRestService::class, fn ($app) => new DiscordRestService($app->make(BotConfigService::class)));
     }
 
     /**

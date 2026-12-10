@@ -132,7 +132,7 @@ interface Props {
     botProfile: BotProfileProps;
     botCommands: BotCommandItem[];
     handlerTypes: Record<string, HandlerMeta>;
-    discordRoles: DiscordRole[];
+    discordRoles?: DiscordRole[];
     botLogs: string[];
     phpCliBinary: string;
     bots?: BotSummaryItem[];
@@ -150,7 +150,7 @@ export default function BotMonitorIndex({
     botProfile,
     botCommands,
     handlerTypes,
-    discordRoles,
+    discordRoles = [],
     botLogs,
     phpCliBinary,
     bots = [],

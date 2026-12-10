@@ -63,11 +63,6 @@ class BotMonitorController extends Controller
             ])
             ->values();
 
-        $discordRoles = collect($discord->isConfigured() ? $discord->getRoles() : [])
-            ->filter(fn ($r) => ($r['name'] ?? '') !== '@everyone' && empty($r['managed']))
-            ->values()
-            ->toArray();
-
         $botProfile = [
             'username' => $botStatus['bot']['username'] ?? ($setting?->bot_name ?: ''),
             'description' => $appInfo['description'] ?? ($setting?->bot_description ?: ''),
@@ -123,16 +118,6 @@ class BotMonitorController extends Controller
             'assigned_at' => $s->assigned_at?->toIso8601String(),
         ])->values();
 
-        // Discovered Discord servers the active bot is currently in
-        $discoveredGuilds = collect($discord->isConfigured() ? $discord->getBotGuilds() : [])
-            ->map(fn (array $g) => [
-                'id' => $g['id'],
-                'name' => $g['name'],
-                'icon' => $g['icon'],
-                'is_assigned' => in_array((string) $g['id'], $assignedGuildIds, true),
-            ])
-            ->values();
-
         $appId = $botStatus['bot']['id'] ?? ($appInfo['id'] ?? ($setting?->discord_application_id ?: null));
         $botInviteUrl = ($appId && BotConfigService::isValidSnowflake($appId))
             ? "https://discord.com/oauth2/authorize?client_id={$appId}&permissions=8&scope=bot%20applications.commands"
@@ -144,13 +129,24 @@ class BotMonitorController extends Controller
             'botProfile' => $botProfile,
             'botCommands' => $commands,
             'handlerTypes' => DiscordBotCommand::HANDLER_TYPES,
-            'discordRoles' => $discordRoles,
+            'discordRoles' => Inertia::defer(fn () => collect($discord->isConfigured() ? $discord->getRoles() : [])
+                ->filter(fn ($r) => ($r['name'] ?? '') !== '@everyone' && empty($r['managed']))
+                ->values()
+                ->toArray(), 'discord_live'),
             'botLogs' => $processManager->getLogs(80),
             'phpCliBinary' => $processManager->resolvePhpCliBinary(),
             'bots' => $botsList,
             'activeBotId' => $setting?->discord_bot_settings_id,
             'assignedServers' => $assignedServers,
-            'discoveredGuilds' => $discoveredGuilds,
+            'discoveredGuilds' => Inertia::defer(fn () => collect($discord->isConfigured() ? $discord->getBotGuilds() : [])
+                ->map(fn (array $g) => [
+                    'id' => $g['id'],
+                    'name' => $g['name'],
+                    'icon' => $g['icon'],
+                    'is_assigned' => in_array((string) $g['id'], $assignedGuildIds, true),
+                ])
+                ->values()
+                ->toArray(), 'discord_live'),
             'botInviteUrl' => $botInviteUrl,
         ]);
     }

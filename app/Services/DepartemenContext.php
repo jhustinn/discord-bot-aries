@@ -12,6 +12,8 @@ class DepartemenContext
 {
     private ?string $overrideId = null;
     private ?GlobalDepartemen $cachedCurrent = null;
+    private ?GlobalDepartemen $cachedDefault = null;
+    private bool $hasLoadedDefault = false;
     private bool $resolving = false;
 
     public function currentId(): ?string
@@ -86,10 +88,16 @@ class DepartemenContext
 
     public function defaultDepartemen(): ?GlobalDepartemen
     {
+        if ($this->hasLoadedDefault) {
+            return $this->cachedDefault;
+        }
+
         try {
             $this->resolving = true;
-            return GlobalDepartemen::where('is_default', true)->first()
+            $this->cachedDefault = GlobalDepartemen::where('is_default', true)->first()
                 ?? GlobalDepartemen::orderBy('created_at')->first();
+            $this->hasLoadedDefault = true;
+            return $this->cachedDefault;
         } catch (\Throwable) {
             return null;
         } finally {
@@ -162,5 +170,8 @@ class DepartemenContext
     {
         $this->overrideId = null;
         $this->cachedCurrent = null;
+        $this->cachedDefault = null;
+        $this->hasLoadedDefault = false;
+        \App\Services\Discord\BotConfigService::flushMemo();
     }
 }

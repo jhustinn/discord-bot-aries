@@ -62,6 +62,8 @@ const Breadcrumb: React.FC<BreadcrumbProps> = ({ pageTitle }) => {
                     {crumb.url && index < crumbs.length - 1 ? (
                         <Link
                             href={crumb.url}
+                            prefetch
+                            cacheFor="30s"
                             className="hover:text-gray-700 dark:hover:text-gray-300 transition-colors"
                         >
                             {crumb.name}

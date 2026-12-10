@@ -5,10 +5,21 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToDepartemen;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 
 class Notification extends Model
 {
     use BelongsToDepartemen, HasUuids;
+
+    protected static function booted(): void
+    {
+        $flush = function (Notification $n): void {
+            $depId = $n->global_departemen_id ?: 'default';
+            Cache::forget("inertia_notifs_{$depId}");
+        };
+        static::saved($flush);
+        static::deleted($flush);
+    }
 
     protected $table = 'system.system_notifications';
     protected $primaryKey = 'system_notifications_id';

@@ -4,10 +4,17 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 
 class GlobalDepartemen extends Model
 {
     use HasUuids;
+
+    protected static function booted(): void
+    {
+        static::saved(fn () => Cache::forget('inertia_departemen_list'));
+        static::deleted(fn () => Cache::forget('inertia_departemen_list'));
+    }
 
     protected $table = 'global.global_departemen';
     protected $primaryKey = 'global_departemen_id';

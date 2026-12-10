@@ -26,6 +26,25 @@ class BotConfigService
         'verified_role_id',
     ];
 
+    /** @var array<string, ?BotSetting> In-request memoization for current() */
+    private array $memoBots = [];
+
+    /** @var array<string, ?DiscordBotServer> In-request memoization for activeServer() */
+    private array $memoServers = [];
+
+    public static function flushMemo(): void
+    {
+        if (app()->bound(self::class)) {
+            app(self::class)->resetMemo();
+        }
+    }
+
+    public function resetMemo(): void
+    {
+        $this->memoBots = [];
+        $this->memoServers = [];
+    }
+
     public static function isValidSnowflake(mixed $value): bool
     {
         if (!is_scalar($value)) {
@@ -90,6 +109,7 @@ class BotConfigService
         if (app()->bound('session') && Session::isStarted()) {
             Session::put($this->botSessionKey(), $bot->discord_bot_settings_id);
         }
+        $this->resetMemo();
         return $bot;
     }
 
@@ -127,21 +147,28 @@ class BotConfigService
     public function current(?int $botId = null): ?BotSetting
     {
         try {
-            if ($botId !== null) {
-                return BotSetting::where('discord_bot_settings_id', $botId)->first();
+            $depId = app(DepartemenContext::class)->currentId() ?? 'default';
+            $sessionBotId = ($botId === null && app()->bound('session') && Session::isStarted())
+                ? (string) Session::get($this->botSessionKey(), '')
+                : '';
+            $memoKey = "{$depId}:{$sessionBotId}:" . ($botId ?? 'auto');
+
+            if (array_key_exists($memoKey, $this->memoBots)) {
+                return $this->memoBots[$memoKey];
             }
 
-            if (app()->bound('session') && Session::isStarted()) {
-                $sessionBotId = Session::get($this->botSessionKey());
-                if ($sessionBotId) {
-                    $found = BotSetting::where('discord_bot_settings_id', (int) $sessionBotId)->first();
-                    if ($found) {
-                        return $found;
-                    }
+            if ($botId !== null) {
+                return $this->memoBots[$memoKey] = BotSetting::where('discord_bot_settings_id', $botId)->first();
+            }
+
+            if ($sessionBotId !== '') {
+                $found = BotSetting::where('discord_bot_settings_id', (int) $sessionBotId)->first();
+                if ($found) {
+                    return $this->memoBots[$memoKey] = $found;
                 }
             }
 
-            return BotSetting::orderByDesc('is_primary')
+            return $this->memoBots[$memoKey] = BotSetting::orderByDesc('is_primary')
                 ->orderBy('discord_bot_settings_id')
                 ->first();
         } catch (\Throwable) {
@@ -160,20 +187,27 @@ class BotConfigService
         }
 
         try {
-            if (app()->bound('session') && Session::isStarted()) {
-                $sessionGuildId = Session::get($this->serverSessionKey((int) $bot->discord_bot_settings_id));
-                if ($sessionGuildId) {
-                    $found = DiscordBotServer::where('discord_bot_settings_id', $bot->discord_bot_settings_id)
-                        ->where('discord_guilds_id', $sessionGuildId)
-                        ->where('is_active', true)
-                        ->first();
-                    if ($found) {
-                        return $found;
-                    }
+            $botKeyId = (int) $bot->discord_bot_settings_id;
+            $sessionGuildId = (app()->bound('session') && Session::isStarted())
+                ? (string) Session::get($this->serverSessionKey($botKeyId), '')
+                : '';
+            $memoKey = "{$botKeyId}:{$sessionGuildId}";
+
+            if (array_key_exists($memoKey, $this->memoServers)) {
+                return $this->memoServers[$memoKey];
+            }
+
+            if ($sessionGuildId !== '') {
+                $found = DiscordBotServer::where('discord_bot_settings_id', $botKeyId)
+                    ->where('discord_guilds_id', $sessionGuildId)
+                    ->where('is_active', true)
+                    ->first();
+                if ($found) {
+                    return $this->memoServers[$memoKey] = $found;
                 }
             }
 
-            return DiscordBotServer::where('discord_bot_settings_id', $bot->discord_bot_settings_id)
+            return $this->memoServers[$memoKey] = DiscordBotServer::where('discord_bot_settings_id', $botKeyId)
                 ->where('is_active', true)
                 ->orderByDesc('is_default_server')
                 ->orderBy('assigned_at')
@@ -455,6 +489,8 @@ class BotConfigService
 
     public function clearDiscordCache(?int $botId = null): void
     {
+        $this->resetMemo();
+
         $suffixes = ['default', $this->activeBotCacheSuffix()];
         if ($botId !== null) {
             $suffixes[] = "bot_{$botId}";
