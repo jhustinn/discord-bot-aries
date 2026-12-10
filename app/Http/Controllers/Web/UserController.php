@@ -158,6 +158,11 @@ class UserController extends Controller
             ? ($validated['global_departemen_id'] ?: $authUser->global_departemen_id)
             : $authUser->global_departemen_id;
 
+        $quota = app(\App\Services\Subscription\SubscriptionGateService::class)->checkQuota('users', $depId, $authUser);
+        if (!$quota['allowed']) {
+            return back()->with('error', $quota['message']);
+        }
+
         if (!$depId || !GlobalDepartemen::where('global_departemen_id', $depId)->exists()) {
             return back()->withErrors(['global_departemen_id' => 'Departemen tidak valid.']);
         }

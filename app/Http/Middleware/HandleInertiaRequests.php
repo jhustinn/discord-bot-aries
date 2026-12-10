@@ -5,6 +5,8 @@ namespace App\Http\Middleware;
 use App\Models\GlobalDepartemen;
 use App\Models\Notification;
 use App\Services\DepartemenContext;
+use App\Services\MediaStorageService;
+use App\Services\Subscription\SubscriptionGateService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Inertia\Middleware;
@@ -29,9 +31,37 @@ class HandleInertiaRequests extends Middleware
             $user->loadMissing('rbacRole');
         }
 
+        $depContext = app(DepartemenContext::class);
+        $gate = app(SubscriptionGateService::class);
+        $currentDep = $depContext->current();
+
+        $allowedMenus = $user ? $user->effectiveMenus() : [];
+        if ($user && !$user->isSuperAdmin() && $currentDep) {
+            $allowedMenus = $gate->filterMenus($allowedMenus, $currentDep->global_departemen_id);
+        }
+
+        $brandingDep = $currentDep ?: $depContext->defaultDepartemen();
+        $branding = [
+            'brand_name' => $brandingDep?->displayBrandName() ?? 'ARIES Command',
+            'name' => $brandingDep?->name ?? 'ARIES Clan',
+            'code' => $brandingDep?->code ?? 'ARIES',
+            'logo_url' => MediaStorageService::normalizeUrl($brandingDep?->logo_url),
+            'favicon_url' => MediaStorageService::normalizeUrl($brandingDep?->favicon_url),
+            'primary_color' => $brandingDep?->effectivePrimaryColor() ?? '#435ebe',
+            'footer_text' => $brandingDep?->settings['footer_text'] ?? null,
+            'support_contact' => $brandingDep?->settings['support_contact'] ?? null,
+        ];
+
         return [
             ...parent::share($request),
             'locale' => app()->getLocale(),
+            'branding' => $branding,
+            'subscription' => function () use ($user, $currentDep, $gate) {
+                if (!$user || !$currentDep) {
+                    return null;
+                }
+                return $gate->summary($currentDep->global_departemen_id, false);
+            },
             'auth' => [
                 'user' => $user ? [
                     'id' => $user->auth_users_id,
@@ -43,10 +73,10 @@ class HandleInertiaRequests extends Middleware
                     'role' => $user->role,
                     'role_label' => $user->roleLabel(),
                     'is_superadmin' => $user->isSuperAdmin(),
-                    'allowed_menus' => $user->effectiveMenus(),
+                    'allowed_menus' => $allowedMenus,
                 ] : null,
             ],
-            'departemen' => function () use ($user) {
+            'departemen' => function () use ($user, $currentDep) {
                 if (!$user) {
                     return [
                         'can_switch' => false,
@@ -55,21 +85,23 @@ class HandleInertiaRequests extends Middleware
                     ];
                 }
 
-                $depContext = app(DepartemenContext::class);
-                $currentDep = $depContext->current();
                 $departemenList = [];
 
                 if ($user->isSuperAdmin()) {
                     $fetchList = fn () => GlobalDepartemen::where('is_active', true)
                         ->orderBy('is_default', 'desc')
                         ->orderBy('name')
-                        ->get(['global_departemen_id', 'code', 'name', 'slug', 'clan_tag', 'is_default'])
+                        ->get(['global_departemen_id', 'code', 'name', 'brand_name', 'slug', 'clan_tag', 'logo_url', 'favicon_url', 'primary_color', 'is_default'])
                         ->map(fn ($d) => [
                             'global_departemen_id' => $d->global_departemen_id,
                             'code' => $d->code,
                             'name' => $d->name,
+                            'brand_name' => $d->displayBrandName(),
                             'slug' => $d->slug,
                             'clan_tag' => $d->clan_tag,
+                            'logo_url' => MediaStorageService::normalizeUrl($d->logo_url),
+                            'favicon_url' => MediaStorageService::normalizeUrl($d->favicon_url),
+                            'primary_color' => $d->effectivePrimaryColor(),
                             'is_default' => (bool) $d->is_default,
                         ])
                         ->values()
@@ -83,8 +115,12 @@ class HandleInertiaRequests extends Middleware
                         'global_departemen_id' => $currentDep->global_departemen_id,
                         'code' => $currentDep->code,
                         'name' => $currentDep->name,
+                        'brand_name' => $currentDep->displayBrandName(),
                         'slug' => $currentDep->slug,
                         'clan_tag' => $currentDep->clan_tag,
+                        'logo_url' => MediaStorageService::normalizeUrl($currentDep->logo_url),
+                        'favicon_url' => MediaStorageService::normalizeUrl($currentDep->favicon_url),
+                        'primary_color' => $currentDep->effectivePrimaryColor(),
                         'is_default' => (bool) $currentDep->is_default,
                     ]];
                 }
@@ -95,8 +131,12 @@ class HandleInertiaRequests extends Middleware
                         'global_departemen_id' => $currentDep->global_departemen_id,
                         'code' => $currentDep->code,
                         'name' => $currentDep->name,
+                        'brand_name' => $currentDep->displayBrandName(),
                         'slug' => $currentDep->slug,
                         'clan_tag' => $currentDep->clan_tag,
+                        'logo_url' => MediaStorageService::normalizeUrl($currentDep->logo_url),
+                        'favicon_url' => MediaStorageService::normalizeUrl($currentDep->favicon_url),
+                        'primary_color' => $currentDep->effectivePrimaryColor(),
                         'is_default' => (bool) $currentDep->is_default,
                     ] : null,
                     'list' => $departemenList,

@@ -25,9 +25,12 @@ class GlobalDepartemen extends Model
         'global_departemen_id',
         'code',
         'name',
+        'brand_name',
         'slug',
         'clan_tag',
         'logo_url',
+        'favicon_url',
+        'primary_color',
         'description',
         'is_active',
         'is_default',
@@ -39,6 +42,52 @@ class GlobalDepartemen extends Model
         'is_default' => 'boolean',
         'settings' => 'array',
     ];
+
+    public function displayBrandName(): string
+    {
+        return trim((string) ($this->brand_name ?: ($this->code . ' Command')));
+    }
+
+    public function effectivePrimaryColor(): string
+    {
+        $c = trim((string) ($this->primary_color ?: '#435ebe'));
+        return preg_match('/^#[0-9a-fA-F]{6}$/', $c) ? $c : '#435ebe';
+    }
+
+    public function activeSubscription()
+    {
+        return $this->hasOne(GlobalDepartemenSubscription::class, 'global_departemen_id', 'global_departemen_id')
+            ->latest('created_at');
+    }
+
+    public function subscriptions()
+    {
+        return $this->hasMany(GlobalDepartemenSubscription::class, 'global_departemen_id', 'global_departemen_id')
+            ->latest('created_at');
+    }
+
+    public function invoices()
+    {
+        return $this->hasMany(GlobalSubscriptionInvoice::class, 'global_departemen_id', 'global_departemen_id')
+            ->latest('created_at');
+    }
+
+    public function users()
+    {
+        return $this->hasMany(User::class, 'global_departemen_id', 'global_departemen_id');
+    }
+
+    public function botCommands()
+    {
+        return $this->hasMany(DiscordBotCommand::class, 'global_departemen_id', 'global_departemen_id')
+            ->withoutGlobalScope('departemen');
+    }
+
+    public function botServers()
+    {
+        return $this->hasMany(DiscordBotServer::class, 'global_departemen_id', 'global_departemen_id')
+            ->withoutGlobalScope('departemen');
+    }
 
     public function botSettings()
     {

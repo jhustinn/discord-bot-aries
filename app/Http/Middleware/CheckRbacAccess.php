@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Services\DepartemenContext;
+use App\Services\Subscription\SubscriptionGateService;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -11,7 +12,7 @@ use Symfony\Component\HttpFoundation\Response;
 class CheckRbacAccess
 {
     /**
-     * Enforce role-based access control:
+     * Enforce role-based access control & active subscription gating:
      *  - rbac:superadmin        -> Super Admin only (global / cross-departemen routes)
      *  - rbac:menu,<menuKey>    -> Allowed for Super Admin or Admin Departemen with access to <menuKey>
      */
@@ -48,7 +49,27 @@ class CheckRbacAccess
         }
 
         if ($rule === 'menu' && $menuKey) {
-            if (!$user->canAccessMenu($menuKey)) {
+            // Check subscription lock (after grace period expires) — always allow /billing so client can renew
+            if (!$user->isSuperAdmin() && $menuKey !== 'billing') {
+                $gate = app(SubscriptionGateService::class);
+                if ($gate->isLocked($user->global_departemen_id, $user)) {
+                    return redirect('/billing')->with(
+                        'error',
+                        'Langganan Anda telah melewati masa tenggang. Silakan perpanjang paket di halaman Billing untuk membuka kembali akses panel.'
+                    );
+                }
+
+                $allowedByPlan = $gate->filterMenus($user->effectiveMenus(), $user->global_departemen_id);
+                if (!in_array($menuKey, $allowedByPlan, true)) {
+                    if ($user->canAccessMenu($menuKey)) {
+                        return redirect('/billing')->with(
+                            'error',
+                            "Menu '{$menuKey}' tidak termasuk dalam paket langganan Anda saat ini. Silakan upgrade paket di Billing."
+                        );
+                    }
+                    abort(403, "Akses ditolak: Role Anda tidak memiliki izin untuk mengakses menu '{$menuKey}'.");
+                }
+            } elseif (!$user->canAccessMenu($menuKey)) {
                 abort(403, "Akses ditolak: Role Anda tidak memiliki izin untuk mengakses menu '{$menuKey}'.");
             }
             return $next($request);

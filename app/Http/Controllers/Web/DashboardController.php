@@ -108,8 +108,17 @@ class DashboardController extends Controller
         ]);
     }
 
-    public function settings(DiscordRestService $discord, \App\Services\Discord\BotConfigService $botConfig)
-    {
+    public function settings(
+        \Illuminate\Http\Request $request,
+        DiscordRestService $discord,
+        \App\Services\Discord\BotConfigService $botConfig,
+        \App\Services\DepartemenContext $context,
+        \App\Services\Subscription\SubscriptionGateService $gate
+    ) {
+        $user = $request->user();
+        $dep = $context->current();
+        $depId = $dep?->global_departemen_id;
+
         return Inertia::render('Settings/Index', [
             'botConfig' => [
                 'appUrl' => config('app.url'),
@@ -125,6 +134,23 @@ class DashboardController extends Controller
                 'discordConfigured' => $discord->isConfigured(),
                 'ocrEngine' => $botConfig->get('gemini_api_key') ? 'Google Gemini 1.5 Flash Vision' : 'OCR.space Engine 2',
             ],
+            'clientSetup' => $dep ? [
+                'global_departemen_id' => $dep->global_departemen_id,
+                'code' => $dep->code,
+                'name' => $dep->name,
+                'brand_name' => $dep->brand_name ?: $dep->displayBrandName(),
+                'clan_tag' => $dep->clan_tag ?? '',
+                'logo_url' => MediaStorageService::normalizeUrl($dep->logo_url),
+                'favicon_url' => MediaStorageService::normalizeUrl($dep->favicon_url),
+                'primary_color' => $dep->effectivePrimaryColor(),
+                'timezone' => $dep->settings['timezone'] ?? 'Asia/Jakarta',
+                'default_locale' => $dep->settings['default_locale'] ?? 'id',
+                'support_contact' => $dep->settings['support_contact'] ?? '',
+                'footer_text' => $dep->settings['footer_text'] ?? '',
+                'can_customize_branding' => $gate->hasFeature('custom_branding', $depId, $user),
+                'can_customize_theme' => $gate->hasFeature('custom_theme_color', $depId, $user),
+            ] : null,
+            'subscriptionSummary' => $depId ? $gate->summary($depId, true) : null,
         ]);
     }
 }

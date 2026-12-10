@@ -23,6 +23,10 @@ return Application::configure(basePath: dirname(__DIR__))
             'rbac' => CheckRbacAccess::class,
         ]);
 
+        $middleware->validateCsrfTokens(except: [
+            'webhooks/payment/*',
+        ]);
+
         $middleware->redirectGuestsTo('/signin');
         $middleware->redirectUsersTo('/');
     })

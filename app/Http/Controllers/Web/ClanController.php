@@ -263,6 +263,12 @@ class ClanController extends Controller
 
     public function storePlayer(Request $request)
     {
+        $quota = app(\App\Services\Subscription\SubscriptionGateService::class)
+            ->checkQuota('clan_members', null, $request->user());
+        if (!$quota['allowed']) {
+            return back()->with('error', $quota['message']);
+        }
+
         $validated = $request->validate([
             'player_id' => ['required', 'string', 'max:64'],
             'discord_user_id' => ['nullable', 'string', 'max:64'],

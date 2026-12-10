@@ -17,11 +17,15 @@ const AppSidebar: React.FC = () => {
                 allowed_menus?: string[];
             } | null;
         };
-        departemen?: { current: { code: string; name: string } | null };
+        departemen?: { current: { code: string; name: string; brand_name?: string; logo_url?: string | null; primary_color?: string } | null };
+        branding?: { brand_name: string; logo_url?: string | null; primary_color?: string };
+        subscription?: { status: string; plan?: { name: string } } | null;
     }>();
 
     const currentPath = url.split('?')[0];
     const currentDep = props.departemen?.current;
+    const branding = props.branding;
+    const subInfo = props.subscription;
     const isSuperAdmin = !!props.auth?.user?.is_superadmin;
     const allowedMenus = props.auth?.user?.allowed_menus ?? [];
 
@@ -139,18 +143,33 @@ const AppSidebar: React.FC = () => {
             {/* Header: Logo + Collapse Toggle */}
             <div className="h-16 flex items-center justify-between px-4 border-b border-slate-800/80 shrink-0">
                 <Link href="/" prefetch cacheFor="30s" onClick={closeMobileSidebar} className="flex items-center min-w-0">
-                    <div className="h-8 w-8 rounded-lg bg-[#435ebe] text-white font-bold flex items-center justify-center shrink-0 shadow-sm text-sm">
-                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
-                        </svg>
-                    </div>
+                    {branding?.logo_url ? (
+                        <img
+                            src={branding.logo_url}
+                            alt={branding.brand_name || 'Logo'}
+                            className="h-8 w-8 rounded-lg object-cover shrink-0 shadow-sm bg-white/10 ring-1 ring-white/15"
+                        />
+                    ) : (
+                        <div
+                            className="h-8 w-8 rounded-lg text-white font-bold flex items-center justify-center shrink-0 shadow-sm text-sm"
+                            style={{ backgroundColor: branding?.primary_color || '#435ebe' }}
+                        >
+                            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                            </svg>
+                        </div>
+                    )}
                     {!effectiveCollapsed && (
                         <div className="ml-3 min-w-0">
                             <span className="font-semibold text-white whitespace-nowrap block text-sm leading-tight truncate">
-                                {currentDep?.code || 'ARIES'} Command
+                                {branding?.brand_name || `${currentDep?.code || 'ARIES'} Command`}
                             </span>
                             <span className="text-[11px] text-slate-400 block truncate">
-                                {isSuperAdmin ? 'Super Admin' : currentDep?.name || 'Admin Panel'}
+                                {isSuperAdmin
+                                    ? 'Super Admin'
+                                    : subInfo?.plan?.name
+                                    ? `${currentDep?.name || 'Client'} • ${subInfo.plan.name}`
+                                    : currentDep?.name || 'Admin Panel'}
                             </span>
                         </div>
                     )}

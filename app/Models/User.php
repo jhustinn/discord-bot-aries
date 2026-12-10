@@ -19,6 +19,7 @@ class User extends Authenticatable
     /** Menus accessible ONLY to Super Admin (cross-departemen & client management) */
     public const SUPERADMIN_ONLY_MENUS = [
         'departemen',
+        'subscriptions',
     ];
 
     /** Menus available inside a departemen for Admin Departemen (configurable per account) */
@@ -36,6 +37,7 @@ class User extends Authenticatable
         'teams',
         'wars',
         'seasons',
+        'billing',
         'settings',
     ];
 
@@ -53,6 +55,7 @@ class User extends Authenticatable
         'teams' => ['label' => 'Clan Teams', 'group' => 'Clan Operations'],
         'wars' => ['label' => 'Clan Wars', 'group' => 'Clan Operations'],
         'seasons' => ['label' => 'Seasons & Ranks', 'group' => 'Clan Operations'],
+        'billing' => ['label' => 'Billing & Subscription', 'group' => 'System'],
         'settings' => ['label' => 'Settings', 'group' => 'System'],
     ];
 

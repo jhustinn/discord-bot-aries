@@ -360,6 +360,14 @@ class BotMonitorController extends Controller
     {
         $validated = $this->validateCommand($request);
 
+        if (!str_starts_with($validated['handler_type'], 'builtin:')) {
+            $quota = app(\App\Services\Subscription\SubscriptionGateService::class)
+                ->checkQuota('custom_commands', null, $request->user());
+            if (!$quota['allowed']) {
+                return back()->with('error', $quota['message']);
+            }
+        }
+
         $name = $this->sanitizeCommandName($validated['name']);
         if ($name === '') {
             return back()->withErrors(['name' => 'Nama command harus terdiri dari huruf kecil, angka, - atau _.']);
@@ -456,6 +464,12 @@ class BotMonitorController extends Controller
 
     public function storeBot(Request $request, BotConfigService $botConfig, DiscordRestService $discord)
     {
+        $quota = app(\App\Services\Subscription\SubscriptionGateService::class)
+            ->checkQuota('bots', null, $request->user());
+        if (!$quota['allowed']) {
+            return back()->with('error', $quota['message']);
+        }
+
         $validated = $request->validate([
             'label' => ['nullable', 'string', 'min:2', 'max:120'],
             'discord_token' => ['nullable', 'string', 'max:255'],
@@ -777,6 +791,12 @@ class BotMonitorController extends Controller
 
     public function assignServer(Request $request, BotConfigService $botConfig, DiscordRestService $discord)
     {
+        $quota = app(\App\Services\Subscription\SubscriptionGateService::class)
+            ->checkQuota('servers', null, $request->user());
+        if (!$quota['allowed']) {
+            return back()->with('error', $quota['message']);
+        }
+
         $validated = $request->validate([
             'guild_id' => ['required', 'string', 'max:255'],
             'server_name' => ['nullable', 'string', 'max:255'],

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Web\AuthController;
+use App\Http\Controllers\Web\BillingController;
 use App\Http\Controllers\Web\BotMonitorController;
 use App\Http\Controllers\Web\ClanController;
 use App\Http\Controllers\Web\DashboardController;
@@ -8,8 +9,10 @@ use App\Http\Controllers\Web\DepartemenController;
 use App\Http\Controllers\Web\DiscordManagementController;
 use App\Http\Controllers\Web\LocaleController;
 use App\Http\Controllers\Web\RoleController;
+use App\Http\Controllers\Web\SubscriptionPlanController;
 use App\Http\Controllers\Web\TicketController;
 use App\Http\Controllers\Web\UserController;
+use App\Http\Controllers\Webhook\PaymentWebhookController;
 use App\Services\MediaStorageService;
 use Illuminate\Support\Facades\Route;
 
@@ -43,6 +46,12 @@ Route::get('/storage/v1/object/public/{path}', function (string $path) {
 // ─── Language Switcher (Public & Authenticated) ─────────────────────────────
 Route::post('/locale', [LocaleController::class, 'update'])->name('locale.update');
 
+// ─── Payment Gateway Webhooks (CSRF-Exempt, Signature-Verified) ──────────────
+Route::post('/webhooks/payment/lemonsqueezy', [PaymentWebhookController::class, 'lemonSqueezy'])
+    ->name('webhooks.payment.lemonsqueezy');
+Route::post('/webhooks/payment/midtrans', [PaymentWebhookController::class, 'midtrans'])
+    ->name('webhooks.payment.midtrans');
+
 // ─── Public Routes (Auth & Ticket Transcript) ───────────────────────────────
 Route::middleware('guest')->group(function () {
     Route::get('/signin', [AuthController::class, 'showLogin'])->name('login');
@@ -56,13 +65,31 @@ Route::get('/transcript/{ticketId}/raw', [TicketController::class, 'downloadTran
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
-    // ─── SUPER ADMIN ONLY (Global Multi-Client Management) ──────────────────
+    // ─── SUPER ADMIN ONLY (Global Multi-Client & Subscription Plans) ────────
     Route::middleware('rbac:superadmin')->group(function () {
         Route::get('/departemen', [DepartemenController::class, 'index'])->name('departemen.index');
         Route::post('/departemen', [DepartemenController::class, 'store'])->name('departemen.store');
         Route::post('/departemen/switch', [DepartemenController::class, 'switch'])->name('departemen.switch');
+        Route::post('/departemen/{id}', [DepartemenController::class, 'update'])->name('departemen.update.post');
         Route::put('/departemen/{id}', [DepartemenController::class, 'update'])->name('departemen.update');
+        Route::post('/departemen/{id}/subscription', [DepartemenController::class, 'updateSubscription'])->name('departemen.subscription');
         Route::delete('/departemen/{id}', [DepartemenController::class, 'destroy'])->name('departemen.destroy');
+
+        Route::get('/subscriptions', [SubscriptionPlanController::class, 'index'])->name('subscriptions.index');
+        Route::post('/subscriptions/plans', [SubscriptionPlanController::class, 'store'])->name('subscriptions.plans.store');
+        Route::put('/subscriptions/plans/{id}', [SubscriptionPlanController::class, 'update'])->name('subscriptions.plans.update');
+        Route::delete('/subscriptions/plans/{id}', [SubscriptionPlanController::class, 'destroy'])->name('subscriptions.plans.destroy');
+        Route::post('/subscriptions/payment-settings', [SubscriptionPlanController::class, 'savePaymentSettings'])->name('subscriptions.payment-settings');
+        Route::post('/subscriptions/invoices/{invoiceId}/approve', [SubscriptionPlanController::class, 'approveInvoice'])->name('subscriptions.invoices.approve');
+        Route::post('/subscriptions/invoices/{invoiceId}/cancel', [SubscriptionPlanController::class, 'cancelInvoice'])->name('subscriptions.invoices.cancel');
+    });
+
+    // ─── BILLING & SUBSCRIPTION (Always Accessible for Renewals) ────────────
+    Route::middleware('rbac:menu,billing')->group(function () {
+        Route::get('/billing', [BillingController::class, 'index'])->name('billing.index');
+        Route::post('/billing/checkout', [BillingController::class, 'checkout'])->name('billing.checkout');
+        Route::get('/billing/sandbox/{invoiceId}', [BillingController::class, 'sandboxPage'])->name('billing.sandbox');
+        Route::post('/billing/sandbox/{invoiceId}/complete', [BillingController::class, 'sandboxComplete'])->name('billing.sandbox.complete');
     });
 
     // Legacy redirects
@@ -200,9 +227,10 @@ Route::middleware('auth')->group(function () {
     });
 
     // ─── SYSTEM SETTINGS & NOTIFICATIONS ────────────────────────────────────
-    Route::get('/settings', [DashboardController::class, 'settings'])
-        ->middleware('rbac:menu,settings')
-        ->name('settings');
+    Route::middleware('rbac:menu,settings')->group(function () {
+        Route::get('/settings', [DashboardController::class, 'settings'])->name('settings');
+        Route::post('/settings/branding', [BillingController::class, 'updateBranding'])->name('settings.branding');
+    });
 
     Route::patch('/notifications/{id}/read', [ClanController::class, 'markNotificationRead']);
     Route::post('/notifications/mark-all-read', [ClanController::class, 'markAllNotificationsRead']);
