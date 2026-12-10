@@ -189,7 +189,7 @@ export default function ChannelsIndex({
         <AppLayout title="Channels & Chat">
             <div className="space-y-4">
                 {discordError && (
-                    <div className="p-4 rounded-2xl bg-warning-50 dark:bg-warning-500/15 border border-warning-200 dark:border-warning-500/30 flex flex-wrap items-center justify-between gap-3">
+                    <div className="p-4 rounded-lg bg-warning-50 dark:bg-warning-500/15 border border-warning-200 dark:border-warning-500/30 flex flex-wrap items-center justify-between gap-3">
                         <div className="text-sm text-warning-800 dark:text-warning-300">
                             <strong>⚠️ Info Discord:</strong> {discordError}
                         </div>
@@ -212,7 +212,7 @@ export default function ChannelsIndex({
 
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 h-[calc(100vh-150px)]">
                     {/* Channels Sidebar */}
-                    <div className="lg:col-span-3 rounded-2xl bg-white dark:bg-white/[0.03] border border-gray-200 dark:border-gray-800 flex flex-col overflow-hidden">
+                    <div className="lg:col-span-3 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 flex flex-col overflow-hidden">
                         <div className="p-3.5 border-b border-gray-100 dark:border-gray-800 space-y-2.5">
                             <div className="flex items-center justify-between">
                                 <h2 className="font-bold text-sm text-gray-900 dark:text-white">
@@ -282,10 +282,10 @@ export default function ChannelsIndex({
                                                 <button
                                                     key={c.id}
                                                     onClick={() => selectChannel(c.id)}
-                                                    className={`w-full text-left px-3 py-1.5 rounded-xl text-sm flex items-center gap-2 transition-colors ${
+                                                    className={`w-full text-left px-3 py-1.5 rounded-lg text-sm flex items-center gap-2 transition-colors ${
                                                         c.id === activeChannelId
                                                             ? 'bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400 font-semibold'
-                                                            : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5'
+                                                            : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'
                                                     }`}
                                                 >
                                                     <span className="text-gray-400 text-xs w-4 text-center">{icon}</span>
@@ -300,7 +300,7 @@ export default function ChannelsIndex({
                     </div>
 
                     {/* Live Chat Area */}
-                    <div className="lg:col-span-9 rounded-2xl bg-white dark:bg-white/[0.03] border border-gray-200 dark:border-gray-800 flex flex-col overflow-hidden">
+                    <div className="lg:col-span-9 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 flex flex-col overflow-hidden">
                         <div className="p-4 border-b border-gray-100 dark:border-gray-800 flex flex-wrap items-center justify-between gap-2">
                             <div>
                                 <h3 className="font-bold text-gray-900 dark:text-white">
@@ -422,13 +422,13 @@ export default function ChannelsIndex({
                                                 onChange={(e) => setEmbedTitle(e.target.value)}
                                                 placeholder="Embed Title"
                                                 required
-                                                className="flex-1 px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
+                                                className="flex-1 px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
                                             />
                                             <input
                                                 type="color"
                                                 value={embedColor}
                                                 onChange={(e) => setEmbedColor(e.target.value)}
-                                                className="w-12 h-10 rounded-xl border border-gray-200 dark:border-gray-700"
+                                                className="w-12 h-10 rounded-lg border border-gray-200 dark:border-gray-700"
                                             />
                                         </div>
                                         <div className="flex gap-2">
@@ -438,9 +438,9 @@ export default function ChannelsIndex({
                                                 onChange={(e) => setEmbedDesc(e.target.value)}
                                                 placeholder="Embed Description..."
                                                 required
-                                                className="flex-1 px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
+                                                className="flex-1 px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
                                             />
-                                            <button type="submit" className="px-5 py-2 rounded-xl bg-brand-500 text-white text-sm font-semibold">
+                                            <button type="submit" className="px-5 py-2 rounded-lg bg-brand-500 text-white text-sm font-semibold">
                                                 Send Embed
                                             </button>
                                         </div>
@@ -452,9 +452,9 @@ export default function ChannelsIndex({
                                             value={messageText}
                                             onChange={(e) => setMessageText(e.target.value)}
                                             placeholder={`Message #${activeChannel.name}...`}
-                                            className="flex-1 px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                            className="flex-1 px-4 py-2.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                                         />
-                                        <button type="submit" className="px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold">
+                                        <button type="submit" className="px-5 py-2.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold">
                                             Send
                                         </button>
                                     </div>
@@ -470,7 +470,7 @@ export default function ChannelsIndex({
                     <form
                         onSubmit={handleCreateChannel}
                         onClick={(e) => e.stopPropagation()}
-                        className="w-full max-w-md rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 space-y-4"
+                        className="w-full max-w-md rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 space-y-4"
                     >
                         <h3 className="text-lg font-bold text-gray-900 dark:text-white">Create Discord Text Channel</h3>
                         <input
@@ -479,13 +479,13 @@ export default function ChannelsIndex({
                             value={newName}
                             onChange={(e) => setNewName(e.target.value)}
                             placeholder="channel-name"
-                            className="w-full px-3.5 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
+                            className="w-full px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
                         />
                         {categories.length > 0 && (
                             <select
                                 value={newParentId}
                                 onChange={(e) => setNewParentId(e.target.value)}
-                                className="w-full px-3.5 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
+                                className="w-full px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
                             >
                                 <option value="">— No Category —</option>
                                 {categories.map((cat) => (
@@ -498,11 +498,11 @@ export default function ChannelsIndex({
                             value={newTopic}
                             onChange={(e) => setNewTopic(e.target.value)}
                             placeholder="Topic (optional)"
-                            className="w-full px-3.5 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
+                            className="w-full px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
                         />
                         <div className="flex justify-end gap-2">
-                            <button type="button" onClick={() => setCreateModal(false)} className="px-4 py-2 rounded-xl border text-sm">Cancel</button>
-                            <button type="submit" className="px-4 py-2 rounded-xl bg-brand-500 text-white text-sm font-semibold">Create</button>
+                            <button type="button" onClick={() => setCreateModal(false)} className="px-4 py-2 rounded-lg border text-sm">Cancel</button>
+                            <button type="submit" className="px-4 py-2 rounded-lg bg-brand-500 text-white text-sm font-semibold">Create</button>
                         </div>
                     </form>
                 </div>

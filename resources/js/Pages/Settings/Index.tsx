@@ -52,7 +52,7 @@ export default function SettingsIndex({ botConfig }: Props) {
                     </p>
                 </div>
 
-                <div className="p-6 rounded-2xl bg-white dark:bg-white/[0.03] border border-gray-200 dark:border-gray-800">
+                <div className="p-6 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
                     <h3 className="text-base font-semibold text-gray-900 dark:text-white mb-4">Authenticated Admin</h3>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
                         <div>
@@ -72,7 +72,7 @@ export default function SettingsIndex({ botConfig }: Props) {
                     </div>
                 </div>
 
-                <div className="p-6 rounded-2xl bg-white dark:bg-white/[0.03] border border-gray-200 dark:border-gray-800">
+                <div className="p-6 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
                     <div className="flex items-center justify-between mb-4">
                         <h3 className="text-base font-semibold text-gray-900 dark:text-white">Environment & Bot Configuration</h3>
                         <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${botConfig.discordConfigured ? 'bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-400' : 'bg-error-50 text-error-700'}`}>
@@ -91,7 +91,7 @@ export default function SettingsIndex({ botConfig }: Props) {
                                     onClick={() => copyValue(item.label, item.value)}
                                     className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800"
                                 >
-                                    {copiedKey === item.label ? 'Copied âœ“' : 'Copy'}
+                                    {copiedKey === item.label ? 'Copied ✓' : 'Copy'}
                                 </button>
                             </div>
                         ))}

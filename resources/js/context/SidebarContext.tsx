@@ -1,16 +1,14 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 
 type SidebarContextType = {
+    isCollapsed: boolean;
     isExpanded: boolean;
     isMobileOpen: boolean;
     isHovered: boolean;
-    activeItem: string | null;
-    openSubmenu: string | null;
     toggleSidebar: () => void;
     toggleMobileSidebar: () => void;
-    setIsHovered: (isHovered: boolean) => void;
-    setActiveItem: (item: string | null) => void;
-    toggleSubmenu: (item: string) => void;
+    closeMobileSidebar: () => void;
+    setIsHovered: (v: boolean) => void;
 };
 
 const SidebarContext = createContext<SidebarContextType | undefined>(undefined);
@@ -24,43 +22,47 @@ export const useSidebar = () => {
 };
 
 export const SidebarProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-    const [isExpanded, setIsExpanded] = useState(true);
+    const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
+        if (typeof window === 'undefined') return false;
+        return localStorage.getItem('sidebar_collapsed') === '1';
+    });
     const [isMobileOpen, setIsMobileOpen] = useState(false);
-    const [isMobile, setIsMobile] = useState(false);
     const [isHovered, setIsHovered] = useState(false);
-    const [activeItem, setActiveItem] = useState<string | null>(null);
-    const [openSubmenu, setOpenSubmenu] = useState<string | null>(null);
 
     useEffect(() => {
         const handleResize = () => {
-            const mobile = window.innerWidth < 1024;
-            setIsMobile(mobile);
-            if (!mobile) {
+            if (window.innerWidth >= 768) {
                 setIsMobileOpen(false);
             }
         };
-        handleResize();
         window.addEventListener('resize', handleResize);
         return () => window.removeEventListener('resize', handleResize);
     }, []);
 
-    const toggleSidebar = () => setIsExpanded((prev) => !prev);
+    const toggleSidebar = () => {
+        setIsCollapsed((prev) => {
+            const next = !prev;
+            if (typeof window !== 'undefined') {
+                localStorage.setItem('sidebar_collapsed', next ? '1' : '0');
+            }
+            return next;
+        });
+    };
+
     const toggleMobileSidebar = () => setIsMobileOpen((prev) => !prev);
-    const toggleSubmenu = (item: string) => setOpenSubmenu((prev) => (prev === item ? null : item));
+    const closeMobileSidebar = () => setIsMobileOpen(false);
 
     return (
         <SidebarContext.Provider
             value={{
-                isExpanded: isMobile ? false : isExpanded,
+                isCollapsed,
+                isExpanded: !isCollapsed,
                 isMobileOpen,
                 isHovered,
-                activeItem,
-                openSubmenu,
                 toggleSidebar,
                 toggleMobileSidebar,
+                closeMobileSidebar,
                 setIsHovered,
-                setActiveItem,
-                toggleSubmenu,
             }}
         >
             {children}

@@ -21,15 +21,19 @@ export default function NotificationDropdown() {
     }, []);
 
     const handleMarkRead = (id: string, link?: string | null) => {
-        router.patch(`/notifications/${id}/read`, {}, {
-            preserveScroll: true,
-            onSuccess: () => {
-                if (link) {
-                    setIsOpen(false);
-                    router.visit(link);
-                }
-            },
-        });
+        router.patch(
+            `/notifications/${id}/read`,
+            {},
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    if (link) {
+                        setIsOpen(false);
+                        router.visit(link);
+                    }
+                },
+            }
+        );
     };
 
     const handleMarkAllRead = () => {
@@ -48,78 +52,119 @@ export default function NotificationDropdown() {
     return (
         <div className="relative" ref={ref}>
             <button
+                type="button"
                 onClick={() => setIsOpen((o) => !o)}
-                className="relative flex items-center justify-center text-gray-500 transition-colors bg-white border border-gray-200 rounded-full h-11 w-11 hover:bg-gray-100 hover:text-gray-700 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white"
-                title="Notifications"
+                className="relative p-2 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors focus:outline-none"
+                title="Notifikasi"
+                aria-label="Notifikasi"
             >
+                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+                    <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0"
+                    />
+                </svg>
+
                 {unreadCount > 0 && (
-                    <span className="absolute -top-0.5 -right-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-error-500 px-1 text-[10px] font-bold text-white">
+                    <span className="absolute top-1 right-1 flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-bold text-white bg-red-500 rounded-full border-2 border-white dark:border-gray-900">
                         {unreadCount > 99 ? '99+' : unreadCount}
                     </span>
                 )}
-                <svg className="fill-current" width="20" height="20" viewBox="0 0 20 20">
-                    <path
-                        fillRule="evenodd"
-                        clipRule="evenodd"
-                        d="M10.75 2.29248C10.75 1.87827 10.4143 1.54248 10 1.54248C9.58583 1.54248 9.25004 1.87827 9.25004 2.29248V2.83613C6.08266 3.20733 3.62504 5.9004 3.62504 9.16748V14.4591H3.33337C2.91916 14.4591 2.58337 14.7949 2.58337 15.2091C2.58337 15.6234 2.91916 15.9591 3.33337 15.9591H4.37504H15.625H16.6667C17.0809 15.9591 17.4167 15.6234 17.4167 15.2091C17.4167 14.7949 17.0809 14.4591 16.6667 14.4591H16.375V9.16748C16.375 5.9004 13.9174 3.20733 10.75 2.83613V2.29248ZM14.875 14.4591V9.16748C14.875 6.47509 12.6924 4.29248 10 4.29248C7.30765 4.29248 5.12504 6.47509 5.12504 9.16748V14.4591H14.875ZM8.00004 17.7085C8.00004 18.1228 8.33583 18.4585 8.75004 18.4585H11.25C11.6643 18.4585 12 18.1228 12 17.7085C12 17.2943 11.6643 16.9585 11.25 16.9585H8.75004C8.33583 16.9585 8.00004 17.2943 8.00004 17.7085Z"
-                    />
-                </svg>
             </button>
 
             {isOpen && (
-                <div className="absolute right-0 mt-3 w-80 sm:w-96 rounded-2xl border border-gray-200 bg-white p-3 shadow-theme-lg dark:border-gray-800 dark:bg-gray-dark z-50">
-                    <div className="flex items-center justify-between pb-3 mb-2 border-b border-gray-100 dark:border-gray-800">
-                        <h5 className="text-base font-semibold text-gray-800 dark:text-gray-200">
-                            Notifications {unreadCount > 0 && `(${unreadCount})`}
-                        </h5>
-                        <div className="flex items-center gap-2 text-xs">
+                <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl shadow-xl z-50 overflow-hidden flex flex-col max-h-[480px]">
+                    <div className="px-4 py-3 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between shrink-0 bg-gray-50/60 dark:bg-gray-800/30">
+                        <div className="flex items-center gap-2">
+                            <span className="text-sm font-semibold text-gray-900 dark:text-white">Notifikasi</span>
                             {unreadCount > 0 && (
-                                <button onClick={handleMarkAllRead} className="text-brand-500 hover:underline font-medium">
-                                    Mark all read
+                                <span className="px-2 py-0.5 text-xs font-semibold bg-red-100 text-red-600 dark:bg-red-900/40 dark:text-red-400 rounded-full">
+                                    {unreadCount} baru
+                                </span>
+                            )}
+                        </div>
+                        <div className="flex items-center gap-2.5 text-xs">
+                            {unreadCount > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={handleMarkAllRead}
+                                    className="text-[#435ebe] dark:text-blue-400 hover:underline font-medium"
+                                >
+                                    Tandai dibaca
                                 </button>
                             )}
-                            <button onClick={handleClearRead} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
-                                Clear read
+                            <button
+                                type="button"
+                                onClick={handleClearRead}
+                                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                            >
+                                Bersihkan
                             </button>
                         </div>
                     </div>
 
-                    <div className="max-h-96 overflow-y-auto custom-scrollbar space-y-1">
+                    <div className="overflow-y-auto divide-y divide-gray-100 dark:divide-gray-800/60 flex-1 custom-scrollbar">
                         {items.length === 0 ? (
-                            <p className="py-8 text-center text-sm text-gray-400">No notifications yet.</p>
+                            <div className="p-8 text-center">
+                                <div className="w-10 h-10 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center mx-auto mb-2 text-gray-400">
+                                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+                                        <path
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                            d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0"
+                                        />
+                                    </svg>
+                                </div>
+                                <p className="text-sm font-medium text-gray-600 dark:text-gray-300">Tidak ada notifikasi</p>
+                                <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">Semua notifikasi sudah Anda baca</p>
+                            </div>
                         ) : (
                             items.map((n) => (
                                 <div
                                     key={n.id}
                                     onClick={() => handleMarkRead(n.id, n.link)}
-                                    className={`group flex items-start gap-3 p-2.5 rounded-xl cursor-pointer transition-colors ${
-                                        n.is_read
-                                            ? 'hover:bg-gray-50 dark:hover:bg-white/5 opacity-75'
-                                            : 'bg-brand-50/50 dark:bg-brand-500/10 hover:bg-brand-50 dark:hover:bg-brand-500/20'
+                                    className={`p-3.5 hover:bg-gray-50 dark:hover:bg-gray-800/50 cursor-pointer transition-colors flex items-start gap-3 group ${
+                                        !n.is_read ? 'bg-blue-50/40 dark:bg-blue-900/10' : ''
                                     }`}
                                 >
-                                    <div className="flex-shrink-0 w-9 h-9 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center text-base">
-                                        {n.icon || '🔔'}
+                                    <div className="pt-1 shrink-0">
+                                        <span
+                                            className={`block w-2 h-2 rounded-full ${
+                                                n.is_read
+                                                    ? 'bg-transparent'
+                                                    : 'bg-[#435ebe] ring-4 ring-[#435ebe]/15'
+                                            }`}
+                                        />
                                     </div>
                                     <div className="flex-1 min-w-0">
-                                        <p className="text-sm font-medium text-gray-800 dark:text-white/90 truncate">
+                                        <h4
+                                            className={`text-xs truncate ${
+                                                n.is_read
+                                                    ? 'font-medium text-gray-700 dark:text-gray-300'
+                                                    : 'font-semibold text-gray-900 dark:text-white'
+                                            }`}
+                                        >
                                             {n.title}
-                                        </p>
-                                        <p className="text-xs text-gray-500 dark:text-gray-400 line-clamp-2">
+                                        </h4>
+                                        <p className="text-xs text-gray-500 dark:text-gray-400 line-clamp-2 mt-0.5 leading-relaxed">
                                             {n.message}
                                         </p>
                                         {n.created_at && (
-                                            <p className="text-[11px] text-gray-400 mt-1">
-                                                {new Date(n.created_at).toLocaleString()}
+                                            <p className="text-[10px] text-gray-400 mt-1">
+                                                {new Date(n.created_at).toLocaleString('id-ID')}
                                             </p>
                                         )}
                                     </div>
                                     <button
+                                        type="button"
                                         onClick={(e) => handleDelete(e, n.id)}
-                                        className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-error-500 p-1 text-xs"
-                                        title="Delete"
+                                        className="opacity-0 group-hover:opacity-100 p-1 text-gray-400 hover:text-red-500 rounded transition-opacity"
+                                        title="Hapus"
                                     >
-                                        ✕
+                                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                                        </svg>
                                     </button>
                                 </div>
                             ))

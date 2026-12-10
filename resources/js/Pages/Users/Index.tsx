@@ -296,7 +296,7 @@ export default function UsersIndex({
     const renderMenuChecklist = (form: typeof createForm) => {
         if (isRoleSuperAdmin(form.data.auth_roles_id)) {
             return (
-                <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-xs text-red-700 dark:text-red-300">
+                <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-xs text-red-700 dark:text-red-300">
                     Role <strong>Super Admin</strong> otomatis memiliki akses penuh ke <strong>semua departemen</strong>,{' '}
                     <strong>semua data</strong>, dan <strong>semua menu</strong>.
                 </div>
@@ -328,7 +328,7 @@ export default function UsersIndex({
                         </button>
                     </div>
                 </div>
-                <div className="max-h-48 overflow-y-auto p-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50 space-y-3">
+                <div className="max-h-48 overflow-y-auto p-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 space-y-3">
                     {groups.map((grp) => (
                         <div key={grp}>
                             <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 mb-1.5">
@@ -382,18 +382,18 @@ export default function UsersIndex({
                     </div>
                     <button
                         onClick={openCreateModal}
-                        className="px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold shadow-sm transition-colors"
+                        className="px-4 py-2.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold shadow-sm transition-colors"
                     >
                         + Tambah User
                     </button>
                 </div>
 
                 {/* Filter & Tabs Bar */}
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white dark:bg-gray-900 p-4 rounded-2xl border border-gray-200 dark:border-gray-800">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white dark:bg-gray-900 p-4 rounded-lg border border-gray-200 dark:border-gray-800">
                     <div className="flex items-center gap-2">
                         <button
                             onClick={() => setActiveTab('web')}
-                            className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors ${
+                            className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
                                 activeTab === 'web'
                                     ? 'bg-brand-500 text-white'
                                     : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
@@ -403,7 +403,7 @@ export default function UsersIndex({
                         </button>
                         <button
                             onClick={() => setActiveTab('discord')}
-                            className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors ${
+                            className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
                                 activeTab === 'discord'
                                     ? 'bg-brand-500 text-white'
                                     : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
@@ -433,14 +433,14 @@ export default function UsersIndex({
                             placeholder="Cari nama, email, atau role..."
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
-                            className="px-3.5 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs text-gray-900 dark:text-white w-full sm:w-60 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                            className="px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs text-gray-900 dark:text-white w-full sm:w-60 focus:outline-none focus:ring-2 focus:ring-brand-500"
                         />
                     </div>
                 </div>
 
                 {/* Tab 1: Web Panel Users */}
                 {activeTab === 'web' && (
-                    <div className="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 overflow-hidden">
+                    <div className="rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 overflow-hidden">
                         <div className="overflow-x-auto">
                             <table className="w-full text-left text-sm">
                                 <thead className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-xs uppercase text-gray-500 dark:text-gray-400">
@@ -554,7 +554,7 @@ export default function UsersIndex({
 
                 {/* Tab 2: Discord Users Directory */}
                 {activeTab === 'discord' && (
-                    <div className="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 overflow-hidden">
+                    <div className="rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 overflow-hidden">
                         <div className="overflow-x-auto">
                             <table className="w-full text-left text-sm">
                                 <thead className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-xs uppercase text-gray-500 dark:text-gray-400">
@@ -600,7 +600,7 @@ export default function UsersIndex({
             {/* Create User Modal */}
             {showCreate && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
-                    <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 shadow-xl my-8">
+                    <div className="w-full max-w-lg rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 shadow-xl my-8">
                         <h2 className="text-lg font-bold text-gray-900 dark:text-white">Tambah User Baru</h2>
                         <form onSubmit={submitCreate} className="space-y-4 mt-4">
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -614,7 +614,7 @@ export default function UsersIndex({
                                         placeholder="Nama user"
                                         value={createForm.data.name}
                                         onChange={(e) => createForm.setData('name', e.target.value)}
-                                        className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                        className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                                     />
                                 </div>
                                 <div>
@@ -627,7 +627,7 @@ export default function UsersIndex({
                                         placeholder="user@aries.com"
                                         value={createForm.data.email}
                                         onChange={(e) => createForm.setData('email', e.target.value)}
-                                        className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                        className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                                     />
                                     {createForm.errors.email && (
                                         <p className="text-xs text-error-500 mt-1">{createForm.errors.email}</p>
@@ -646,7 +646,7 @@ export default function UsersIndex({
                                     placeholder="Minimal 6 karakter"
                                     value={createForm.data.password}
                                     onChange={(e) => createForm.setData('password', e.target.value)}
-                                    className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                    className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                                 />
                             </div>
 
@@ -704,7 +704,7 @@ export default function UsersIndex({
             {/* Edit User Modal */}
             {editing && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
-                    <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 shadow-xl my-8">
+                    <div className="w-full max-w-lg rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 shadow-xl my-8">
                         <h2 className="text-lg font-bold text-gray-900 dark:text-white">
                             Edit User: {editing.name}
                         </h2>
@@ -719,7 +719,7 @@ export default function UsersIndex({
                                         required
                                         value={editForm.data.name}
                                         onChange={(e) => editForm.setData('name', e.target.value)}
-                                        className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                        className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                                     />
                                 </div>
                                 <div>
@@ -731,7 +731,7 @@ export default function UsersIndex({
                                         required
                                         value={editForm.data.email}
                                         onChange={(e) => editForm.setData('email', e.target.value)}
-                                        className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                        className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                                     />
                                 </div>
                             </div>
@@ -746,7 +746,7 @@ export default function UsersIndex({
                                     placeholder="Kosongkan jika tidak ganti"
                                     value={editForm.data.password}
                                     onChange={(e) => editForm.setData('password', e.target.value)}
-                                    className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                    className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                                 />
                             </div>
 

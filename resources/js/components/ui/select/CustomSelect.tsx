@@ -304,7 +304,7 @@ export function CustomSelect<T = string>({
     <div className={`relative w-full ${className}`} ref={containerRef} onKeyDown={handleKeyDown}>
       {/* Optional Label */}
       {label && (
-        <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1.5">
+        <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1.5">
           {label}
         </label>
       )}
@@ -313,14 +313,14 @@ export function CustomSelect<T = string>({
       <div
         tabIndex={disabled ? -1 : 0}
         onClick={toggleDropdown}
-        className={`w-full ${sizeStyles[size]} rounded-xl border flex items-center justify-between gap-2.5 transition-all select-none cursor-pointer outline-none shadow-xs ${
+        className={`w-full ${sizeStyles[size]} rounded-lg border flex items-center justify-between gap-2.5 transition-all select-none cursor-pointer outline-none ${
           disabled
             ? 'bg-gray-100 dark:bg-gray-800/60 border-gray-200 dark:border-gray-800 text-gray-400 dark:text-gray-500 cursor-not-allowed'
             : isOpen
-            ? 'bg-white dark:bg-gray-900 border-blue-500 ring-2 ring-blue-500/20 shadow-md text-gray-900 dark:text-white'
+            ? 'bg-white dark:bg-gray-800 border-[#435ebe] ring-2 ring-[#435ebe]/20 text-gray-900 dark:text-white'
             : error
-            ? 'bg-white dark:bg-gray-900 border-red-500 ring-1 ring-red-500/20 text-gray-900 dark:text-white'
-            : 'bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700/80 hover:border-gray-300 dark:hover:border-gray-600 text-gray-900 dark:text-white'
+            ? 'bg-white dark:bg-gray-800 border-red-500 ring-1 ring-red-500/20 text-gray-900 dark:text-white'
+            : 'bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-700 hover:border-gray-400 dark:hover:border-gray-600 text-gray-900 dark:text-white'
         }`}
       >
         {/* Selected Value(s) or Custom Value Render */}
@@ -436,15 +436,17 @@ export function CustomSelect<T = string>({
       {isOpen && (
         <div
           className={`absolute left-0 right-0 z-[999999] ${
-            openUpward ? 'bottom-full mb-2' : 'top-full mt-2'
-          } bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 flex flex-col ${dropdownClassName}`}
+            openUpward ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
+          } bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg shadow-xl overflow-hidden flex flex-col ${dropdownClassName}`}
           style={{ minWidth: '100%' }}
         >
           {/* Optional Search Input */}
           {isSearchable && (
             <div className="p-2.5 border-b border-gray-100 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-800/40">
               <div className="relative flex items-center">
-                <span className="absolute left-3 text-gray-400 text-xs">🔍</span>
+                <svg className="absolute left-2.5 w-3.5 h-3.5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
                 <input
                   ref={searchInputRef}
                   type="text"
@@ -454,7 +456,7 @@ export function CustomSelect<T = string>({
                     setSearch(e.target.value);
                     setHighlightedIndex(0);
                   }}
-                  className="w-full pl-8 pr-7 py-1.5 text-xs bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full pl-8 pr-7 py-1.5 text-xs bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-lg text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#435ebe]"
                 />
                 {search && (
                   <button
@@ -532,11 +534,11 @@ export function CustomSelect<T = string>({
                     data-select-item
                     onClick={e => handleSelectOption(opt, e)}
                     onMouseEnter={() => !opt.disabled && setHighlightedIndex(index)}
-                    className={`p-2.5 rounded-xl flex items-center justify-between gap-3 transition-all ${
+                    className={`p-2 rounded-lg flex items-center justify-between gap-3 transition-all ${
                       opt.disabled
                         ? 'opacity-40 bg-gray-50/50 dark:bg-gray-800/20 cursor-not-allowed text-gray-400'
                         : isSelected
-                        ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-900 dark:text-blue-100 font-semibold cursor-pointer'
+                        ? 'bg-[#435ebe]/10 dark:bg-[#435ebe]/20 text-[#435ebe] dark:text-blue-300 font-semibold cursor-pointer'
                         : isHighlighted
                         ? 'bg-gray-100 dark:bg-gray-800/80 text-gray-900 dark:text-white cursor-pointer'
                         : 'text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800/50 cursor-pointer'
@@ -546,9 +548,9 @@ export function CustomSelect<T = string>({
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
                       {multiple && (
                         <div
-                          className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
+                          className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${
                             isSelected
-                              ? 'bg-blue-600 border-blue-600 text-white'
+                              ? 'bg-[#435ebe] border-[#435ebe] text-white'
                               : 'border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800'
                           }`}
                         >

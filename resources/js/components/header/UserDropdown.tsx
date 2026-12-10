@@ -33,86 +33,103 @@ export default function UserDropdown() {
     return (
         <div className="relative" ref={ref}>
             <button
+                type="button"
                 onClick={() => setIsOpen((o) => !o)}
-                className="flex items-center gap-2.5 text-gray-700 dark:text-gray-300"
+                className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
             >
-                <div className="w-10 h-10 rounded-full bg-brand-500 text-white font-semibold text-sm flex items-center justify-center shadow-sm">
+                <div className="w-8 h-8 rounded-full bg-[#435ebe] text-white font-semibold text-xs flex items-center justify-center shrink-0">
                     {initials}
                 </div>
-                <span className="hidden sm:block text-sm font-medium">{user?.name || 'Admin'}</span>
+                <div className="hidden sm:block text-left">
+                    <p className="text-sm font-medium text-gray-900 dark:text-white leading-tight">
+                        {user?.name || 'Admin'}
+                    </p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400 leading-tight">
+                        {user?.role_label || user?.role || 'Admin'}
+                    </p>
+                </div>
                 <svg
-                    className={`w-4 h-4 transition-transform ${isOpen ? 'rotate-180' : ''}`}
-                    viewBox="0 0 18 20"
+                    className={`w-4 h-4 text-gray-400 transition-transform ${isOpen ? 'rotate-180' : ''}`}
                     fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={1.5}
                 >
-                    <path
-                        d="M4.3125 8.65625L9 13.3437L13.6875 8.65625"
-                        stroke="currentColor"
-                        strokeWidth="1.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                    />
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
                 </svg>
             </button>
 
             {isOpen && (
-                <div className="absolute right-0 mt-3 w-64 rounded-2xl border border-gray-200 bg-white p-3 shadow-theme-lg dark:border-gray-800 dark:bg-gray-dark z-50">
-                    <div className="pb-3 mb-2 border-b border-gray-100 dark:border-gray-800">
-                        <p className="text-sm font-semibold text-gray-800 dark:text-white">{user?.name || 'Admin'}</p>
-                        <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{user?.email}</p>
-                        <span className="inline-block mt-1 px-2 py-0.5 text-[11px] font-medium rounded-full bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400">
-                            {user?.role_label || user?.role || 'Admin'}
-                        </span>
+                <div className="absolute right-0 mt-2 w-56 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg shadow-lg z-50">
+                    <div className="p-2">
+                        <div className="px-3 py-2 border-b border-gray-100 dark:border-gray-800 mb-1">
+                            <p className="text-sm font-semibold text-gray-900 dark:text-white truncate">
+                                {user?.name || 'Admin'}
+                            </p>
+                            <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{user?.email}</p>
+                        </div>
+
+                        {user?.is_superadmin && (
+                            <Link
+                                href="/departemen"
+                                onClick={() => setIsOpen(false)}
+                                className="flex items-center gap-2 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg"
+                            >
+                                <svg className="w-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                                </svg>
+                                Clients / Departemen
+                            </Link>
+                        )}
+                        {(!user?.allowed_menus || user.allowed_menus.includes('users')) && (
+                            <Link
+                                href="/users"
+                                onClick={() => setIsOpen(false)}
+                                className="flex items-center gap-2 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg"
+                            >
+                                <svg className="w-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
+                                </svg>
+                                Users
+                            </Link>
+                        )}
+                        {(!user?.allowed_menus || user.allowed_menus.includes('bot-monitor')) && (
+                            <Link
+                                href="/bot-monitor"
+                                onClick={() => setIsOpen(false)}
+                                className="flex items-center gap-2 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg"
+                            >
+                                <svg className="w-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                                </svg>
+                                Bot Studio
+                            </Link>
+                        )}
+                        {(!user?.allowed_menus || user.allowed_menus.includes('settings')) && (
+                            <Link
+                                href="/settings"
+                                onClick={() => setIsOpen(false)}
+                                className="flex items-center gap-2 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg"
+                            >
+                                <svg className="w-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                </svg>
+                                Settings
+                            </Link>
+                        )}
+
+                        <hr className="my-1 border-gray-200 dark:border-gray-800" />
+                        <button
+                            type="button"
+                            onClick={handleLogout}
+                            className="w-full flex items-center gap-2 px-3 py-2 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
+                        >
+                            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                            </svg>
+                            Sign Out
+                        </button>
                     </div>
-
-                    {user?.is_superadmin && (
-                        <Link
-                            href="/departemen"
-                            onClick={() => setIsOpen(false)}
-                            className="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 rounded-lg hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/5"
-                        >
-                            <span>🏢</span>
-                            <span>Clients / Departemen</span>
-                        </Link>
-                    )}
-                    {(!user?.allowed_menus || user.allowed_menus.includes('users')) && (
-                        <Link
-                            href="/users"
-                            onClick={() => setIsOpen(false)}
-                            className="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 rounded-lg hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/5"
-                        >
-                            <span>👥</span>
-                            <span>Users</span>
-                        </Link>
-                    )}
-                    {(!user?.allowed_menus || user.allowed_menus.includes('settings')) && (
-                        <Link
-                            href="/settings"
-                            onClick={() => setIsOpen(false)}
-                            className="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 rounded-lg hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/5"
-                        >
-                            <span>⚙️</span>
-                            <span>System Settings</span>
-                        </Link>
-                    )}
-                    {(!user?.allowed_menus || user.allowed_menus.includes('bot-monitor')) && (
-                        <Link
-                            href="/bot-monitor"
-                            onClick={() => setIsOpen(false)}
-                            className="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 rounded-lg hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/5"
-                        >
-                            <span>🤖</span>
-                            <span>Bot Monitor</span>
-                        </Link>
-                    )}
-
-                    <button
-                        onClick={handleLogout}
-                        className="w-full mt-2 flex items-center gap-2.5 px-3 py-2 text-sm font-medium text-error-600 rounded-lg hover:bg-error-50 dark:text-error-400 dark:hover:bg-error-500/10"
-                    >
-                        <span>🚪</span>
-                        <span>Sign Out</span>
-                    </button>
                 </div>
             )}
         </div>

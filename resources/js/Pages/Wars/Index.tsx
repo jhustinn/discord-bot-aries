@@ -63,7 +63,7 @@ export default function WarsIndex({
                         <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Clan Wars Schedule</h1>
                         <p className="text-sm text-gray-500 dark:text-gray-400">Schedule competitive wars and track clan results</p>
                     </div>
-                    <button onClick={() => setCreateModal(true)} className="px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium">
+                    <button onClick={() => setCreateModal(true)} className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium">
                         + Schedule War
                     </button>
                 </div>
@@ -73,7 +73,7 @@ export default function WarsIndex({
                         <button
                             key={st}
                             onClick={() => setStatusFilter(st)}
-                            className={`px-3 py-1.5 rounded-xl text-xs font-semibold ${
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
                                 statusFilter === st
                                     ? 'bg-brand-500 text-white'
                                     : 'bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300'
@@ -86,12 +86,12 @@ export default function WarsIndex({
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {filtered.length === 0 ? (
-                        <div className="md:col-span-2 p-12 text-center rounded-2xl bg-white dark:bg-white/[0.03] border border-gray-200 dark:border-gray-800 text-gray-400">
+                        <div className="md:col-span-2 p-12 text-center rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-gray-400">
                             No clan wars found.
                         </div>
                     ) : (
                         filtered.map((w) => (
-                            <div key={w.war_id} className="p-5 rounded-2xl bg-white dark:bg-white/[0.03] border border-gray-200 dark:border-gray-800 space-y-3">
+                            <div key={w.war_id} className="p-5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 space-y-3">
                                 <div className="flex items-start justify-between">
                                     <div>
                                         <span className="text-xs font-semibold uppercase text-brand-500">
@@ -134,7 +134,7 @@ export default function WarsIndex({
                     <form
                         onSubmit={handleCreate}
                         onClick={(e) => e.stopPropagation()}
-                        className="w-full max-w-md rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 space-y-4"
+                        className="w-full max-w-md rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 space-y-4"
                     >
                         <h3 className="text-lg font-bold text-gray-900 dark:text-white">Schedule Clan War</h3>
                         <input
@@ -143,12 +143,12 @@ export default function WarsIndex({
                             placeholder="Opponent Clan Name"
                             value={form.opponent_name}
                             onChange={(e) => setForm({ ...form, opponent_name: e.target.value })}
-                            className="w-full px-3.5 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
+                            className="w-full px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
                         />
                         <select
                             value={form.our_team_id}
                             onChange={(e) => setForm({ ...form, our_team_id: e.target.value })}
-                            className="w-full px-3.5 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
+                            className="w-full px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
                         >
                             <option value="">— Select Our Squad (Optional) —</option>
                             {teams.map((t) => (
@@ -160,7 +160,7 @@ export default function WarsIndex({
                                 type="datetime-local"
                                 value={form.scheduled_at}
                                 onChange={(e) => setForm({ ...form, scheduled_at: e.target.value })}
-                                className="px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
+                                className="px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
                             />
                             <input
                                 type="number"
@@ -168,12 +168,12 @@ export default function WarsIndex({
                                 max={10}
                                 value={form.team_size}
                                 onChange={(e) => setForm({ ...form, team_size: Number(e.target.value) })}
-                                className="px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
+                                className="px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
                             />
                         </div>
                         <div className="flex justify-end gap-2">
-                            <button type="button" onClick={() => setCreateModal(false)} className="px-4 py-2 rounded-xl border text-sm">Cancel</button>
-                            <button type="submit" className="px-4 py-2 rounded-xl bg-brand-500 text-white text-sm font-semibold">Schedule</button>
+                            <button type="button" onClick={() => setCreateModal(false)} className="px-4 py-2 rounded-lg border text-sm">Cancel</button>
+                            <button type="submit" className="px-4 py-2 rounded-lg bg-brand-500 text-white text-sm font-semibold">Schedule</button>
                         </div>
                     </form>
                 </div>

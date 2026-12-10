@@ -408,7 +408,7 @@ export default function BotMonitorIndex({
                         </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                        <label className="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs font-medium text-gray-600 dark:text-gray-300 cursor-pointer">
+                        <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs font-medium text-gray-600 dark:text-gray-300 cursor-pointer">
                             <input
                                 type="checkbox"
                                 checked={autoRefresh}
@@ -419,7 +419,7 @@ export default function BotMonitorIndex({
                         </label>
                         <button
                             onClick={() => router.reload({ only: ['botStatus', 'botLogs', 'botProfile', 'botCommands'] })}
-                            className="px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold"
+                            className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold"
                         >
                             🔄 Refresh
                         </button>
@@ -427,7 +427,7 @@ export default function BotMonitorIndex({
                 </div>
 
                 {/* Live Connection Control Banner */}
-                <div className="p-6 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 space-y-5">
+                <div className="p-6 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 space-y-5">
                     <div className="flex flex-wrap items-center justify-between gap-4">
                         <div className="flex items-center gap-4">
                             <div className="relative">
@@ -435,10 +435,10 @@ export default function BotMonitorIndex({
                                     <img
                                         src={botStatus.bot.avatar}
                                         alt="Bot"
-                                        className="w-16 h-16 rounded-2xl object-cover border border-gray-200 dark:border-gray-700"
+                                        className="w-16 h-16 rounded-lg object-cover border border-gray-200 dark:border-gray-700"
                                     />
                                 ) : (
-                                    <div className="w-16 h-16 rounded-2xl bg-brand-500/15 text-3xl flex items-center justify-center">
+                                    <div className="w-16 h-16 rounded-lg bg-brand-500/15 text-3xl flex items-center justify-center">
                                         🤖
                                     </div>
                                 )}
@@ -474,7 +474,7 @@ export default function BotMonitorIndex({
                                 <button
                                     onClick={() => runAction('connect', '/bot-monitor/connect')}
                                     disabled={busyAction !== null || !botConfig.has_discord_token}
-                                    className="px-4 py-2 rounded-xl bg-success-600 hover:bg-success-700 disabled:opacity-50 text-white text-xs font-semibold shadow-sm"
+                                    className="px-4 py-2 rounded-lg bg-success-600 hover:bg-success-700 disabled:opacity-50 text-white text-xs font-semibold shadow-sm"
                                 >
                                     {busyAction === 'connect' ? '⏳ Connecting...' : '⚡ Connect Bot'}
                                 </button>
@@ -483,14 +483,14 @@ export default function BotMonitorIndex({
                                     <button
                                         onClick={() => runAction('restart', '/bot-monitor/restart')}
                                         disabled={busyAction !== null}
-                                        className="px-3.5 py-2 rounded-xl bg-warning-500 hover:bg-warning-600 disabled:opacity-50 text-white text-xs font-semibold"
+                                        className="px-3.5 py-2 rounded-lg bg-warning-500 hover:bg-warning-600 disabled:opacity-50 text-white text-xs font-semibold"
                                     >
                                         {busyAction === 'restart' ? '⏳ Restarting...' : '🔄 Restart'}
                                     </button>
                                     <button
                                         onClick={() => runAction('disconnect', '/bot-monitor/disconnect')}
                                         disabled={busyAction !== null}
-                                        className="px-3.5 py-2 rounded-xl bg-error-600 hover:bg-error-700 disabled:opacity-50 text-white text-xs font-semibold"
+                                        className="px-3.5 py-2 rounded-lg bg-error-600 hover:bg-error-700 disabled:opacity-50 text-white text-xs font-semibold"
                                     >
                                         {busyAction === 'disconnect' ? '⏳ Stopping...' : '⏹ Disconnect'}
                                     </button>
@@ -499,40 +499,42 @@ export default function BotMonitorIndex({
                             <button
                                 onClick={() => runAction('test', '/bot-monitor/test')}
                                 disabled={busyAction !== null || !botConfig.has_discord_token}
-                                className="px-3.5 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-50 text-xs font-semibold text-gray-700 dark:text-gray-200"
+                                className="px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-50 text-xs font-semibold text-gray-700 dark:text-gray-200"
                             >
                                 {busyAction === 'test' ? '⏳ Testing...' : '🧪 Test Token'}
                             </button>
                             <button
                                 onClick={() => runAction('sync', '/bot-monitor/sync-commands')}
                                 disabled={busyAction !== null || !botConfig.has_discord_token}
-                                className="px-3.5 py-2 rounded-xl border border-brand-200 dark:border-brand-700 bg-brand-50 dark:bg-brand-500/15 hover:bg-brand-100 disabled:opacity-50 text-xs font-semibold text-brand-700 dark:text-brand-300"
+                                className="px-3.5 py-2 rounded-lg border border-brand-200 dark:border-brand-700 bg-brand-50 dark:bg-brand-500/15 hover:bg-brand-100 disabled:opacity-50 text-xs font-semibold text-brand-700 dark:text-brand-300"
                             >
                                 {busyAction === 'sync' ? '⏳ Syncing...' : '✨ Sync Slash Commands'}
                             </button>
                         </div>
                     </div>
 
-                    {/* Studio Tabs */}
-                    <div className="flex flex-wrap gap-2 pt-3 border-t border-gray-100 dark:border-gray-800">
-                        {[
-                            { key: 'monitor', label: '📡 Monitor & Console' },
-                            { key: 'profile', label: '🎨 Profil, Logo & Bio Bot' },
-                            { key: 'commands', label: `⚡ Commands & Fungsi (${botCommands.length})` },
-                            { key: 'config', label: '🔐 Token & Server Config' },
-                        ].map((tab) => (
-                            <button
-                                key={tab.key}
-                                onClick={() => setActiveTab(tab.key as ActiveTab)}
-                                className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors ${
-                                    activeTab === tab.key
-                                        ? 'bg-brand-500 text-white shadow-sm'
-                                        : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
-                                }`}
-                            >
-                                {tab.label}
-                            </button>
-                        ))}
+                    {/* Studio Tabs (SpotV3 Segmented Rail) */}
+                    <div className="pt-3 border-t border-gray-100 dark:border-gray-800">
+                        <div className="inline-flex flex-wrap gap-1 bg-gray-100 dark:bg-gray-800 p-1 rounded-lg">
+                            {[
+                                { key: 'monitor', label: '📡 Monitor & Console' },
+                                { key: 'profile', label: '🎨 Profil, Logo & Bio Bot' },
+                                { key: 'commands', label: `⚡ Commands & Fungsi (${botCommands.length})` },
+                                { key: 'config', label: '🔐 Token & Server Config' },
+                            ].map((tab) => (
+                                <button
+                                    key={tab.key}
+                                    onClick={() => setActiveTab(tab.key as ActiveTab)}
+                                    className={`px-3.5 py-2 rounded-md text-xs font-medium transition-colors ${
+                                        activeTab === tab.key
+                                            ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-sm font-semibold'
+                                            : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
+                                    }`}
+                                >
+                                    {tab.label}
+                                </button>
+                            ))}
+                        </div>
                     </div>
                 </div>
 
@@ -540,7 +542,7 @@ export default function BotMonitorIndex({
                 {activeTab === 'monitor' && (
                     <div className="space-y-6">
                         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                            <div className="p-5 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
+                            <div className="p-5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
                                 <p className="text-xs text-gray-400 uppercase font-medium">Server Terhubung</p>
                                 <p className="text-lg font-bold text-gray-900 dark:text-white mt-1 truncate">
                                     {botStatus.guild?.name || 'Belum terhubung'}
@@ -549,7 +551,7 @@ export default function BotMonitorIndex({
                                     {botStatus.guild ? `${botStatus.guild.memberCount} members • ${botStatus.guild.rolesCount} roles` : '—'}
                                 </p>
                             </div>
-                            <div className="p-5 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
+                            <div className="p-5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
                                 <p className="text-xs text-gray-400 uppercase font-medium">Channels</p>
                                 <p className="text-2xl font-bold text-gray-900 dark:text-white mt-1">
                                     {botStatus.guild?.channels.total ?? 0}
@@ -558,7 +560,7 @@ export default function BotMonitorIndex({
                                     Text: {botStatus.guild?.channels.text ?? 0} • Voice: {botStatus.guild?.channels.voice ?? 0}
                                 </p>
                             </div>
-                            <div className="p-5 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
+                            <div className="p-5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
                                 <p className="text-xs text-gray-400 uppercase font-medium">Database Live</p>
                                 <p className="text-2xl font-bold text-brand-500 mt-1">
                                     {botStatus.stats.verifiedPlayers} Members
@@ -567,7 +569,7 @@ export default function BotMonitorIndex({
                                     {botStatus.stats.activeTickets} pending tickets
                                 </p>
                             </div>
-                            <div className="p-5 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
+                            <div className="p-5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
                                 <p className="text-xs text-gray-400 uppercase font-medium">Runtime</p>
                                 <p className="text-lg font-bold text-gray-900 dark:text-white mt-1">
                                     PHP {botStatus.system.phpVersion}
@@ -579,7 +581,7 @@ export default function BotMonitorIndex({
                         </div>
 
                         {/* Live Console Logs */}
-                        <div className="p-5 rounded-2xl bg-gray-950 border border-gray-800 space-y-3">
+                        <div className="p-5 rounded-lg bg-gray-950 border border-gray-800 space-y-3">
                             <div className="flex items-center justify-between">
                                 <div>
                                     <h3 className="text-sm font-bold text-white">Live Bot Console Output</h3>
@@ -592,7 +594,7 @@ export default function BotMonitorIndex({
                                     Clear Logs
                                 </button>
                             </div>
-                            <pre className="max-h-96 overflow-y-auto p-4 rounded-xl bg-black/60 text-xs font-mono text-emerald-300 leading-relaxed whitespace-pre-wrap">
+                            <pre className="max-h-96 overflow-y-auto p-4 rounded-lg bg-black/60 text-xs font-mono text-emerald-300 leading-relaxed whitespace-pre-wrap">
                                 {botLogs.length > 0 ? botLogs.join('\n') : 'Belum ada log bot. Klik Connect Bot untuk menjalankan daemon.'}
                             </pre>
                         </div>
@@ -603,7 +605,7 @@ export default function BotMonitorIndex({
                 {activeTab === 'profile' && (
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                         {/* Live Discord Card Preview */}
-                        <div className="rounded-2xl bg-gray-900 text-white border border-gray-800 overflow-hidden shadow-lg self-start">
+                        <div className="rounded-lg bg-gray-900 text-white border border-gray-800 overflow-hidden shadow-lg self-start">
                             <div
                                 className="h-28 bg-gradient-to-r from-indigo-600 via-brand-500 to-purple-600 relative bg-cover bg-center"
                                 style={bannerPreview ? { backgroundImage: `url(${bannerPreview})` } : undefined}
@@ -652,7 +654,7 @@ export default function BotMonitorIndex({
                         {/* Edit Profile Form */}
                         <form
                             onSubmit={handleSaveProfile}
-                            className="lg:col-span-2 p-6 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 space-y-5"
+                            className="lg:col-span-2 p-6 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 space-y-5"
                         >
                             <div>
                                 <h3 className="text-lg font-bold text-gray-900 dark:text-white">
@@ -675,7 +677,7 @@ export default function BotMonitorIndex({
                                         value={profileForm.data.username}
                                         onChange={(e) => profileForm.setData('username', e.target.value)}
                                         placeholder="ARIES Bot"
-                                        className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                        className="w-full px-3.5 py-2.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                                     />
                                     <p className="text-[11px] text-gray-400 mt-1">
                                         Discord membatasi ganti username bot maks 2x per jam.
@@ -689,7 +691,7 @@ export default function BotMonitorIndex({
                                     <select
                                         value={profileForm.data.status}
                                         onChange={(e) => profileForm.setData('status', e.target.value)}
-                                        className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                        className="w-full px-3.5 py-2.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                                     >
                                         <option value="online">🟢 Online</option>
                                         <option value="idle">🟡 Idle</option>
@@ -707,7 +709,7 @@ export default function BotMonitorIndex({
                                     <select
                                         value={profileForm.data.activity_type}
                                         onChange={(e) => profileForm.setData('activity_type', e.target.value)}
-                                        className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                        className="w-full px-3.5 py-2.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                                     >
                                         <option value="watching">Watching</option>
                                         <option value="playing">Playing</option>
@@ -725,7 +727,7 @@ export default function BotMonitorIndex({
                                         value={profileForm.data.activity_text}
                                         onChange={(e) => profileForm.setData('activity_text', e.target.value)}
                                         placeholder="ARIES Clan Wars & Verification"
-                                        className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                        className="w-full px-3.5 py-2.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                                     />
                                 </div>
                             </div>
@@ -740,7 +742,7 @@ export default function BotMonitorIndex({
                                     value={profileForm.data.description}
                                     onChange={(e) => profileForm.setData('description', e.target.value)}
                                     placeholder="Official Modern Warships Clan Bot untuk verifikasi otomatis, OCR rank & battle records, serta manajemen RBAC."
-                                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                    className="w-full px-3.5 py-2.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                                 />
                                 <p className="text-[11px] text-gray-400 text-right mt-0.5">
                                     {profileForm.data.description.length} / 400
@@ -817,7 +819,7 @@ export default function BotMonitorIndex({
                                 <button
                                     type="submit"
                                     disabled={profileForm.processing}
-                                    className="px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold shadow-sm disabled:opacity-50"
+                                    className="px-5 py-2.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold shadow-sm disabled:opacity-50"
                                 >
                                     {profileForm.processing ? '⏳ Menyimpan ke Discord...' : '💾 Simpan Profil & Push ke Discord'}
                                 </button>
@@ -829,32 +831,32 @@ export default function BotMonitorIndex({
                 {/* ═════════ TAB 3: COMMANDS & FUNGSI COMMAND ═════════ */}
                 {activeTab === 'commands' && (
                     <div className="space-y-4">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-gray-900 p-4 rounded-2xl border border-gray-200 dark:border-gray-800">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-gray-900 p-4 rounded-lg border border-gray-200 dark:border-gray-800">
                             <input
                                 type="text"
                                 value={cmdSearch}
                                 onChange={(e) => setCmdSearch(e.target.value)}
                                 placeholder="Cari nama command, deskripsi, atau fungsi..."
-                                className="px-3.5 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs text-gray-900 dark:text-white w-full sm:w-80"
+                                className="px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs text-gray-900 dark:text-white w-full sm:w-80"
                             />
                             <div className="flex items-center gap-2">
                                 <button
                                     onClick={() => runAction('sync', '/bot-monitor/sync-commands')}
                                     disabled={busyAction !== null || !botConfig.has_discord_token}
-                                    className="px-3.5 py-2 rounded-xl border border-brand-200 dark:border-brand-700 bg-brand-50 dark:bg-brand-500/15 text-brand-700 dark:text-brand-300 text-xs font-semibold"
+                                    className="px-3.5 py-2 rounded-lg border border-brand-200 dark:border-brand-700 bg-brand-50 dark:bg-brand-500/15 text-brand-700 dark:text-brand-300 text-xs font-semibold"
                                 >
                                     🔄 Sync ke Discord
                                 </button>
                                 <button
                                     onClick={openCreateCommand}
-                                    className="px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold shadow-sm"
+                                    className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold shadow-sm"
                                 >
                                     + Tambah Command
                                 </button>
                             </div>
                         </div>
 
-                        <div className="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 overflow-hidden">
+                        <div className="rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 overflow-hidden">
                             <div className="overflow-x-auto">
                                 <table className="w-full text-sm text-left">
                                     <thead className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-xs uppercase text-gray-500 dark:text-gray-400">
@@ -945,7 +947,7 @@ export default function BotMonitorIndex({
 
                 {/* ═════════ TAB 4: TOKEN & SERVER CONFIG ═════════ */}
                 {activeTab === 'config' && (
-                    <div className="p-6 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 space-y-5">
+                    <div className="p-6 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 space-y-5">
                         <div>
                             <h3 className="text-lg font-bold text-gray-900 dark:text-white">
                                 Konfigurasi Token &amp; ID Server Discord (Terenkripsi)
@@ -966,12 +968,12 @@ export default function BotMonitorIndex({
                                         placeholder={botConfig.has_discord_token ? 'Kosongkan jika tidak ganti token' : 'Masukkan Discord Bot Token...'}
                                         value={configForm.data.discord_token}
                                         onChange={(e) => configForm.setData('discord_token', e.target.value)}
-                                        className="flex-1 px-3.5 py-2.5 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                        className="flex-1 px-3.5 py-2.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                                     />
                                     <button
                                         type="button"
                                         onClick={() => setShowTokenInput(!showTokenInput)}
-                                        className="px-3 rounded-xl border border-gray-200 dark:border-gray-700 text-xs"
+                                        className="px-3 rounded-lg border border-gray-200 dark:border-gray-700 text-xs"
                                     >
                                         {showTokenInput ? '🙈' : '👁️'}
                                     </button>
@@ -987,7 +989,7 @@ export default function BotMonitorIndex({
                                     placeholder="Otomatis deteksi jika dikosongkan"
                                     value={configForm.data.guild_id}
                                     onChange={(e) => configForm.setData('guild_id', e.target.value)}
-                                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                    className="w-full px-3.5 py-2.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                                 />
                             </div>
 
@@ -999,7 +1001,7 @@ export default function BotMonitorIndex({
                                     type="text"
                                     value={configForm.data.welcome_channel_id}
                                     onChange={(e) => configForm.setData('welcome_channel_id', e.target.value)}
-                                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                    className="w-full px-3.5 py-2.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                                 />
                             </div>
 
@@ -1011,7 +1013,7 @@ export default function BotMonitorIndex({
                                     type="text"
                                     value={configForm.data.verified_role_id}
                                     onChange={(e) => configForm.setData('verified_role_id', e.target.value)}
-                                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                    className="w-full px-3.5 py-2.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                                 />
                             </div>
 
@@ -1023,7 +1025,7 @@ export default function BotMonitorIndex({
                                     type="text"
                                     value={configForm.data.ticket_category_id}
                                     onChange={(e) => configForm.setData('ticket_category_id', e.target.value)}
-                                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                    className="w-full px-3.5 py-2.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                                 />
                             </div>
 
@@ -1035,7 +1037,7 @@ export default function BotMonitorIndex({
                                     type="text"
                                     value={configForm.data.closed_category_id}
                                     onChange={(e) => configForm.setData('closed_category_id', e.target.value)}
-                                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                    className="w-full px-3.5 py-2.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                                 />
                             </div>
 
@@ -1048,7 +1050,7 @@ export default function BotMonitorIndex({
                                     placeholder="Kosongkan jika tidak ganti"
                                     value={configForm.data.gemini_api_key}
                                     onChange={(e) => configForm.setData('gemini_api_key', e.target.value)}
-                                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                    className="w-full px-3.5 py-2.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                                 />
                             </div>
 
@@ -1060,7 +1062,7 @@ export default function BotMonitorIndex({
                                     type="text"
                                     value={configForm.data.ocr_api_key}
                                     onChange={(e) => configForm.setData('ocr_api_key', e.target.value)}
-                                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                    className="w-full px-3.5 py-2.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                                 />
                             </div>
                         </div>
@@ -1070,7 +1072,7 @@ export default function BotMonitorIndex({
                                 type="button"
                                 onClick={() => handleSaveConfig(false)}
                                 disabled={configForm.processing}
-                                className="px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-xs font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
+                                className="px-4 py-2.5 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
                             >
                                 💾 Simpan Saja
                             </button>
@@ -1078,7 +1080,7 @@ export default function BotMonitorIndex({
                                 type="button"
                                 onClick={() => handleSaveConfig(true)}
                                 disabled={configForm.processing}
-                                className="px-5 py-2.5 rounded-xl bg-success-600 hover:bg-success-700 text-white text-xs font-semibold shadow-sm"
+                                className="px-5 py-2.5 rounded-lg bg-success-600 hover:bg-success-700 text-white text-xs font-semibold shadow-sm"
                             >
                                 ⚡ Simpan &amp; Connect Bot
                             </button>
@@ -1090,7 +1092,7 @@ export default function BotMonitorIndex({
             {/* ═════════ CREATE / EDIT COMMAND MODAL ═════════ */}
             {cmdModalOpen && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
-                    <div className="w-full max-w-xl rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 shadow-xl my-8">
+                    <div className="w-full max-w-xl rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 shadow-xl my-8">
                         <h2 className="text-lg font-bold text-gray-900 dark:text-white">
                             {editingCmd ? `Edit Command: /${editingCmd.name}` : 'Tambah Slash Command Baru'}
                         </h2>
@@ -1131,7 +1133,7 @@ export default function BotMonitorIndex({
                                     <select
                                         value={cmdForm.data.default_member_permissions}
                                         onChange={(e) => cmdForm.setData('default_member_permissions', e.target.value)}
-                                        className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                        className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                                     >
                                         <option value="">🌐 Semua Member</option>
                                         <option value="16">🔧 Manage Channels</option>
@@ -1151,7 +1153,7 @@ export default function BotMonitorIndex({
                                     placeholder="Tampilkan peraturan resmi clan ARIES"
                                     value={cmdForm.data.description}
                                     onChange={(e) => cmdForm.setData('description', e.target.value)}
-                                    className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                    className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                                 />
                             </div>
 
@@ -1166,7 +1168,7 @@ export default function BotMonitorIndex({
 
                             {/* Dynamic Fields for Custom Handlers */}
                             {!isBuiltinHandler && (
-                                <div className="p-4 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 space-y-3">
+                                <div className="p-4 rounded-lg bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 space-y-3">
                                     {cmdForm.data.handler_type === 'assign_role' && (
                                         <CustomSelect
                                             label="Role Discord yang Diberikan *"
@@ -1200,7 +1202,7 @@ export default function BotMonitorIndex({
                                                         })
                                                     }
                                                     placeholder="Informasi Clan"
-                                                    className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs text-gray-900 dark:text-white"
+                                                    className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs text-gray-900 dark:text-white"
                                                 />
                                             </div>
                                             <div>
@@ -1216,7 +1218,7 @@ export default function BotMonitorIndex({
                                                             color: e.target.value,
                                                         })
                                                     }
-                                                    className="w-full h-9 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 p-1 cursor-pointer"
+                                                    className="w-full h-9 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 p-1 cursor-pointer"
                                                 />
                                             </div>
                                         </div>
@@ -1231,7 +1233,7 @@ export default function BotMonitorIndex({
                                             value={cmdForm.data.response_template}
                                             onChange={(e) => cmdForm.setData('response_template', e.target.value)}
                                             placeholder="Halo {user}! Total member aktif: {players}..."
-                                            className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs text-gray-900 dark:text-white"
+                                            className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs text-gray-900 dark:text-white"
                                         />
                                         <p className="text-[10px] text-gray-400 mt-1 font-mono">
                                             Variabel: {'{user} {username} {server} {clan} {players} {tickets} {records} {wars}'}

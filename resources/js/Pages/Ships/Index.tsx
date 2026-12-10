@@ -107,9 +107,9 @@ export default function ShipsIndex({ ships, classes }: { ships: Ship[]; classes:
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
                             placeholder="Search ship..."
-                            className="px-4 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
+                            className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
                         />
-                        <button onClick={openCreate} className="px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium">
+                        <button onClick={openCreate} className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium">
                             + Add Ship
                         </button>
                     </div>
@@ -119,7 +119,7 @@ export default function ShipsIndex({ ships, classes }: { ships: Ship[]; classes:
                 <div className="flex flex-wrap gap-2">
                     <button
                         onClick={() => setActiveClass('ALL')}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold ${
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
                             activeClass === 'ALL'
                                 ? 'bg-brand-500 text-white'
                                 : 'bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300'
@@ -131,7 +131,7 @@ export default function ShipsIndex({ ships, classes }: { ships: Ship[]; classes:
                         <button
                             key={c.id}
                             onClick={() => setActiveClass(c.id)}
-                            className={`px-3 py-1.5 rounded-xl text-xs font-semibold ${
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
                                 activeClass === c.id
                                     ? 'bg-brand-500 text-white'
                                     : 'bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300'
@@ -142,10 +142,10 @@ export default function ShipsIndex({ ships, classes }: { ships: Ship[]; classes:
                     ))}
                 </div>
 
-                <div className="rounded-2xl bg-white dark:bg-white/[0.03] border border-gray-200 dark:border-gray-800 overflow-hidden">
+                <div className="rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 overflow-hidden">
                     <div className="overflow-x-auto">
                         <table className="w-full text-sm text-left">
-                            <thead className="bg-gray-50 dark:bg-gray-800/50 text-xs uppercase text-gray-500 dark:text-gray-400">
+                            <thead className="bg-gray-50 dark:bg-gray-800 text-xs uppercase text-gray-500 dark:text-gray-400">
                                 <tr>
                                     <th className="px-5 py-3">Ship Name</th>
                                     <th className="px-5 py-3">Class</th>
@@ -157,7 +157,7 @@ export default function ShipsIndex({ ships, classes }: { ships: Ship[]; classes:
                             </thead>
                             <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
                                 {filtered.map((s) => (
-                                    <tr key={s.id} className="hover:bg-gray-50 dark:hover:bg-white/[0.02]">
+                                    <tr key={s.id} className="hover:bg-gray-50 dark:hover:bg-gray-800/50">
                                         <td className="px-5 py-3 font-semibold text-gray-900 dark:text-white">{s.name}</td>
                                         <td className="px-5 py-3 capitalize text-gray-600 dark:text-gray-300">{s.class.replace(/-/g, ' ')}</td>
                                         <td className="px-5 py-3">
@@ -184,7 +184,7 @@ export default function ShipsIndex({ ships, classes }: { ships: Ship[]; classes:
                     <form
                         onSubmit={handleSubmit}
                         onClick={(e) => e.stopPropagation()}
-                        className="w-full max-w-lg rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 space-y-4"
+                        className="w-full max-w-lg rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 space-y-4"
                     >
                         <h3 className="text-lg font-bold text-gray-900 dark:text-white">
                             {editing ? `Edit Ship: ${editing.name}` : 'Add Master Ship'}
@@ -195,13 +195,13 @@ export default function ShipsIndex({ ships, classes }: { ships: Ship[]; classes:
                             placeholder="Ship Name (e.g. IT FREMM-EVO)"
                             value={form.name}
                             onChange={(e) => setForm({ ...form, name: e.target.value })}
-                            className="w-full px-3.5 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
+                            className="w-full px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
                         />
                         <div className="grid grid-cols-3 gap-3">
                             <select
                                 value={form.class}
                                 onChange={(e) => setForm({ ...form, class: e.target.value })}
-                                className="px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
+                                className="px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
                             >
                                 {classes.map((c) => (
                                     <option key={c.id} value={c.id}>{c.name}</option>
@@ -210,7 +210,7 @@ export default function ShipsIndex({ ships, classes }: { ships: Ship[]; classes:
                             <select
                                 value={form.tier}
                                 onChange={(e) => setForm({ ...form, tier: Number(e.target.value) })}
-                                className="px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
+                                className="px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
                             >
                                 <option value={1}>Tier I</option>
                                 <option value={2}>Tier II</option>
@@ -219,7 +219,7 @@ export default function ShipsIndex({ ships, classes }: { ships: Ship[]; classes:
                             <select
                                 value={form.category}
                                 onChange={(e) => setForm({ ...form, category: e.target.value })}
-                                className="px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
+                                className="px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
                             >
                                 <option value="Market">Market</option>
                                 <option value="Shop">Shop</option>
@@ -232,18 +232,18 @@ export default function ShipsIndex({ ships, classes }: { ships: Ship[]; classes:
                             placeholder="Country (e.g. USA, Italy, Russia)"
                             value={form.country}
                             onChange={(e) => setForm({ ...form, country: e.target.value })}
-                            className="w-full px-3.5 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
+                            className="w-full px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
                         />
                         <input
                             type="text"
                             placeholder="OCR Aliases (comma separated)"
                             value={form.aliases}
                             onChange={(e) => setForm({ ...form, aliases: e.target.value })}
-                            className="w-full px-3.5 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
+                            className="w-full px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
                         />
                         <div className="flex justify-end gap-2 pt-2">
-                            <button type="button" onClick={() => setModalOpen(false)} className="px-4 py-2 rounded-xl border text-sm">Cancel</button>
-                            <button type="submit" className="px-4 py-2 rounded-xl bg-brand-500 text-white text-sm font-semibold">Save</button>
+                            <button type="button" onClick={() => setModalOpen(false)} className="px-4 py-2 rounded-lg border text-sm">Cancel</button>
+                            <button type="submit" className="px-4 py-2 rounded-lg bg-brand-500 text-white text-sm font-semibold">Save</button>
                         </div>
                     </form>
                 </div>

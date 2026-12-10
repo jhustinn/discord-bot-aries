@@ -291,21 +291,21 @@ export default function RolesIndex({
                         <button
                             onClick={handleSyncDiscord}
                             disabled={syncing}
-                            className="px-4 py-2 rounded-xl border border-brand-200 dark:border-brand-700 bg-brand-50 dark:bg-brand-500/15 text-brand-700 dark:text-brand-300 text-sm font-medium hover:bg-brand-100"
+                            className="px-4 py-2 rounded-lg border border-brand-200 dark:border-brand-700 bg-brand-50 dark:bg-brand-500/15 text-brand-700 dark:text-brand-300 text-sm font-medium hover:bg-brand-100"
                         >
                             {syncing ? 'Syncing...' : '🔄 Sync Discord Roles'}
                         </button>
                         {activeTab === 'roles' ? (
                             <button
                                 onClick={openCreateRole}
-                                className="px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium"
+                                className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium"
                             >
                                 + Create Role
                             </button>
                         ) : (
                             <button
                                 onClick={() => setAssignModal(true)}
-                                className="px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium"
+                                className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium"
                             >
                                 + Assign Multi-Role
                             </button>
@@ -318,7 +318,7 @@ export default function RolesIndex({
                     <div className="flex gap-2">
                         <button
                             onClick={() => setActiveTab('roles')}
-                            className={`px-4 py-2 rounded-xl text-sm font-semibold transition-colors ${
+                            className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
                                 activeTab === 'roles'
                                     ? 'bg-brand-500 text-white'
                                     : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'
@@ -328,7 +328,7 @@ export default function RolesIndex({
                         </button>
                         <button
                             onClick={() => setActiveTab('users')}
-                            className={`px-4 py-2 rounded-xl text-sm font-semibold transition-colors ${
+                            className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
                                 activeTab === 'users'
                                     ? 'bg-brand-500 text-white'
                                     : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'
@@ -343,7 +343,7 @@ export default function RolesIndex({
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                         placeholder={activeTab === 'roles' ? 'Search roles...' : 'Search members...'}
-                        className="px-4 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white w-full sm:w-64"
+                        className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white w-full sm:w-64"
                     />
                 </div>
 
@@ -353,13 +353,13 @@ export default function RolesIndex({
                         {filteredRoles.map((role) => (
                             <div
                                 key={role.role_id}
-                                className="p-5 rounded-2xl bg-white dark:bg-white/[0.03] border border-gray-200 dark:border-gray-800 flex flex-col justify-between gap-4"
+                                className="p-5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 flex flex-col justify-between gap-4"
                             >
                                 <div>
                                     <div className="flex items-start justify-between gap-2">
                                         <div className="flex items-center gap-3">
                                             <span
-                                                className="w-11 h-11 rounded-xl flex items-center justify-center text-xl"
+                                                className="w-11 h-11 rounded-lg flex items-center justify-center text-xl"
                                                 style={{ backgroundColor: `${role.color}22`, color: role.color }}
                                             >
                                                 {role.icon}
@@ -410,20 +410,20 @@ export default function RolesIndex({
                                 <div className="flex items-center gap-2 pt-3 border-t border-gray-100 dark:border-gray-800">
                                     <button
                                         onClick={() => openPermissions(role)}
-                                        className="flex-1 py-2 rounded-xl bg-brand-50 dark:bg-brand-500/15 text-brand-600 dark:text-brand-400 text-xs font-semibold hover:bg-brand-100"
+                                        className="flex-1 py-2 rounded-lg bg-brand-50 dark:bg-brand-500/15 text-brand-600 dark:text-brand-400 text-xs font-semibold hover:bg-brand-100"
                                     >
                                         Permissions Matrix
                                     </button>
                                     <button
                                         onClick={() => openEditRole(role)}
-                                        className="px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800"
+                                        className="px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800"
                                     >
                                         Edit
                                     </button>
                                     {!role.is_system && (
                                         <button
                                             onClick={() => deleteRole(role)}
-                                            className="px-2.5 py-2 rounded-xl text-error-600 hover:bg-error-50 dark:hover:bg-error-500/10 text-xs"
+                                            className="px-2.5 py-2 rounded-lg text-error-600 hover:bg-error-50 dark:hover:bg-error-500/10 text-xs"
                                         >
                                             🗑️
                                         </button>
@@ -436,10 +436,10 @@ export default function RolesIndex({
 
                 {/* TAB 2: Member Multi-Role Assignments */}
                 {activeTab === 'users' && (
-                    <div className="rounded-2xl bg-white dark:bg-white/[0.03] border border-gray-200 dark:border-gray-800 overflow-hidden">
+                    <div className="rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 overflow-hidden">
                         <div className="overflow-x-auto">
                             <table className="w-full text-sm text-left">
-                                <thead className="bg-gray-50 dark:bg-gray-800/50 text-xs uppercase text-gray-500 dark:text-gray-400">
+                                <thead className="bg-gray-50 dark:bg-gray-800 text-xs uppercase text-gray-500 dark:text-gray-400">
                                     <tr>
                                         <th className="px-5 py-3">Member</th>
                                         <th className="px-5 py-3">Assigned Roles (Multi-Role)</th>
@@ -455,7 +455,7 @@ export default function RolesIndex({
                                         </tr>
                                     ) : (
                                         groupedMembers.map((gm) => (
-                                            <tr key={gm.user_id} className="hover:bg-gray-50 dark:hover:bg-white/[0.02]">
+                                            <tr key={gm.user_id} className="hover:bg-gray-50 dark:hover:bg-gray-800/50">
                                                 <td className="px-5 py-3.5">
                                                     <div className="flex items-center gap-3">
                                                         {gm.avatar ? (
@@ -524,7 +524,7 @@ export default function RolesIndex({
                     <form
                         onSubmit={saveRole}
                         onClick={(e) => e.stopPropagation()}
-                        className="w-full max-w-lg rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 space-y-4 overflow-visible"
+                        className="w-full max-w-lg rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 space-y-4 overflow-visible"
                     >
                         <h3 className="text-lg font-bold text-gray-900 dark:text-white">
                             {editingRole ? `Edit Role: ${editingRole.role_name}` : 'Create Unified Role'}
@@ -537,7 +537,7 @@ export default function RolesIndex({
                                 required
                                 value={roleName}
                                 onChange={(e) => setRoleName(e.target.value)}
-                                className="w-full px-3.5 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                className="w-full px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                             />
                         </div>
 
@@ -547,7 +547,7 @@ export default function RolesIndex({
                                 rows={2}
                                 value={roleDesc}
                                 onChange={(e) => setRoleDesc(e.target.value)}
-                                className="w-full px-3.5 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                className="w-full px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                             />
                         </div>
 
@@ -593,7 +593,7 @@ export default function RolesIndex({
                             <select
                                 value={roleDiscordId}
                                 onChange={(e) => setRoleDiscordId(e.target.value)}
-                                className="w-full px-3.5 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                className="w-full px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                             >
                                 <option value="">— Auto-Create New Discord Role —</option>
                                 {discordRoles.map((dr) => (
@@ -605,10 +605,10 @@ export default function RolesIndex({
                         </div>
 
                         <div className="flex justify-end gap-2 pt-2">
-                            <button type="button" onClick={() => setRoleModal(false)} className="px-4 py-2 rounded-xl border border-gray-200 dark:border-gray-700 text-sm">
+                            <button type="button" onClick={() => setRoleModal(false)} className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 text-sm">
                                 Cancel
                             </button>
-                            <button type="submit" className="px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold">
+                            <button type="submit" className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold">
                                 Save Role
                             </button>
                         </div>
@@ -621,7 +621,7 @@ export default function RolesIndex({
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setPermModalRole(null)}>
                     <div
                         onClick={(e) => e.stopPropagation()}
-                        className="w-full max-w-3xl rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 max-h-[88vh] flex flex-col"
+                        className="w-full max-w-3xl rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 max-h-[88vh] flex flex-col"
                     >
                         <div className="flex items-center justify-between pb-4 border-b border-gray-100 dark:border-gray-800">
                             <h3 className="text-lg font-bold text-gray-900 dark:text-white">
@@ -657,7 +657,7 @@ export default function RolesIndex({
                                             return (
                                                 <label
                                                     key={p.permission_id}
-                                                    className={`flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-colors ${
+                                                    className={`flex items-start gap-2.5 p-2.5 rounded-lg border cursor-pointer transition-colors ${
                                                         checked
                                                             ? 'border-brand-500 bg-brand-50/50 dark:bg-brand-500/10'
                                                             : 'border-gray-200 dark:border-gray-800'
@@ -688,10 +688,10 @@ export default function RolesIndex({
                         </div>
 
                         <div className="flex justify-end gap-2 pt-4 border-t border-gray-100 dark:border-gray-800">
-                            <button onClick={() => setPermModalRole(null)} className="px-4 py-2 rounded-xl border border-gray-200 dark:border-gray-700 text-sm">
+                            <button onClick={() => setPermModalRole(null)} className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 text-sm">
                                 Cancel
                             </button>
-                            <button onClick={savePermissions} className="px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold">
+                            <button onClick={savePermissions} className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold">
                                 Save Permissions ({selectedPerms.length})
                             </button>
                         </div>
@@ -705,7 +705,7 @@ export default function RolesIndex({
                     <form
                         onSubmit={handleAssignSubmit}
                         onClick={(e) => e.stopPropagation()}
-                        className="w-full max-w-lg rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 space-y-5 overflow-visible"
+                        className="w-full max-w-lg rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 space-y-5 overflow-visible"
                     >
                         <div className="flex items-center justify-between">
                             <h3 className="text-lg font-bold text-gray-900 dark:text-white">Assign Multi-Role to Member</h3>
@@ -741,13 +741,13 @@ export default function RolesIndex({
                         </div>
 
                         <div className="flex justify-end gap-2 pt-2">
-                            <button type="button" onClick={() => setAssignModal(false)} className="px-4 py-2 rounded-xl border border-gray-200 dark:border-gray-700 text-sm">
+                            <button type="button" onClick={() => setAssignModal(false)} className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 text-sm">
                                 Cancel
                             </button>
                             <button
                                 type="submit"
                                 disabled={!assignUserId || assignRoleIds.length === 0}
-                                className="px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-white text-sm font-semibold"
+                                className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-white text-sm font-semibold"
                             >
                                 Assign {assignRoleIds.length} Role(s)
                             </button>

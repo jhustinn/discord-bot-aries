@@ -93,13 +93,13 @@ export default function TicketsIndex({ tickets }: { tickets: Ticket[] }) {
                     <div className="flex items-center gap-2">
                         <button
                             onClick={exportCsv}
-                            className="px-4 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700"
+                            className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700"
                         >
                             📥 Export CSV
                         </button>
                         <button
                             onClick={() => router.reload({ only: ['tickets'] })}
-                            className="px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium"
+                            className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium"
                         >
                             🔄 Refresh
                         </button>
@@ -113,7 +113,7 @@ export default function TicketsIndex({ tickets }: { tickets: Ticket[] }) {
                             <button
                                 key={st}
                                 onClick={() => setStatusFilter(st)}
-                                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+                                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                                     statusFilter === st
                                         ? 'bg-brand-500 text-white'
                                         : 'bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50'
@@ -128,15 +128,15 @@ export default function TicketsIndex({ tickets }: { tickets: Ticket[] }) {
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                         placeholder="Search IGN, Player ID, Discord ID..."
-                        className="px-4 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white w-full sm:w-72"
+                        className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white w-full sm:w-72"
                     />
                 </div>
 
                 {/* Tickets Table */}
-                <div className="rounded-2xl bg-white dark:bg-white/[0.03] border border-gray-200 dark:border-gray-800 overflow-hidden">
+                <div className="rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 overflow-hidden">
                     <div className="overflow-x-auto">
                         <table className="w-full text-sm text-left">
-                            <thead className="bg-gray-50 dark:bg-gray-800/50 text-xs uppercase text-gray-500 dark:text-gray-400">
+                            <thead className="bg-gray-50 dark:bg-gray-800 text-xs uppercase text-gray-500 dark:text-gray-400">
                                 <tr>
                                     <th className="px-5 py-3">Screenshot</th>
                                     <th className="px-5 py-3">Player / IGN</th>
@@ -155,7 +155,7 @@ export default function TicketsIndex({ tickets }: { tickets: Ticket[] }) {
                                     </tr>
                                 ) : (
                                     filtered.map((t) => (
-                                        <tr key={t.ticket_id} className="hover:bg-gray-50 dark:hover:bg-white/[0.02]">
+                                        <tr key={t.ticket_id} className="hover:bg-gray-50 dark:hover:bg-gray-800/50">
                                             <td className="px-5 py-3">
                                                 {t.permanent_image_url ? (
                                                     <img
@@ -252,7 +252,7 @@ export default function TicketsIndex({ tickets }: { tickets: Ticket[] }) {
             {selectedTicket && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setSelectedTicket(null)}>
                     <div
-                        className="w-full max-w-2xl rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+                        className="w-full max-w-2xl rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 space-y-4 max-h-[90vh] overflow-y-auto"
                         onClick={(e) => e.stopPropagation()}
                     >
                         <div className="flex items-center justify-between">
@@ -266,16 +266,16 @@ export default function TicketsIndex({ tickets }: { tickets: Ticket[] }) {
                             <img
                                 src={selectedTicket.permanent_image_url}
                                 alt="Screenshot"
-                                className="w-full max-h-72 object-contain rounded-xl bg-gray-950 border border-gray-800"
+                                className="w-full max-h-72 object-contain rounded-lg bg-gray-950 border border-gray-800"
                             />
                         )}
 
                         <div className="grid grid-cols-2 gap-3 text-sm">
-                            <div className="p-3 rounded-xl bg-gray-50 dark:bg-gray-800">
+                            <div className="p-3 rounded-lg bg-gray-50 dark:bg-gray-800">
                                 <p className="text-xs text-gray-500">Discord User ID</p>
                                 <p className="font-mono font-semibold text-gray-900 dark:text-white">{selectedTicket.user_id}</p>
                             </div>
-                            <div className="p-3 rounded-xl bg-gray-50 dark:bg-gray-800">
+                            <div className="p-3 rounded-lg bg-gray-50 dark:bg-gray-800">
                                 <p className="text-xs text-gray-500">Player ID / Level</p>
                                 <p className="font-mono font-semibold text-gray-900 dark:text-white">
                                     {selectedTicket.player_id || '-'} • Lv. {selectedTicket.player_level ?? '-'}
@@ -286,7 +286,7 @@ export default function TicketsIndex({ tickets }: { tickets: Ticket[] }) {
                         {selectedTicket.extracted_text && (
                             <div>
                                 <p className="text-xs font-semibold text-gray-500 mb-1">Extracted OCR / Transcript Text</p>
-                                <pre className="p-3 rounded-xl bg-gray-950 text-gray-200 text-xs overflow-x-auto max-h-48 whitespace-pre-wrap">
+                                <pre className="p-3 rounded-lg bg-gray-950 text-gray-200 text-xs overflow-x-auto max-h-48 whitespace-pre-wrap">
                                     {selectedTicket.extracted_text}
                                 </pre>
                             </div>
@@ -296,20 +296,20 @@ export default function TicketsIndex({ tickets }: { tickets: Ticket[] }) {
                             <div className="flex gap-2">
                                 <button
                                     onClick={() => handleArchive(selectedTicket.ticket_id, false)}
-                                    className="px-3 py-2 rounded-xl bg-gray-700 hover:bg-gray-800 text-white text-xs font-medium"
+                                    className="px-3 py-2 rounded-lg bg-gray-700 hover:bg-gray-800 text-white text-xs font-medium"
                                 >
                                     🔒 Archive & Lock Channel
                                 </button>
                                 <button
                                     onClick={() => handleArchive(selectedTicket.ticket_id, true)}
-                                    className="px-3 py-2 rounded-xl bg-error-600 hover:bg-error-700 text-white text-xs font-medium"
+                                    className="px-3 py-2 rounded-lg bg-error-600 hover:bg-error-700 text-white text-xs font-medium"
                                 >
                                     🗑️ Archive & Delete Channel
                                 </button>
                             </div>
                             <a
                                 href={`/transcript/${selectedTicket.ticket_id}/raw`}
-                                className="px-3 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-medium"
+                                className="px-3 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-medium"
                             >
                                 📥 Download .TXT
                             </a>
@@ -321,7 +321,7 @@ export default function TicketsIndex({ tickets }: { tickets: Ticket[] }) {
             {/* Image Zoom Lightbox */}
             {zoomImage && (
                 <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/85 p-4" onClick={() => setZoomImage(null)}>
-                    <img src={zoomImage} alt="Zoomed" className="max-w-full max-h-[90vh] rounded-xl shadow-2xl" />
+                    <img src={zoomImage} alt="Zoomed" className="max-w-full max-h-[90vh] rounded-lg shadow-2xl" />
                 </div>
             )}
         </AppLayout>

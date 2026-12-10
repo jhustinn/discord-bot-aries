@@ -41,7 +41,7 @@ export default function TranscriptShow({ transcript }: TranscriptProps) {
 
             <div className="max-w-4xl mx-auto space-y-6">
                 {/* Header */}
-                <div className="rounded-2xl bg-[#2B2D31] border border-[#1E1F22] p-6 flex flex-wrap items-center justify-between gap-4">
+                <div className="rounded-lg bg-[#2B2D31] border border-[#1E1F22] p-6 flex flex-wrap items-center justify-between gap-4">
                     <div>
                         <div className="flex items-center gap-3">
                             <h1 className="text-xl font-bold text-white">
@@ -85,21 +85,21 @@ export default function TranscriptShow({ transcript }: TranscriptProps) {
                 {/* Metadata */}
                 {t && (
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                        <div className="p-4 rounded-xl bg-[#2B2D31] border border-[#1E1F22]">
+                        <div className="p-4 rounded-lg bg-[#2B2D31] border border-[#1E1F22]">
                             <p className="text-[11px] text-[#949BA4] uppercase">Discord User</p>
                             <p className="font-mono text-sm font-semibold text-white mt-0.5">{t.user_id}</p>
                         </div>
-                        <div className="p-4 rounded-xl bg-[#2B2D31] border border-[#1E1F22]">
+                        <div className="p-4 rounded-lg bg-[#2B2D31] border border-[#1E1F22]">
                             <p className="text-[11px] text-[#949BA4] uppercase">In-Game Name</p>
                             <p className="text-sm font-semibold text-white mt-0.5">{t.player_name || t.in_game_name || '-'}</p>
                         </div>
-                        <div className="p-4 rounded-xl bg-[#2B2D31] border border-[#1E1F22]">
+                        <div className="p-4 rounded-lg bg-[#2B2D31] border border-[#1E1F22]">
                             <p className="text-[11px] text-[#949BA4] uppercase">Player ID & Level</p>
                             <p className="font-mono text-sm font-semibold text-white mt-0.5">
                                 {t.player_id || '-'} (Lv.{t.player_level ?? '-'})
                             </p>
                         </div>
-                        <div className="p-4 rounded-xl bg-[#2B2D31] border border-[#1E1F22]">
+                        <div className="p-4 rounded-lg bg-[#2B2D31] border border-[#1E1F22]">
                             <p className="text-[11px] text-[#949BA4] uppercase">Messages</p>
                             <p className="text-sm font-semibold text-white mt-0.5">{transcript.messageCount}</p>
                         </div>
@@ -108,19 +108,19 @@ export default function TranscriptShow({ transcript }: TranscriptProps) {
 
                 {/* Screenshot */}
                 {transcript.screenshotUrl && (
-                    <div className="rounded-2xl bg-[#2B2D31] border border-[#1E1F22] p-5">
+                    <div className="rounded-lg bg-[#2B2D31] border border-[#1E1F22] p-5">
                         <p className="text-xs font-semibold uppercase text-[#949BA4] mb-3">Permanent Verification Proof</p>
                         <img
                             src={transcript.screenshotUrl}
                             alt="Verification Screenshot"
                             onClick={() => setZoomImg(transcript.screenshotUrl)}
-                            className="max-h-80 rounded-xl cursor-zoom-in border border-[#1E1F22]"
+                            className="max-h-80 rounded-lg cursor-zoom-in border border-[#1E1F22]"
                         />
                     </div>
                 )}
 
                 {/* Messages Stream */}
-                <div className="rounded-2xl bg-[#2B2D31] border border-[#1E1F22] p-5 space-y-4">
+                <div className="rounded-lg bg-[#2B2D31] border border-[#1E1F22] p-5 space-y-4">
                     <p className="text-xs font-semibold uppercase text-[#949BA4]">
                         Conversation History ({transcript.messages.length} messages)
                     </p>
@@ -180,7 +180,7 @@ export default function TranscriptShow({ transcript }: TranscriptProps) {
 
             {zoomImg && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4" onClick={() => setZoomImg(null)}>
-                    <img src={zoomImg} alt="Zoomed" className="max-w-full max-h-[90vh] rounded-xl" />
+                    <img src={zoomImg} alt="Zoomed" className="max-w-full max-h-[90vh] rounded-lg" />
                 </div>
             )}
         </div>

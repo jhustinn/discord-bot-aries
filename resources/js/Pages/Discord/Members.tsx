@@ -117,9 +117,9 @@ export default function DiscordMembersPage({
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
                             placeholder="Cari member atau Discord ID..."
-                            className="px-3.5 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs text-gray-900 dark:text-white w-60"
+                            className="px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs text-gray-900 dark:text-white w-60"
                         />
-                        <label className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs text-gray-600 dark:text-gray-300 cursor-pointer">
+                        <label className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs text-gray-600 dark:text-gray-300 cursor-pointer">
                             <input
                                 type="checkbox"
                                 checked={showBots}
@@ -131,7 +131,7 @@ export default function DiscordMembersPage({
                         <button
                             onClick={handleSync}
                             disabled={syncing}
-                            className="px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold disabled:opacity-50"
+                            className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold disabled:opacity-50"
                         >
                             {syncing ? '⏳ Syncing...' : '🔄 Sync Server'}
                         </button>
@@ -139,12 +139,12 @@ export default function DiscordMembersPage({
                 </div>
 
                 {discordError && (
-                    <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-800 dark:text-amber-300">
+                    <div className="p-4 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-800 dark:text-amber-300">
                         <strong>Info Discord API:</strong> {discordError}
                     </div>
                 )}
 
-                <div className="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 overflow-hidden">
+                <div className="rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 overflow-hidden">
                     <div className="overflow-x-auto">
                         <table className="w-full text-sm text-left">
                             <thead className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-xs uppercase text-gray-500 dark:text-gray-400">
@@ -302,7 +302,7 @@ export default function DiscordMembersPage({
             {/* Edit Nickname Modal */}
             {nickModal && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-                    <div className="w-full max-w-md rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 shadow-xl">
+                    <div className="w-full max-w-md rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 shadow-xl">
                         <h2 className="text-lg font-bold text-gray-900 dark:text-white">
                             Edit Nickname: @{nickModal.username}
                         </h2>
@@ -313,7 +313,7 @@ export default function DiscordMembersPage({
                                 placeholder="Kosongkan untuk reset nickname"
                                 value={nickname}
                                 onChange={(e) => setNickname(e.target.value)}
-                                className="w-full px-3.5 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                className="w-full px-3.5 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                             />
                             <div className="flex justify-end gap-2">
                                 <button

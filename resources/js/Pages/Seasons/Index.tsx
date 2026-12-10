@@ -67,7 +67,7 @@ export default function SeasonsIndex({
                             Seasonal progress, OCR rank submissions (`/rank-check`), and clan leaderboard
                         </p>
                     </div>
-                    <button onClick={() => setCreateModal(true)} className="px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium">
+                    <button onClick={() => setCreateModal(true)} className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium">
                         + New Season
                     </button>
                 </div>
@@ -75,23 +75,23 @@ export default function SeasonsIndex({
                 <div className="flex gap-2 border-b border-gray-200 dark:border-gray-800 pb-3">
                     <button
                         onClick={() => setTab('ranks')}
-                        className={`px-4 py-2 rounded-xl text-sm font-semibold ${tab === 'ranks' ? 'bg-brand-500 text-white' : 'text-gray-600 dark:text-gray-400'}`}
+                        className={`px-4 py-2 rounded-lg text-sm font-semibold ${tab === 'ranks' ? 'bg-brand-500 text-white' : 'text-gray-600 dark:text-gray-400'}`}
                     >
                         📊 Rank Submissions ({rankSubmissions.length})
                     </button>
                     <button
                         onClick={() => setTab('seasons')}
-                        className={`px-4 py-2 rounded-xl text-sm font-semibold ${tab === 'seasons' ? 'bg-brand-500 text-white' : 'text-gray-600 dark:text-gray-400'}`}
+                        className={`px-4 py-2 rounded-lg text-sm font-semibold ${tab === 'seasons' ? 'bg-brand-500 text-white' : 'text-gray-600 dark:text-gray-400'}`}
                     >
                         🏆 Seasons & Points ({seasons.length})
                     </button>
                 </div>
 
                 {tab === 'ranks' && (
-                    <div className="rounded-2xl bg-white dark:bg-white/[0.03] border border-gray-200 dark:border-gray-800 overflow-hidden">
+                    <div className="rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 overflow-hidden">
                         <div className="overflow-x-auto">
                             <table className="w-full text-sm text-left">
-                                <thead className="bg-gray-50 dark:bg-gray-800/50 text-xs uppercase text-gray-500 dark:text-gray-400">
+                                <thead className="bg-gray-50 dark:bg-gray-800 text-xs uppercase text-gray-500 dark:text-gray-400">
                                     <tr>
                                         <th className="px-5 py-3">Proof</th>
                                         <th className="px-5 py-3">Player</th>
@@ -110,7 +110,7 @@ export default function SeasonsIndex({
                                         </tr>
                                     ) : (
                                         rankSubmissions.map((r) => (
-                                            <tr key={r.id} className="hover:bg-gray-50 dark:hover:bg-white/[0.02]">
+                                            <tr key={r.id} className="hover:bg-gray-50 dark:hover:bg-gray-800/50">
                                                 <td className="px-5 py-3">
                                                     {r.permanent_image_url ? (
                                                         <img
@@ -147,7 +147,7 @@ export default function SeasonsIndex({
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                         <div className="lg:col-span-7 space-y-3">
                             {seasons.map((s) => (
-                                <div key={s.season_id} className="p-5 rounded-2xl bg-white dark:bg-white/[0.03] border border-gray-200 dark:border-gray-800 flex items-center justify-between">
+                                <div key={s.season_id} className="p-5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 flex items-center justify-between">
                                     <div>
                                         <h3 className="font-bold text-gray-900 dark:text-white">
                                             Season {s.season_number} — {s.season_name}
@@ -162,7 +162,7 @@ export default function SeasonsIndex({
                                 </div>
                             ))}
                         </div>
-                        <div className="lg:col-span-5 p-5 rounded-2xl bg-white dark:bg-white/[0.03] border border-gray-200 dark:border-gray-800">
+                        <div className="lg:col-span-5 p-5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
                             <h3 className="font-bold text-gray-900 dark:text-white mb-3">🏆 Clan Points Leaderboard</h3>
                             <div className="divide-y divide-gray-100 dark:divide-gray-800 text-sm">
                                 {leaderboard.length === 0 ? (
@@ -190,7 +190,7 @@ export default function SeasonsIndex({
                     <form
                         onSubmit={handleCreateSeason}
                         onClick={(e) => e.stopPropagation()}
-                        className="w-full max-w-md rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 space-y-4"
+                        className="w-full max-w-md rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 space-y-4"
                     >
                         <h3 className="text-lg font-bold text-gray-900 dark:text-white">Create Clan Season</h3>
                         <input
@@ -199,7 +199,7 @@ export default function SeasonsIndex({
                             placeholder="Season Name (e.g. Iron Tide)"
                             value={form.season_name}
                             onChange={(e) => setForm({ ...form, season_name: e.target.value })}
-                            className="w-full px-3.5 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
+                            className="w-full px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
                         />
                         <div className="grid grid-cols-2 gap-3">
                             <input
@@ -208,7 +208,7 @@ export default function SeasonsIndex({
                                 value={form.season_number}
                                 onChange={(e) => setForm({ ...form, season_number: Number(e.target.value) })}
                                 placeholder="Season #"
-                                className="px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
+                                className="px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
                             />
                             <input
                                 type="number"
@@ -216,12 +216,12 @@ export default function SeasonsIndex({
                                 value={form.duration_days}
                                 onChange={(e) => setForm({ ...form, duration_days: Number(e.target.value) })}
                                 placeholder="Duration (days)"
-                                className="px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
+                                className="px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
                             />
                         </div>
                         <div className="flex justify-end gap-2">
-                            <button type="button" onClick={() => setCreateModal(false)} className="px-4 py-2 rounded-xl border text-sm">Cancel</button>
-                            <button type="submit" className="px-4 py-2 rounded-xl bg-brand-500 text-white text-sm font-semibold">Create</button>
+                            <button type="button" onClick={() => setCreateModal(false)} className="px-4 py-2 rounded-lg border text-sm">Cancel</button>
+                            <button type="submit" className="px-4 py-2 rounded-lg bg-brand-500 text-white text-sm font-semibold">Create</button>
                         </div>
                     </form>
                 </div>
@@ -229,7 +229,7 @@ export default function SeasonsIndex({
 
             {zoomImg && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4" onClick={() => setZoomImg(null)}>
-                    <img src={zoomImg} alt="Zoomed" className="max-w-full max-h-[90vh] rounded-xl" />
+                    <img src={zoomImg} alt="Zoomed" className="max-w-full max-h-[90vh] rounded-lg" />
                 </div>
             )}
         </AppLayout>

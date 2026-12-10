@@ -13,8 +13,12 @@ interface DepartemenOption {
     is_default: boolean;
 }
 
-const AppHeader: React.FC = () => {
-    const { isMobileOpen, toggleSidebar, toggleMobileSidebar } = useSidebar();
+interface AppHeaderProps {
+    title?: string;
+}
+
+const AppHeader: React.FC<AppHeaderProps> = ({ title }) => {
+    const { toggleMobileSidebar } = useSidebar();
     const { props } = usePage<{
         departemen?: {
             can_switch: boolean;
@@ -39,14 +43,6 @@ const AppHeader: React.FC = () => {
         return () => document.removeEventListener('mousedown', onDocClick);
     }, []);
 
-    const handleToggle = () => {
-        if (window.innerWidth >= 1024) {
-            toggleSidebar();
-        } else {
-            toggleMobileSidebar();
-        }
-    };
-
     const switchClient = (id: string) => {
         setDepOpen(false);
         if (!canSwitch || id === currentDep?.global_departemen_id) return;
@@ -54,114 +50,105 @@ const AppHeader: React.FC = () => {
     };
 
     return (
-        <header className="sticky top-0 flex w-full bg-white border-gray-200 z-40 dark:border-gray-800 dark:bg-gray-900 lg:border-b">
-            <div className="flex items-center justify-between w-full px-4 py-3 lg:px-6">
-                <div className="flex items-center gap-3">
-                    <button
-                        className="flex items-center justify-center w-10 h-10 text-gray-500 border border-gray-200 rounded-lg dark:border-gray-800 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800"
-                        onClick={handleToggle}
-                        aria-label="Toggle Sidebar"
-                    >
-                        {isMobileOpen ? (
-                            <span className="text-lg font-bold">✕</span>
-                        ) : (
-                            <svg width="16" height="12" viewBox="0 0 16 12" fill="none">
-                                <path
-                                    fillRule="evenodd"
-                                    clipRule="evenodd"
-                                    d="M0.583252 1C0.583252 0.585788 0.919038 0.25 1.33325 0.25H14.6666C15.0808 0.25 15.4166 0.585786 15.4166 1C15.4166 1.41421 15.0808 1.75 14.6666 1.75L1.33325 1.75C0.919038 1.75 0.583252 1.41422 0.583252 1ZM0.583252 11C0.583252 10.5858 0.919038 10.25 1.33325 10.25L14.6666 10.25C15.0808 10.25 15.4166 10.5858 15.4166 11C15.4166 11.4142 15.0808 11.75 14.6666 11.75L1.33325 11.75C0.919038 11.75 0.583252 11.4142 0.583252 11ZM1.33325 5.25C0.919038 5.25 0.583252 5.58579 0.583252 6C0.583252 6.41421 0.919038 6.75 1.33325 6.75L7.99992 6.75C8.41413 6.75 8.74992 6.41421 8.74992 6C8.74992 5.58579 8.41413 5.25 7.99992 5.25L1.33325 5.25Z"
-                                    fill="currentColor"
-                                />
-                            </svg>
-                        )}
-                    </button>
+        <header className="h-16 shrink-0 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between px-4 md:px-6 z-20">
+            {/* Left: Mobile Menu + Page Title + Client Switcher */}
+            <div className="flex items-center gap-3 min-w-0">
+                <button
+                    type="button"
+                    onClick={toggleMobileSidebar}
+                    className="md:hidden p-2 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors"
+                    aria-label="Buka Menu"
+                >
+                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+                    </svg>
+                </button>
 
-                    <Link href="/" className="lg:hidden font-bold text-gray-900 dark:text-white">
-                        ⚡ {currentDep?.code || 'ARIES'} Admin
-                    </Link>
+                <h1 className="text-base sm:text-lg font-semibold text-gray-900 dark:text-white truncate">
+                    {title || 'Dashboard'}
+                </h1>
 
-                    {/* Client / Departemen Indicator: Switcher for Super Admin, Locked Badge for Admin */}
-                    {currentDep &&
-                        (canSwitch ? (
-                            <div className="relative" ref={dropdownRef}>
-                                <button
-                                    type="button"
-                                    onClick={() => setDepOpen((v) => !v)}
-                                    className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/80 hover:bg-gray-100 dark:hover:bg-gray-800 text-xs font-semibold text-gray-800 dark:text-gray-100 transition-colors"
-                                >
-                                    <span className="inline-block w-2 h-2 rounded-full bg-brand-500" />
-                                    <span className="text-gray-400 hidden sm:inline">Client:</span>
-                                    <span>{currentDep.name}</span>
-                                    <span className="px-1.5 py-0.5 rounded bg-brand-500/15 text-brand-600 dark:text-brand-400 text-[10px]">
-                                        {currentDep.code}
-                                    </span>
-                                    <span className="text-gray-400 text-[10px]">▾</span>
-                                </button>
-
-                                {depOpen && (
-                                    <div className="absolute left-0 mt-2 w-64 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-lg py-1.5 z-50">
-                                        <p className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
-                                            Switch Client (Super Admin)
-                                        </p>
-                                        {depList.map((dep) => {
-                                            const selected =
-                                                dep.global_departemen_id === currentDep.global_departemen_id;
-                                            return (
-                                                <button
-                                                    key={dep.global_departemen_id}
-                                                    type="button"
-                                                    onClick={() => switchClient(dep.global_departemen_id)}
-                                                    className={`w-full px-3 py-2 text-left flex items-center justify-between text-xs hover:bg-gray-50 dark:hover:bg-gray-800 ${
-                                                        selected
-                                                            ? 'text-brand-600 dark:text-brand-400 font-semibold bg-brand-500/5'
-                                                            : 'text-gray-700 dark:text-gray-200'
-                                                    }`}
-                                                >
-                                                    <span>{dep.name}</span>
-                                                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800">
-                                                        {dep.code}
-                                                    </span>
-                                                </button>
-                                            );
-                                        })}
-                                        <div className="my-1 border-t border-gray-100 dark:border-gray-800" />
-                                        <Link
-                                            href="/departemen"
-                                            onClick={() => setDepOpen(false)}
-                                            className="block px-3 py-2 text-xs font-medium text-brand-600 dark:text-brand-400 hover:bg-gray-50 dark:hover:bg-gray-800"
-                                        >
-                                            ⚙ Kelola Clients / Departemen →
-                                        </Link>
-                                        <Link
-                                            href="/users"
-                                            onClick={() => setDepOpen(false)}
-                                            className="block px-3 py-2 text-xs font-medium text-brand-600 dark:text-brand-400 hover:bg-gray-50 dark:hover:bg-gray-800"
-                                        >
-                                            👥 Kelola Users →
-                                        </Link>
-                                    </div>
-                                )}
-                            </div>
-                        ) : (
-                            <div
-                                className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/60 text-xs font-semibold text-gray-700 dark:text-gray-200"
-                                title="Akun Anda terkunci pada departemen ini"
+                {/* Client / Departemen Switcher */}
+                {currentDep &&
+                    (canSwitch ? (
+                        <div className="relative hidden sm:block" ref={dropdownRef}>
+                            <button
+                                type="button"
+                                onClick={() => setDepOpen((v) => !v)}
+                                className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700/80 text-xs font-medium text-gray-700 dark:text-gray-200 transition-colors"
                             >
-                                <span className="inline-block w-2 h-2 rounded-full bg-amber-500" />
-                                <span className="text-gray-400 hidden sm:inline">Departemen:</span>
-                                <span>{currentDep.name}</span>
-                                <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-400 text-[10px]">
+                                <span className="inline-block w-2 h-2 rounded-full bg-[#435ebe]" />
+                                <span className="truncate max-w-[140px]">{currentDep.name}</span>
+                                <span className="px-1.5 py-0.5 rounded bg-[#435ebe]/10 text-[#435ebe] dark:bg-[#435ebe]/25 dark:text-blue-300 text-[10px] font-semibold">
                                     {currentDep.code}
                                 </span>
-                            </div>
-                        ))}
-                </div>
+                                <svg
+                                    className={`w-3.5 h-3.5 text-gray-400 transition-transform ${depOpen ? 'rotate-180' : ''}`}
+                                    fill="none"
+                                    viewBox="0 0 24 24"
+                                    stroke="currentColor"
+                                    strokeWidth={1.5}
+                                >
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                                </svg>
+                            </button>
 
-                <div className="flex items-center gap-3">
-                    <ThemeToggleButton />
-                    <NotificationDropdown />
-                    <UserDropdown />
-                </div>
+                            {depOpen && (
+                                <div className="absolute left-0 mt-2 w-64 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-lg py-1.5 z-50">
+                                    <p className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                                        Switch Client (Super Admin)
+                                    </p>
+                                    {depList.map((dep) => {
+                                        const selected =
+                                            dep.global_departemen_id === currentDep.global_departemen_id;
+                                        return (
+                                            <button
+                                                key={dep.global_departemen_id}
+                                                type="button"
+                                                onClick={() => switchClient(dep.global_departemen_id)}
+                                                className={`w-full px-3 py-2 text-left flex items-center justify-between text-xs transition-colors ${
+                                                    selected
+                                                        ? 'text-[#435ebe] dark:text-blue-300 font-semibold bg-[#435ebe]/10'
+                                                        : 'text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800'
+                                                }`}
+                                            >
+                                                <span className="truncate">{dep.name}</span>
+                                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300">
+                                                    {dep.code}
+                                                </span>
+                                            </button>
+                                        );
+                                    })}
+                                    <div className="my-1 border-t border-gray-100 dark:border-gray-800" />
+                                    <Link
+                                        href="/departemen"
+                                        onClick={() => setDepOpen(false)}
+                                        className="block px-3 py-2 text-xs font-medium text-[#435ebe] dark:text-blue-400 hover:bg-gray-50 dark:hover:bg-gray-800"
+                                    >
+                                        Kelola Clients / Departemen &rarr;
+                                    </Link>
+                                </div>
+                            )}
+                        </div>
+                    ) : (
+                        <div
+                            className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs font-medium text-gray-700 dark:text-gray-300"
+                            title="Akun Anda terkunci pada departemen ini"
+                        >
+                            <span className="inline-block w-2 h-2 rounded-full bg-amber-500" />
+                            <span>{currentDep.name}</span>
+                            <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 text-[10px] font-semibold">
+                                {currentDep.code}
+                            </span>
+                        </div>
+                    ))}
+            </div>
+
+            {/* Right: Notifications, Theme Toggle, User Menu */}
+            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                <NotificationDropdown />
+                <ThemeToggleButton />
+                <UserDropdown />
             </div>
         </header>
     );

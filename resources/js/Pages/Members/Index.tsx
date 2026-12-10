@@ -173,7 +173,7 @@ export default function ClanMembersIndex({ members, discordUsers, defaultClanTag
                     </div>
                     <button
                         onClick={openCreate}
-                        className="px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold shadow-sm transition-colors"
+                        className="px-4 py-2.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold shadow-sm transition-colors"
                     >
                         + Tambah Clan Member
                     </button>
@@ -181,17 +181,17 @@ export default function ClanMembersIndex({ members, discordUsers, defaultClanTag
 
                 {/* Stats */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div className="p-5 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
+                    <div className="p-5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
                         <p className="text-xs font-medium uppercase tracking-wider text-gray-400">Total Clan Members</p>
                         <p className="text-2xl font-bold text-gray-900 dark:text-white mt-1">{members.length}</p>
                         <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{activeCount} member aktif</p>
                     </div>
-                    <div className="p-5 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
+                    <div className="p-5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
                         <p className="text-xs font-medium uppercase tracking-wider text-gray-400">Terhubung Discord</p>
                         <p className="text-2xl font-bold text-brand-500 mt-1">{linkedDiscordCount}</p>
                         <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Sinkron dengan akun server</p>
                     </div>
-                    <div className="p-5 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
+                    <div className="p-5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
                         <p className="text-xs font-medium uppercase tracking-wider text-gray-400">Tergabung Squad</p>
                         <p className="text-2xl font-bold text-success-600 dark:text-success-400 mt-1">
                             {members.filter((m) => m.teams.length > 0).length}
@@ -201,7 +201,7 @@ export default function ClanMembersIndex({ members, discordUsers, defaultClanTag
                 </div>
 
                 {/* Filters */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-gray-900 p-4 rounded-2xl border border-gray-200 dark:border-gray-800">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-gray-900 p-4 rounded-lg border border-gray-200 dark:border-gray-800">
                     <div className="flex items-center gap-1.5 flex-wrap">
                         {['ALL', 'ACTIVE', 'TRIAL', 'INACTIVE', 'KICKED'].map((st) => (
                             <button
@@ -222,12 +222,12 @@ export default function ClanMembersIndex({ members, discordUsers, defaultClanTag
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                         placeholder="Cari IGN, Player ID, Discord, atau Squad..."
-                        className="px-3.5 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs text-gray-900 dark:text-white w-full sm:w-72"
+                        className="px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs text-gray-900 dark:text-white w-full sm:w-72"
                     />
                 </div>
 
                 {/* Table */}
-                <div className="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 overflow-hidden">
+                <div className="rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 overflow-hidden">
                     <div className="overflow-x-auto">
                         <table className="w-full text-sm text-left">
                             <thead className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-xs uppercase text-gray-500 dark:text-gray-400">
@@ -361,7 +361,7 @@ export default function ClanMembersIndex({ members, discordUsers, defaultClanTag
             {/* Create / Edit Clan Member Modal */}
             {modalOpen && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
-                    <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 shadow-xl my-8">
+                    <div className="w-full max-w-lg rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 shadow-xl my-8">
                         <h2 className="text-lg font-bold text-gray-900 dark:text-white">
                             {editing ? `Edit Clan Member: ${editing.player_name}` : 'Tambah Clan Member'}
                         </h2>
@@ -378,7 +378,7 @@ export default function ClanMembersIndex({ members, discordUsers, defaultClanTag
                                         placeholder="MW123456"
                                         value={form.player_id}
                                         onChange={(e) => setForm({ ...form, player_id: e.target.value })}
-                                        className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white disabled:opacity-60"
+                                        className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white disabled:opacity-60"
                                     />
                                 </div>
                                 <div>
@@ -391,7 +391,7 @@ export default function ClanMembersIndex({ members, discordUsers, defaultClanTag
                                         placeholder="AdmiralAries"
                                         value={form.player_name}
                                         onChange={(e) => setForm({ ...form, player_name: e.target.value })}
-                                        className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                        className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                                     />
                                 </div>
                             </div>
@@ -419,7 +419,7 @@ export default function ClanMembersIndex({ members, discordUsers, defaultClanTag
                                         max={100}
                                         value={form.player_level}
                                         onChange={(e) => setForm({ ...form, player_level: Number(e.target.value) })}
-                                        className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                        className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                                     />
                                 </div>
                                 <div>
@@ -430,7 +430,7 @@ export default function ClanMembersIndex({ members, discordUsers, defaultClanTag
                                         type="text"
                                         value={form.clan_tag}
                                         onChange={(e) => setForm({ ...form, clan_tag: e.target.value })}
-                                        className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                        className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                                     />
                                 </div>
                                 <div>
@@ -440,7 +440,7 @@ export default function ClanMembersIndex({ members, discordUsers, defaultClanTag
                                     <select
                                         value={form.status}
                                         onChange={(e) => setForm({ ...form, status: e.target.value })}
-                                        className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                        className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                                     >
                                         <option value="ACTIVE">ACTIVE</option>
                                         <option value="TRIAL">TRIAL</option>
@@ -459,7 +459,7 @@ export default function ClanMembersIndex({ members, discordUsers, defaultClanTag
                                         type="text"
                                         value={form.region}
                                         onChange={(e) => setForm({ ...form, region: e.target.value })}
-                                        className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                        className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                                     />
                                 </div>
                                 <div>
@@ -470,7 +470,7 @@ export default function ClanMembersIndex({ members, discordUsers, defaultClanTag
                                         type="text"
                                         value={form.timezone}
                                         onChange={(e) => setForm({ ...form, timezone: e.target.value })}
-                                        className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                        className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                                     />
                                 </div>
                             </div>
@@ -483,7 +483,7 @@ export default function ClanMembersIndex({ members, discordUsers, defaultClanTag
                                     rows={2}
                                     value={form.notes}
                                     onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                                    className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                    className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                                 />
                             </div>
 

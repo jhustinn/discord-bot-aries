@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Head, usePage } from '@inertiajs/react';
-import { SidebarProvider, useSidebar } from '../context/SidebarContext';
+import { SidebarProvider } from '../context/SidebarContext';
 import AppHeader from './AppHeader';
 import AppSidebar from './AppSidebar';
-import Backdrop from './Backdrop';
+import Breadcrumb from './Breadcrumb';
 import { SharedPageProps } from '../types';
 
 interface AppLayoutProps {
@@ -12,7 +13,6 @@ interface AppLayoutProps {
 }
 
 const LayoutShell: React.FC<AppLayoutProps> = ({ title, children }) => {
-    const { isExpanded, isHovered, isMobileOpen } = useSidebar();
     const { flash } = usePage<SharedPageProps>().props;
     const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
@@ -26,43 +26,63 @@ const LayoutShell: React.FC<AppLayoutProps> = ({ title, children }) => {
 
     useEffect(() => {
         if (!toast) return;
-        const timer = setTimeout(() => setToast(null), 4000);
+        const timer = setTimeout(() => setToast(null), 3500);
         return () => clearTimeout(timer);
     }, [toast]);
 
     return (
-        <div className="min-h-screen xl:flex bg-gray-50 dark:bg-gray-900">
+        <div className="h-screen flex bg-gray-50 dark:bg-gray-950 overflow-hidden">
             {title && <Head title={title} />}
 
-            <div>
-                <AppSidebar />
-                <Backdrop />
-            </div>
+            {/* Dark Navy Sidebar (SpotV3) */}
+            <AppSidebar />
 
-            <div
-                className={`flex-1 transition-all duration-300 ease-in-out ${
-                    isExpanded || isHovered ? 'lg:ml-[290px]' : 'lg:ml-[90px]'
-                } ${isMobileOpen ? 'ml-0' : ''}`}
-            >
-                <AppHeader />
-                <main className="p-4 mx-auto max-w-screen-2xl md:p-6">
+            {/* Main Content Column */}
+            <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+                <AppHeader title={title} />
+
+                <main className="flex-1 overflow-y-auto p-3 sm:p-4 md:p-6">
+                    <Breadcrumb pageTitle={title} />
                     {children}
                 </main>
             </div>
 
-            {toast && (
-                <div
-                    className={`fixed bottom-5 right-5 z-[999999] flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-sm font-medium text-white transition-all ${
-                        toast.type === 'success' ? 'bg-success-600' : 'bg-error-600'
-                    }`}
-                >
-                    <span>{toast.type === 'success' ? '✅' : '⚠️'}</span>
-                    <span>{toast.message}</span>
-                    <button onClick={() => setToast(null)} className="ml-2 opacity-80 hover:opacity-100">
-                        ✕
-                    </button>
-                </div>
-            )}
+            {/* SpotV3 Floating Toast Notification */}
+            {typeof document !== 'undefined' &&
+                toast &&
+                createPortal(
+                    <div className="fixed top-20 right-6 z-[9999] max-w-sm w-full pointer-events-auto">
+                        <div
+                            className={`flex items-center gap-3 px-4 py-3.5 rounded-xl shadow-xl border text-white font-medium ${
+                                toast.type === 'success'
+                                    ? 'bg-emerald-600 border-emerald-500 shadow-emerald-950/20'
+                                    : 'bg-rose-600 border-rose-500 shadow-rose-950/20'
+                            }`}
+                        >
+                            {toast.type === 'success' ? (
+                                <svg className="w-5 h-5 shrink-0 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                                </svg>
+                            ) : (
+                                <svg className="w-5 h-5 shrink-0 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                            )}
+                            <p className="text-sm leading-snug flex-1">{toast.message}</p>
+                            <button
+                                type="button"
+                                onClick={() => setToast(null)}
+                                className="shrink-0 p-1 hover:bg-white/20 rounded-lg transition-colors text-white/90 hover:text-white"
+                                aria-label="Tutup"
+                            >
+                                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                            </button>
+                        </div>
+                    </div>,
+                    document.body
+                )}
         </div>
     );
 };

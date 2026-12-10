@@ -104,7 +104,7 @@ export default function DepartemenIndex({ departemens, activeDepartemenId }: Pro
                     </div>
                     <button
                         onClick={() => setShowCreate(true)}
-                        className="px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold shadow-sm transition-colors"
+                        className="px-4 py-2.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold shadow-sm transition-colors"
                     >
                         + Tambah Client
                     </button>
@@ -112,7 +112,7 @@ export default function DepartemenIndex({ departemens, activeDepartemenId }: Pro
 
                 {/* Summary Strip */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div className="p-5 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
+                    <div className="p-5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
                         <p className="text-xs font-medium uppercase tracking-wider text-gray-400">Client Aktif</p>
                         <p className="text-xl font-bold text-brand-500 mt-1">
                             {activeDep ? `${activeDep.name} (${activeDep.code})` : '—'}
@@ -121,14 +121,14 @@ export default function DepartemenIndex({ departemens, activeDepartemenId }: Pro
                             ID: {activeDep?.global_departemen_id || '-'}
                         </p>
                     </div>
-                    <div className="p-5 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
+                    <div className="p-5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
                         <p className="text-xs font-medium uppercase tracking-wider text-gray-400">Total Clients</p>
                         <p className="text-2xl font-bold text-gray-900 dark:text-white mt-1">{departemens.length}</p>
                         <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                             {departemens.filter((d) => d.is_active).length} aktif
                         </p>
                     </div>
-                    <div className="p-5 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
+                    <div className="p-5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
                         <p className="text-xs font-medium uppercase tracking-wider text-gray-400">Isolasi Data Master</p>
                         <p className="text-lg font-bold text-success-600 dark:text-success-400 mt-1">Scoped by ID Dep</p>
                         <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
@@ -144,7 +144,7 @@ export default function DepartemenIndex({ departemens, activeDepartemenId }: Pro
                         return (
                             <div
                                 key={dep.global_departemen_id}
-                                className={`p-6 rounded-2xl bg-white dark:bg-gray-900 border transition-all ${
+                                className={`p-6 rounded-lg bg-white dark:bg-gray-900 border transition-all ${
                                     isActive
                                         ? 'border-brand-500 ring-2 ring-brand-500/20'
                                         : 'border-gray-200 dark:border-gray-800'
@@ -152,7 +152,7 @@ export default function DepartemenIndex({ departemens, activeDepartemenId }: Pro
                             >
                                 <div className="flex items-start justify-between gap-3">
                                     <div className="flex items-center gap-3">
-                                        <div className="w-11 h-11 rounded-xl bg-brand-500/10 text-brand-600 dark:text-brand-400 font-bold text-sm flex items-center justify-center border border-brand-500/20">
+                                        <div className="w-11 h-11 rounded-lg bg-brand-500/10 text-brand-600 dark:text-brand-400 font-bold text-sm flex items-center justify-center border border-brand-500/20">
                                             {dep.code.slice(0, 4)}
                                         </div>
                                         <div>
@@ -245,7 +245,7 @@ export default function DepartemenIndex({ departemens, activeDepartemenId }: Pro
             {/* Create Modal */}
             {showCreate && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-                    <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 shadow-xl">
+                    <div className="w-full max-w-lg rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 shadow-xl">
                         <h2 className="text-lg font-bold text-gray-900 dark:text-white">Tambah Client / Departemen Baru</h2>
                         <form onSubmit={submitCreate} className="space-y-4 mt-4">
                             <div className="grid grid-cols-2 gap-3">
@@ -336,7 +336,7 @@ export default function DepartemenIndex({ departemens, activeDepartemenId }: Pro
             {/* Edit Modal */}
             {editing && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-                    <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 shadow-xl">
+                    <div className="w-full max-w-lg rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 shadow-xl">
                         <h2 className="text-lg font-bold text-gray-900 dark:text-white">
                             Edit Client ({editing.code})
                         </h2>

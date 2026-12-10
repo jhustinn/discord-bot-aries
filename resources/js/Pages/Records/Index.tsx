@@ -59,13 +59,13 @@ export default function RecordsIndex({ activeClass, shipClasses, leaderboard, re
                     <div className="flex gap-2">
                         <button
                             onClick={() => setMode(mode === 'leaderboard' ? 'history' : 'leaderboard')}
-                            className="px-4 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm font-medium"
+                            className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm font-medium"
                         >
                             {mode === 'leaderboard' ? `📜 View All History (${records.length})` : '🏆 View Class Leaderboard'}
                         </button>
                         <button
                             onClick={syncToDiscord}
-                            className="px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium"
+                            className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium"
                         >
                             📢 Sync to Discord
                         </button>
@@ -80,7 +80,7 @@ export default function RecordsIndex({ activeClass, shipClasses, leaderboard, re
                                 <button
                                     key={key}
                                     onClick={() => switchClass(key)}
-                                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold ${
+                                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
                                         activeClass === key
                                             ? 'bg-brand-500 text-white'
                                             : 'bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300'
@@ -94,7 +94,7 @@ export default function RecordsIndex({ activeClass, shipClasses, leaderboard, re
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                             {Object.entries(leaderboard.grouped).map(([category, items]) =>
                                 items.length > 0 ? (
-                                    <div key={category} className="p-5 rounded-2xl bg-white dark:bg-white/[0.03] border border-gray-200 dark:border-gray-800">
+                                    <div key={category} className="p-5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
                                         <h3 className="text-sm font-bold uppercase tracking-wider text-brand-600 dark:text-brand-400 mb-3">
                                             🏷️ {category} ({items.length})
                                         </h3>
@@ -137,10 +137,10 @@ export default function RecordsIndex({ activeClass, shipClasses, leaderboard, re
                 )}
 
                 {mode === 'history' && (
-                    <div className="rounded-2xl bg-white dark:bg-white/[0.03] border border-gray-200 dark:border-gray-800 overflow-hidden">
+                    <div className="rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 overflow-hidden">
                         <div className="overflow-x-auto">
                             <table className="w-full text-sm text-left">
-                                <thead className="bg-gray-50 dark:bg-gray-800/50 text-xs uppercase text-gray-500 dark:text-gray-400">
+                                <thead className="bg-gray-50 dark:bg-gray-800 text-xs uppercase text-gray-500 dark:text-gray-400">
                                     <tr>
                                         <th className="px-5 py-3">Proof</th>
                                         <th className="px-5 py-3">Sailor</th>
@@ -152,7 +152,7 @@ export default function RecordsIndex({ activeClass, shipClasses, leaderboard, re
                                 </thead>
                                 <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
                                     {records.map((r) => (
-                                        <tr key={r.id} className="hover:bg-gray-50 dark:hover:bg-white/[0.02]">
+                                        <tr key={r.id} className="hover:bg-gray-50 dark:hover:bg-gray-800/50">
                                             <td className="px-5 py-3">
                                                 {r.screenshot_url ? (
                                                     <img
@@ -189,7 +189,7 @@ export default function RecordsIndex({ activeClass, shipClasses, leaderboard, re
 
             {zoomImg && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4" onClick={() => setZoomImg(null)}>
-                    <img src={zoomImg} alt="Zoomed" className="max-w-full max-h-[90vh] rounded-xl" />
+                    <img src={zoomImg} alt="Zoomed" className="max-w-full max-h-[90vh] rounded-lg" />
                 </div>
             )}
         </AppLayout>
