@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Head, router } from '@inertiajs/react';
 import AppLayout from '../../layout/AppLayout';
-import { TableSkeleton } from '../../components/common/Skeleton';
+import DataTable, { DataTableColumn } from '../../components/ui/table/DataTable';
 
 interface DiscordRole {
     id: string;
@@ -46,30 +46,26 @@ export default function DiscordMembersPage({
 }: Props) {
     const isLoadingMembers = members === undefined;
     const memberList = members ?? [];
-    const [search, setSearch] = useState('');
     const [showBots, setShowBots] = useState(false);
     const [syncing, setSyncing] = useState(false);
+    const [switchingServer, setSwitchingServer] = useState(false);
     const [nickModal, setNickModal] = useState<DiscordMember | null>(null);
     const [nickname, setNickname] = useState('');
 
     const selectServer = (guildId: string) => {
-        router.get('/discord/members', { guild: guildId }, { preserveScroll: true });
+        setSwitchingServer(true);
+        router.get('/discord/members', { guild: guildId }, {
+            preserveScroll: true,
+            onFinish: () => setSwitchingServer(false),
+        });
     };
 
     const clanSet = useMemo(() => new Set(clanMemberDiscordIds), [clanMemberDiscordIds]);
 
-    const filtered = useMemo(() => {
-        const q = search.trim().toLowerCase();
-        return memberList.filter((m) => {
-            if (!showBots && m.isBot) return false;
-            if (!q) return true;
-            return (
-                m.displayName.toLowerCase().includes(q) ||
-                m.username.toLowerCase().includes(q) ||
-                m.id.includes(q)
-            );
-        });
-    }, [memberList, search, showBots]);
+    const visibleMembers = useMemo(
+        () => (showBots ? memberList : memberList.filter((m) => !m.isBot)),
+        [memberList, showBots]
+    );
 
     const handleSync = () => {
         setSyncing(true);
@@ -140,6 +136,161 @@ export default function DiscordMembersPage({
         );
     };
 
+    const columns: DataTableColumn<DiscordMember>[] = [
+        {
+            key: 'displayName',
+            header: 'Discord Member',
+            sortable: true,
+            sortValue: (m) => m.displayName.toLowerCase(),
+            render: (m) => (
+                <div className="flex items-center gap-3">
+                    <img
+                        src={m.avatar}
+                        alt={m.displayName}
+                        loading="lazy"
+                        className="w-10 h-10 rounded-full object-cover shrink-0"
+                    />
+                    <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                            <p className="font-semibold text-gray-900 dark:text-white truncate">
+                                {m.displayName}
+                            </p>
+                            {m.isBot && (
+                                <span className="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 text-[10px] font-bold">
+                                    BOT
+                                </span>
+                            )}
+                        </div>
+                        <p className="text-xs text-gray-400 font-mono truncate">
+                            @{m.username} • {m.id}
+                        </p>
+                    </div>
+                </div>
+            ),
+        },
+        {
+            key: 'status',
+            header: 'Status',
+            sortable: true,
+            sortValue: (m) => (clanSet.has(m.id) ? 1 : 0),
+            render: (m) => (
+                <div className="flex flex-col gap-1 items-start">
+                    {clanSet.has(m.id) ? (
+                        <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-success-500/15 text-success-600 dark:text-success-400">
+                            ✓ Clan Member
+                        </span>
+                    ) : (
+                        <span className="px-2 py-0.5 rounded-md text-xs font-medium bg-gray-100 dark:bg-gray-800 text-gray-500">
+                            Server Guest
+                        </span>
+                    )}
+                    {m.timedOutUntil && (
+                        <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-400">
+                            ⏱ Timed Out
+                        </span>
+                    )}
+                </div>
+            ),
+        },
+        {
+            key: 'roles',
+            header: 'Discord Roles',
+            render: (m) => (
+                <div className="flex flex-wrap items-center gap-1.5">
+                    {m.roles.map((r) => (
+                        <span
+                            key={r.id}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold text-white"
+                            style={{ backgroundColor: r.color || '#4F46E5' }}
+                        >
+                            {r.name}
+                            {!m.isBot && (
+                                <button
+                                    type="button"
+                                    onClick={() => handleRemoveRole(m.id, r.id)}
+                                    className="hover:bg-black/20 rounded px-0.5 text-[10px]"
+                                    title="Hapus role"
+                                >
+                                    ✕
+                                </button>
+                            )}
+                        </span>
+                    ))}
+                    {!m.isBot && roles.length > 0 && (
+                        <select
+                            defaultValue=""
+                            onChange={(e) => {
+                                handleAddRole(m.id, e.target.value);
+                                e.target.value = '';
+                            }}
+                            className="px-2 py-0.5 rounded-md border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs text-gray-600 dark:text-gray-300"
+                        >
+                            <option value="">+ Role</option>
+                            {roles
+                                .filter((r) => !m.roles.some((mr) => mr.id === r.id))
+                                .map((r) => (
+                                    <option key={r.id} value={r.id}>
+                                        {r.name}
+                                    </option>
+                                ))}
+                        </select>
+                    )}
+                </div>
+            ),
+        },
+        {
+            key: 'moderation',
+            header: 'Moderation',
+            align: 'right',
+            render: (m) =>
+                !m.isBot ? (
+                    <div className="inline-flex items-center gap-1.5 flex-wrap justify-end">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setNickModal(m);
+                                setNickname(m.displayName);
+                            }}
+                            className="px-2.5 py-1 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
+                        >
+                            Nick
+                        </button>
+                        {m.timedOutUntil ? (
+                            <button
+                                type="button"
+                                onClick={() => handleTimeout(m, 0)}
+                                className="px-2.5 py-1 rounded-lg bg-success-500/15 text-success-600 dark:text-success-400 text-xs font-semibold"
+                            >
+                                Unmute
+                            </button>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={() => handleTimeout(m, 10)}
+                                className="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-400 text-xs font-semibold"
+                            >
+                                Timeout 10m
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => handleKick(m)}
+                            className="px-2.5 py-1 rounded-lg bg-orange-500/15 text-orange-600 dark:text-orange-400 text-xs font-semibold"
+                        >
+                            Kick
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => handleBan(m)}
+                            className="px-2.5 py-1 rounded-lg bg-error-500/15 text-error-600 dark:text-error-400 text-xs font-semibold"
+                        >
+                            Ban
+                        </button>
+                    </div>
+                ) : null,
+        },
+    ];
+
     return (
         <AppLayout title="Discord Members">
             <Head title="Discord Members & Moderation" />
@@ -153,41 +304,12 @@ export default function DiscordMembersPage({
                         <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
                             {isLoadingMembers
                                 ? 'Memuat daftar member server Discord...'
-                                : `${filtered.length} member server • Kelola role Discord, nickname, timeout, kick & ban langsung dari Laravel.`}
+                                : `${visibleMembers.length} member server • Kelola role Discord, nickname, timeout, kick & ban langsung dari Laravel.`}
                         </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                        {servers.length > 0 && (
-                            <select
-                                value={activeGuildId || servers[0]?.id || ''}
-                                onChange={(e) => selectServer(e.target.value)}
-                                className="px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs font-semibold text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#435ebe]"
-                                title="Pilih Server Discord"
-                            >
-                                {servers.map((srv) => (
-                                    <option key={srv.id} value={srv.id}>
-                                        🏰 {srv.name}
-                                    </option>
-                                ))}
-                            </select>
-                        )}
-                        <input
-                            type="text"
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            placeholder="Cari member atau Discord ID..."
-                            className="px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs text-gray-900 dark:text-white w-56"
-                        />
-                        <label className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs text-gray-600 dark:text-gray-300 cursor-pointer">
-                            <input
-                                type="checkbox"
-                                checked={showBots}
-                                onChange={(e) => setShowBots(e.target.checked)}
-                                className="rounded border-gray-300 text-brand-500"
-                            />
-                            Bot
-                        </label>
                         <button
+                            type="button"
                             onClick={handleSync}
                             disabled={syncing}
                             className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold disabled:opacity-50"
@@ -203,163 +325,48 @@ export default function DiscordMembersPage({
                     </div>
                 )}
 
-                {isLoadingMembers ? (
-                    <TableSkeleton rows={8} cols={4} />
-                ) : (
-                <div className="rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 overflow-hidden">
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-sm text-left">
-                            <thead className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-xs uppercase text-gray-500 dark:text-gray-400">
-                                <tr>
-                                    <th className="px-5 py-3.5">Discord Member</th>
-                                    <th className="px-5 py-3.5">Status</th>
-                                    <th className="px-5 py-3.5">Discord Roles</th>
-                                    <th className="px-5 py-3.5 text-right">Moderation</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                                {filtered.length === 0 ? (
-                                    <tr>
-                                        <td colSpan={4} className="px-5 py-10 text-center text-sm text-gray-400">
-                                            Belum ada member server ditemukan.
-                                        </td>
-                                    </tr>
-                                ) : (
-                                    filtered.map((m) => (
-                                        <tr key={m.id} className="hover:bg-gray-50/70 dark:hover:bg-gray-800/40">
-                                            <td className="px-5 py-3.5">
-                                                <div className="flex items-center gap-3">
-                                                    <img
-                                                        src={m.avatar}
-                                                        alt={m.displayName}
-                                                        className="w-10 h-10 rounded-full object-cover"
-                                                    />
-                                                    <div>
-                                                        <div className="flex items-center gap-1.5">
-                                                            <p className="font-semibold text-gray-900 dark:text-white">
-                                                                {m.displayName}
-                                                            </p>
-                                                            {m.isBot && (
-                                                                <span className="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 text-[10px] font-bold">
-                                                                    BOT
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                        <p className="text-xs text-gray-400 font-mono">
-                                                            @{m.username} • {m.id}
-                                                        </p>
-                                                    </div>
-                                                </div>
-                                            </td>
-                                            <td className="px-5 py-3.5">
-                                                <div className="flex flex-col gap-1 items-start">
-                                                    {clanSet.has(m.id) ? (
-                                                        <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-success-500/15 text-success-600 dark:text-success-400">
-                                                            ✓ Clan Member
-                                                        </span>
-                                                    ) : (
-                                                        <span className="px-2 py-0.5 rounded-md text-xs font-medium bg-gray-100 dark:bg-gray-800 text-gray-500">
-                                                            Server Guest
-                                                        </span>
-                                                    )}
-                                                    {m.timedOutUntil && (
-                                                        <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-400">
-                                                            ⏱ Timed Out
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            </td>
-                                            <td className="px-5 py-3.5">
-                                                <div className="flex flex-wrap items-center gap-1.5">
-                                                    {m.roles.map((r) => (
-                                                        <span
-                                                            key={r.id}
-                                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold text-white"
-                                                            style={{ backgroundColor: r.color || '#4F46E5' }}
-                                                        >
-                                                            {r.name}
-                                                            {!m.isBot && (
-                                                                <button
-                                                                    onClick={() => handleRemoveRole(m.id, r.id)}
-                                                                    className="hover:bg-black/20 rounded px-0.5 text-[10px]"
-                                                                    title="Hapus role"
-                                                                >
-                                                                    ✕
-                                                                </button>
-                                                            )}
-                                                        </span>
-                                                    ))}
-                                                    {!m.isBot && roles.length > 0 && (
-                                                        <select
-                                                            defaultValue=""
-                                                            onChange={(e) => {
-                                                                handleAddRole(m.id, e.target.value);
-                                                                e.target.value = '';
-                                                            }}
-                                                            className="px-2 py-0.5 rounded-md border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs text-gray-600 dark:text-gray-300"
-                                                        >
-                                                            <option value="">+ Role</option>
-                                                            {roles
-                                                                .filter((r) => !m.roles.some((mr) => mr.id === r.id))
-                                                                .map((r) => (
-                                                                    <option key={r.id} value={r.id}>
-                                                                        {r.name}
-                                                                    </option>
-                                                                ))}
-                                                        </select>
-                                                    )}
-                                                </div>
-                                            </td>
-                                            <td className="px-5 py-3.5 text-right">
-                                                {!m.isBot && (
-                                                    <div className="inline-flex items-center gap-1.5 flex-wrap justify-end">
-                                                        <button
-                                                            onClick={() => {
-                                                                setNickModal(m);
-                                                                setNickname(m.displayName);
-                                                            }}
-                                                            className="px-2.5 py-1 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
-                                                        >
-                                                            Nick
-                                                        </button>
-                                                        {m.timedOutUntil ? (
-                                                            <button
-                                                                onClick={() => handleTimeout(m, 0)}
-                                                                className="px-2.5 py-1 rounded-lg bg-success-500/15 text-success-600 dark:text-success-400 text-xs font-semibold"
-                                                            >
-                                                                Unmute
-                                                            </button>
-                                                        ) : (
-                                                            <button
-                                                                onClick={() => handleTimeout(m, 10)}
-                                                                className="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-400 text-xs font-semibold"
-                                                            >
-                                                                Timeout 10m
-                                                            </button>
-                                                        )}
-                                                        <button
-                                                            onClick={() => handleKick(m)}
-                                                            className="px-2.5 py-1 rounded-lg bg-orange-500/15 text-orange-600 dark:text-orange-400 text-xs font-semibold"
-                                                        >
-                                                            Kick
-                                                        </button>
-                                                        <button
-                                                            onClick={() => handleBan(m)}
-                                                            className="px-2.5 py-1 rounded-lg bg-error-500/15 text-error-600 dark:text-error-400 text-xs font-semibold"
-                                                        >
-                                                            Ban
-                                                        </button>
-                                                    </div>
-                                                )}
-                                            </td>
-                                        </tr>
-                                    ))
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-                )}
+                <DataTable
+                    data={isLoadingMembers ? undefined : visibleMembers}
+                    columns={columns}
+                    rowKey={(m) => m.id}
+                    loading={isLoadingMembers}
+                    refreshing={syncing || switchingServer}
+                    skeletonRows={8}
+                    defaultPerPage={10}
+                    perPageOptions={[10, 25, 50, 100]}
+                    searchPlaceholder="Cari member, username, role, atau Discord ID..."
+                    searchableText={(m) =>
+                        `${m.displayName} ${m.username} ${m.id} ${m.roles.map((r) => r.name).join(' ')}`
+                    }
+                    emptyMessage="Belum ada member server ditemukan."
+                    toolbarLeft={
+                        <>
+                            {servers.length > 0 && (
+                                <select
+                                    value={activeGuildId || servers[0]?.id || ''}
+                                    onChange={(e) => selectServer(e.target.value)}
+                                    className="px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs font-semibold text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#435ebe]"
+                                    title="Pilih Server Discord"
+                                >
+                                    {servers.map((srv) => (
+                                        <option key={srv.id} value={srv.id}>
+                                            🏰 {srv.name}
+                                        </option>
+                                    ))}
+                                </select>
+                            )}
+                            <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs text-gray-600 dark:text-gray-300 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={showBots}
+                                    onChange={(e) => setShowBots(e.target.checked)}
+                                    className="rounded border-gray-300 text-[#435ebe]"
+                                />
+                                Bot
+                            </label>
+                        </>
+                    }
+                />
             </div>
 
             {/* Edit Nickname Modal */}

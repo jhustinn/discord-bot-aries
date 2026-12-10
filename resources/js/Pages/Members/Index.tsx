@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Head, router } from '@inertiajs/react';
 import AppLayout from '../../layout/AppLayout';
 import CustomSelect, { CustomSelectOption } from '../../components/ui/select/CustomSelect';
+import DataTable from '../../components/ui/table/DataTable';
 
 interface DiscordRoleBadge {
     id: string;
@@ -200,162 +201,176 @@ export default function ClanMembersIndex({ members, discordUsers, defaultClanTag
                     </div>
                 </div>
 
-                {/* Filters */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-gray-900 p-4 rounded-lg border border-gray-200 dark:border-gray-800">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                        {['ALL', 'ACTIVE', 'TRIAL', 'INACTIVE', 'KICKED'].map((st) => (
-                            <button
-                                key={st}
-                                onClick={() => setStatusFilter(st)}
-                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                                    statusFilter === st
-                                        ? 'bg-brand-500 text-white'
-                                        : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
-                                }`}
-                            >
-                                {st}
-                            </button>
-                        ))}
-                    </div>
-                    <input
-                        type="text"
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        placeholder="Cari IGN, Player ID, Discord, atau Squad..."
-                        className="px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs text-gray-900 dark:text-white w-full sm:w-72"
-                    />
+                {/* Status Filter Pills */}
+                <div className="flex items-center gap-1.5 flex-wrap">
+                    {['ALL', 'ACTIVE', 'TRIAL', 'INACTIVE', 'KICKED'].map((st) => (
+                        <button
+                            key={st}
+                            type="button"
+                            onClick={() => setStatusFilter(st)}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                                statusFilter === st
+                                    ? 'bg-brand-500 text-white'
+                                    : 'bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'
+                            }`}
+                        >
+                            {st}
+                        </button>
+                    ))}
                 </div>
 
                 {/* Table */}
-                <div className="rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 overflow-hidden">
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-sm text-left">
-                            <thead className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-xs uppercase text-gray-500 dark:text-gray-400">
-                                <tr>
-                                    <th className="px-5 py-3.5">Clan Member (IGN)</th>
-                                    <th className="px-5 py-3.5">Discord Account</th>
-                                    <th className="px-5 py-3.5">Squad / Tim</th>
-                                    <th className="px-5 py-3.5">Rank &amp; Poin</th>
-                                    <th className="px-5 py-3.5">Status</th>
-                                    <th className="px-5 py-3.5 text-right">Aksi</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                                {filtered.length === 0 ? (
-                                    <tr>
-                                        <td colSpan={6} className="px-5 py-10 text-center text-sm text-gray-400">
-                                            Belum ada clan member ditemukan.
-                                        </td>
-                                    </tr>
-                                ) : (
-                                    filtered.map((m) => (
-                                        <tr key={m.player_id} className="hover:bg-gray-50/70 dark:hover:bg-gray-800/40">
-                                            <td className="px-5 py-4">
-                                                <div className="flex items-center gap-2 flex-wrap">
-                                                    <span className="px-1.5 py-0.5 rounded bg-brand-500/15 text-brand-600 dark:text-brand-400 text-[10px] font-bold">
-                                                        [{m.clan_tag || defaultClanTag}]
-                                                    </span>
-                                                    <span className="font-semibold text-gray-900 dark:text-white">
-                                                        {m.player_name}
-                                                    </span>
-                                                    <span className="text-xs font-semibold text-gray-500 dark:text-gray-400">
-                                                        Lv.{m.player_level}
-                                                    </span>
+                <DataTable
+                    data={filtered}
+                    rowKey={(m) => m.player_id}
+                    defaultPerPage={10}
+                    perPageOptions={[10, 25, 50, 100]}
+                    searchValue={search}
+                    onSearchChange={setSearch}
+                    searchPlaceholder="Cari IGN, Player ID, Discord, atau Squad..."
+                    searchableText={(m) =>
+                        `${m.player_name} ${m.player_id} ${m.clan_tag} ${m.discord?.username || ''} ${m.teams.map((t) => t.team_name).join(' ')}`
+                    }
+                    emptyMessage="Belum ada clan member ditemukan."
+                    columns={[
+                        {
+                            key: 'player_name',
+                            header: 'Clan Member (IGN)',
+                            sortable: true,
+                            sortValue: (m) => m.player_name.toLowerCase(),
+                            render: (m) => (
+                                <div>
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                        <span className="px-1.5 py-0.5 rounded bg-brand-500/15 text-brand-600 dark:text-brand-400 text-[10px] font-bold">
+                                            [{m.clan_tag || defaultClanTag}]
+                                        </span>
+                                        <span className="font-semibold text-gray-900 dark:text-white">
+                                            {m.player_name}
+                                        </span>
+                                        <span className="text-xs font-semibold text-gray-500 dark:text-gray-400">
+                                            Lv.{m.player_level}
+                                        </span>
+                                    </div>
+                                    <p className="text-xs font-mono text-gray-400 mt-0.5">
+                                        ID: {m.player_id} • {m.region || 'GLOBAL'} ({m.timezone || 'UTC'})
+                                    </p>
+                                </div>
+                            ),
+                        },
+                        {
+                            key: 'discord',
+                            header: 'Discord Account',
+                            render: (m) =>
+                                m.discord ? (
+                                    <div className="space-y-1">
+                                        <div className="flex items-center gap-2">
+                                            {m.discord.avatar ? (
+                                                <img
+                                                    src={m.discord.avatar}
+                                                    alt={m.discord.username}
+                                                    loading="lazy"
+                                                    className="w-6 h-6 rounded-full object-cover"
+                                                />
+                                            ) : (
+                                                <div className="w-6 h-6 rounded-full bg-indigo-500/15 text-indigo-600 text-[10px] font-bold flex items-center justify-center">
+                                                    {(m.discord.username || '?')[0].toUpperCase()}
                                                 </div>
-                                                <p className="text-xs font-mono text-gray-400 mt-0.5">
-                                                    ID: {m.player_id} • {m.region || 'GLOBAL'} ({m.timezone || 'UTC'})
-                                                </p>
-                                            </td>
-                                            <td className="px-5 py-4">
-                                                {m.discord ? (
-                                                    <div className="space-y-1">
-                                                        <div className="flex items-center gap-2">
-                                                            {m.discord.avatar ? (
-                                                                <img
-                                                                    src={m.discord.avatar}
-                                                                    alt={m.discord.username}
-                                                                    className="w-6 h-6 rounded-full object-cover"
-                                                                />
-                                                            ) : (
-                                                                <div className="w-6 h-6 rounded-full bg-indigo-500/15 text-indigo-600 text-[10px] font-bold flex items-center justify-center">
-                                                                    {(m.discord.username || '?')[0].toUpperCase()}
-                                                                </div>
-                                                            )}
-                                                            <span className="text-xs font-semibold text-gray-800 dark:text-gray-200">
-                                                                @{m.discord.username}
-                                                            </span>
-                                                        </div>
-                                                        {m.discord.roles.length > 0 && (
-                                                            <div className="flex flex-wrap gap-1">
-                                                                {m.discord.roles.slice(0, 3).map((r) => (
-                                                                    <span
-                                                                        key={r.id}
-                                                                        className="px-1.5 py-0.5 rounded text-[10px] font-semibold text-white"
-                                                                        style={{ backgroundColor: r.color || '#4F46E5' }}
-                                                                    >
-                                                                        {r.name}
-                                                                    </span>
-                                                                ))}
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                ) : (
-                                                    <span className="text-xs text-gray-400">Belum terhubung</span>
-                                                )}
-                                            </td>
-                                            <td className="px-5 py-4">
-                                                {m.teams.length > 0 ? (
-                                                    <div className="flex flex-wrap gap-1">
-                                                        {m.teams.map((t) => (
-                                                            <span
-                                                                key={t.team_id}
-                                                                className="px-2 py-0.5 rounded-md bg-gray-100 dark:bg-gray-800 text-xs font-medium text-gray-700 dark:text-gray-200"
-                                                            >
-                                                                {t.team_name}
-                                                                {t.role ? ` (${t.role})` : ''}
-                                                            </span>
-                                                        ))}
-                                                    </div>
-                                                ) : (
-                                                    <span className="text-xs text-gray-400">—</span>
-                                                )}
-                                            </td>
-                                            <td className="px-5 py-4">
-                                                <p className="text-xs font-semibold text-gray-900 dark:text-white">
-                                                    {m.clan_points.toLocaleString()} pts
-                                                </p>
-                                                <p className="text-[11px] text-gray-400">{m.clan_rank}</p>
-                                            </td>
-                                            <td className="px-5 py-4">
-                                                <span
-                                                    className={`inline-flex px-2 py-0.5 rounded-md text-xs font-semibold ${statusBadgeClass(
-                                                        m.status
-                                                    )}`}
-                                                >
-                                                    {m.status}
-                                                </span>
-                                            </td>
-                                            <td className="px-5 py-4 text-right space-x-2">
-                                                <button
-                                                    onClick={() => openEdit(m)}
-                                                    className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
-                                                >
-                                                    Edit
-                                                </button>
-                                                <button
-                                                    onClick={() => handleDelete(m.player_id, m.player_name)}
-                                                    className="px-3 py-1.5 rounded-lg bg-error-500/10 hover:bg-error-500/20 text-error-600 dark:text-error-400 text-xs font-medium"
-                                                >
-                                                    Hapus
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    ))
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
+                                            )}
+                                            <span className="text-xs font-semibold text-gray-800 dark:text-gray-200">
+                                                @{m.discord.username}
+                                            </span>
+                                        </div>
+                                        {m.discord.roles.length > 0 && (
+                                            <div className="flex flex-wrap gap-1">
+                                                {m.discord.roles.slice(0, 3).map((r) => (
+                                                    <span
+                                                        key={r.id}
+                                                        className="px-1.5 py-0.5 rounded text-[10px] font-semibold text-white"
+                                                        style={{ backgroundColor: r.color || '#4F46E5' }}
+                                                    >
+                                                        {r.name}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                ) : (
+                                    <span className="text-xs text-gray-400">Belum terhubung</span>
+                                ),
+                        },
+                        {
+                            key: 'teams',
+                            header: 'Squad / Tim',
+                            render: (m) =>
+                                m.teams.length > 0 ? (
+                                    <div className="flex flex-wrap gap-1">
+                                        {m.teams.map((t) => (
+                                            <span
+                                                key={t.team_id}
+                                                className="px-2 py-0.5 rounded-md bg-gray-100 dark:bg-gray-800 text-xs font-medium text-gray-700 dark:text-gray-200"
+                                            >
+                                                {t.team_name}
+                                                {t.role ? ` (${t.role})` : ''}
+                                            </span>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <span className="text-xs text-gray-400">—</span>
+                                ),
+                        },
+                        {
+                            key: 'clan_points',
+                            header: 'Rank & Poin',
+                            sortable: true,
+                            sortValue: (m) => m.clan_points,
+                            render: (m) => (
+                                <div>
+                                    <p className="text-xs font-semibold text-gray-900 dark:text-white">
+                                        {m.clan_points.toLocaleString()} pts
+                                    </p>
+                                    <p className="text-[11px] text-gray-400">{m.clan_rank}</p>
+                                </div>
+                            ),
+                        },
+                        {
+                            key: 'status',
+                            header: 'Status',
+                            sortable: true,
+                            render: (m) => (
+                                <span
+                                    className={`inline-flex px-2 py-0.5 rounded-md text-xs font-semibold ${statusBadgeClass(
+                                        m.status
+                                    )}`}
+                                >
+                                    {m.status}
+                                </span>
+                            ),
+                        },
+                        {
+                            key: 'actions',
+                            header: 'Aksi',
+                            align: 'right',
+                            render: (m) => (
+                                <div className="inline-flex items-center gap-2 justify-end">
+                                    <button
+                                        type="button"
+                                        onClick={() => openEdit(m)}
+                                        className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
+                                    >
+                                        Edit
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleDelete(m.player_id, m.player_name)}
+                                        className="px-3 py-1.5 rounded-lg bg-error-500/10 hover:bg-error-500/20 text-error-600 dark:text-error-400 text-xs font-medium"
+                                    >
+                                        Hapus
+                                    </button>
+                                </div>
+                            ),
+                        },
+                    ]}
+                />
             </div>
 
             {/* Create / Edit Clan Member Modal */}

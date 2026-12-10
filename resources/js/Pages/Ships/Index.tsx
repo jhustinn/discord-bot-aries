@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { router } from '@inertiajs/react';
 import AppLayout from '../../layout/AppLayout';
+import DataTable from '../../components/ui/table/DataTable';
 
 interface Ship {
     id: string;
@@ -102,14 +103,7 @@ export default function ShipsIndex({ ships, classes }: { ships: Ship[]; classes:
                         </p>
                     </div>
                     <div className="flex items-center gap-2">
-                        <input
-                            type="text"
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            placeholder="Search ship..."
-                            className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
-                        />
-                        <button onClick={openCreate} className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium">
+                        <button type="button" onClick={openCreate} className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium">
                             + Add Ship
                         </button>
                     </div>
@@ -118,6 +112,7 @@ export default function ShipsIndex({ ships, classes }: { ships: Ship[]; classes:
                 {/* Class Pills */}
                 <div className="flex flex-wrap gap-2">
                     <button
+                        type="button"
                         onClick={() => setActiveClass('ALL')}
                         className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
                             activeClass === 'ALL'
@@ -130,6 +125,7 @@ export default function ShipsIndex({ ships, classes }: { ships: Ship[]; classes:
                     {classes.map((c) => (
                         <button
                             key={c.id}
+                            type="button"
                             onClick={() => setActiveClass(c.id)}
                             className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
                                 activeClass === c.id
@@ -142,41 +138,65 @@ export default function ShipsIndex({ ships, classes }: { ships: Ship[]; classes:
                     ))}
                 </div>
 
-                <div className="rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 overflow-hidden">
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-sm text-left">
-                            <thead className="bg-gray-50 dark:bg-gray-800 text-xs uppercase text-gray-500 dark:text-gray-400">
-                                <tr>
-                                    <th className="px-5 py-3">Ship Name</th>
-                                    <th className="px-5 py-3">Class</th>
-                                    <th className="px-5 py-3">Tier</th>
-                                    <th className="px-5 py-3">Category</th>
-                                    <th className="px-5 py-3">Country</th>
-                                    <th className="px-5 py-3 text-right">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                                {filtered.map((s) => (
-                                    <tr key={s.id} className="hover:bg-gray-50 dark:hover:bg-gray-800/50">
-                                        <td className="px-5 py-3 font-semibold text-gray-900 dark:text-white">{s.name}</td>
-                                        <td className="px-5 py-3 capitalize text-gray-600 dark:text-gray-300">{s.class.replace(/-/g, ' ')}</td>
-                                        <td className="px-5 py-3">
-                                            <span className="px-2 py-0.5 rounded bg-brand-50 dark:bg-brand-500/15 text-brand-600 dark:text-brand-400 text-xs font-bold">
-                                                T{s.tier}
-                                            </span>
-                                        </td>
-                                        <td className="px-5 py-3 text-xs text-gray-600 dark:text-gray-300">{s.category}</td>
-                                        <td className="px-5 py-3 text-xs text-gray-500">{s.country || '-'}</td>
-                                        <td className="px-5 py-3 text-right space-x-2">
-                                            <button onClick={() => openEdit(s)} className="text-xs text-brand-500 hover:underline font-medium">Edit</button>
-                                            <button onClick={() => handleDelete(s.id, s.name)} className="text-xs text-error-500 hover:underline font-medium">Delete</button>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
+                <DataTable
+                    data={filtered}
+                    rowKey={(s) => s.id}
+                    defaultPerPage={10}
+                    perPageOptions={[10, 25, 50, 100]}
+                    searchValue={search}
+                    onSearchChange={setSearch}
+                    searchPlaceholder="Search ship name, country, category..."
+                    searchableText={(s) => `${s.name} ${s.class} ${s.category} ${s.country || ''} ${(s.aliases || []).join(' ')}`}
+                    emptyMessage="No ships found."
+                    columns={[
+                        {
+                            key: 'name',
+                            header: 'Ship Name',
+                            sortable: true,
+                            render: (s) => <span className="font-semibold text-gray-900 dark:text-white">{s.name}</span>,
+                        },
+                        {
+                            key: 'class',
+                            header: 'Class',
+                            sortable: true,
+                            render: (s) => <span className="capitalize text-gray-600 dark:text-gray-300">{s.class.replace(/-/g, ' ')}</span>,
+                        },
+                        {
+                            key: 'tier',
+                            header: 'Tier',
+                            sortable: true,
+                            sortValue: (s) => s.tier,
+                            render: (s) => (
+                                <span className="px-2 py-0.5 rounded bg-brand-50 dark:bg-brand-500/15 text-brand-600 dark:text-brand-400 text-xs font-bold">
+                                    T{s.tier}
+                                </span>
+                            ),
+                        },
+                        {
+                            key: 'category',
+                            header: 'Category',
+                            sortable: true,
+                            render: (s) => <span className="text-xs text-gray-600 dark:text-gray-300">{s.category}</span>,
+                        },
+                        {
+                            key: 'country',
+                            header: 'Country',
+                            sortable: true,
+                            render: (s) => <span className="text-xs text-gray-500">{s.country || '-'}</span>,
+                        },
+                        {
+                            key: 'actions',
+                            header: 'Actions',
+                            align: 'right',
+                            render: (s) => (
+                                <div className="inline-flex items-center gap-3 justify-end">
+                                    <button type="button" onClick={() => openEdit(s)} className="text-xs text-brand-500 hover:underline font-medium">Edit</button>
+                                    <button type="button" onClick={() => handleDelete(s.id, s.name)} className="text-xs text-error-500 hover:underline font-medium">Delete</button>
+                                </div>
+                            ),
+                        },
+                    ]}
+                />
             </div>
 
             {modalOpen && (

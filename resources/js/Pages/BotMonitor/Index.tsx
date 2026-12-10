@@ -3,6 +3,7 @@ import { Head, router, useForm } from '@inertiajs/react';
 import AppLayout from '../../layout/AppLayout';
 import CustomSelect, { CustomSelectOption } from '../../components/ui/select/CustomSelect';
 import { useLanguage } from '../../context/LanguageContext';
+import DataTable from '../../components/ui/table/DataTable';
 
 interface BotStatus {
     status: 'online' | 'connecting' | 'rest-only' | 'offline';
@@ -997,136 +998,135 @@ export default function BotMonitorIndex({
                         </div>
 
                         {/* Assigned Servers Table */}
-                        <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-800 overflow-hidden">
-                            <div className="px-5 py-3.5 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between">
-                                <h4 className="text-sm font-semibold text-gray-900 dark:text-white">
-                                    {tr('Server yang Sudah Di-Assign ke Bot Ini', 'Servers Assigned to This Bot')} ({assignedServers.length})
-                                </h4>
-                                <span className="text-xs text-gray-400">
-                                    {tr('Sync Slash Commands otomatis dikirim ke semua server aktif di bawah', 'Sync Slash Commands automatically pushes to all active servers below')}
-                                </span>
-                            </div>
-
-                            <div className="overflow-x-auto">
-                                <table className="w-full">
-                                    <thead className="bg-gray-50 dark:bg-gray-800">
-                                        <tr>
-                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
-                                                {tr('Server Discord', 'Discord Server')}
-                                            </th>
-                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
-                                                {tr('Guild ID', 'Guild ID')}
-                                            </th>
-                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
-                                                {tr('Config Channel / Role', 'Channel / Role Config')}
-                                            </th>
-                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
-                                                Status
-                                            </th>
-                                            <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
-                                                {tr('Aksi', 'Actions')}
-                                            </th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
-                                        {assignedServers.length === 0 ? (
-                                            <tr>
-                                                <td colSpan={5} className="px-4 py-10 text-center text-sm text-gray-400">
-                                                    {tr(
-                                                        'Belum ada server yang di-assign ke bot ini. Pilih dari daftar server terdeteksi di bawah atau klik "+ Assign Server (Guild ID)".',
-                                                        'No servers assigned to this bot yet. Pick from discovered servers below or click "+ Assign Server (Guild ID)".'
+                        <DataTable
+                            title={`${tr('Server yang Sudah Di-Assign ke Bot Ini', 'Servers Assigned to This Bot')} (${assignedServers.length})`}
+                            subtitle={tr(
+                                'Sync Slash Commands otomatis dikirim ke semua server aktif di bawah',
+                                'Sync Slash Commands automatically pushes to all active servers below'
+                            )}
+                            data={assignedServers}
+                            rowKey={(srv) => srv.id}
+                            refreshing={busyAction !== null}
+                            defaultPerPage={10}
+                            perPageOptions={[5, 10, 25, 50]}
+                            searchPlaceholder={tr('Cari nama server atau Guild ID...', 'Search server name or Guild ID...')}
+                            searchableText={(srv) => `${srv.server_name} ${srv.guild_id}`}
+                            emptyMessage={tr(
+                                'Belum ada server yang di-assign ke bot ini. Klik "Invite Bot ke Server" atau "+ Assign Manual / Link".',
+                                'No servers assigned to this bot yet. Click "Invite Bot to Server" or "+ Assign Manual / Link".'
+                            )}
+                            columns={[
+                                {
+                                    key: 'server_name',
+                                    header: tr('Server Discord', 'Discord Server'),
+                                    sortable: true,
+                                    render: (srv) => (
+                                        <div className="flex items-center gap-3">
+                                            {srv.server_icon ? (
+                                                <img
+                                                    src={srv.server_icon}
+                                                    alt={srv.server_name}
+                                                    loading="lazy"
+                                                    className="w-9 h-9 rounded-lg object-cover border border-gray-200 dark:border-gray-700"
+                                                />
+                                            ) : (
+                                                <div className="w-9 h-9 rounded-lg bg-[#435ebe]/15 text-[#435ebe] dark:text-blue-300 font-bold text-xs flex items-center justify-center">
+                                                    {srv.server_name.slice(0, 2).toUpperCase()}
+                                                </div>
+                                            )}
+                                            <div>
+                                                <p className="text-sm font-semibold text-gray-900 dark:text-white flex items-center gap-2">
+                                                    {srv.server_name}
+                                                    {srv.is_default_server && (
+                                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#435ebe]/15 text-[#435ebe] dark:text-blue-300">
+                                                            DEFAULT
+                                                        </span>
                                                     )}
-                                                </td>
-                                            </tr>
-                                        ) : (
-                                            assignedServers.map((srv) => (
-                                                <tr key={srv.id} className="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors">
-                                                    <td className="px-4 py-3">
-                                                        <div className="flex items-center gap-3">
-                                                            {srv.server_icon ? (
-                                                                <img
-                                                                    src={srv.server_icon}
-                                                                    alt={srv.server_name}
-                                                                    className="w-9 h-9 rounded-lg object-cover border border-gray-200 dark:border-gray-700"
-                                                                />
-                                                            ) : (
-                                                                <div className="w-9 h-9 rounded-lg bg-[#435ebe]/15 text-[#435ebe] dark:text-blue-300 font-bold text-xs flex items-center justify-center">
-                                                                    {srv.server_name.slice(0, 2).toUpperCase()}
-                                                                </div>
-                                                            )}
-                                                            <div>
-                                                                <p className="text-sm font-semibold text-gray-900 dark:text-white flex items-center gap-2">
-                                                                    {srv.server_name}
-                                                                    {srv.is_default_server && (
-                                                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#435ebe]/15 text-[#435ebe] dark:text-blue-300">
-                                                                            DEFAULT
-                                                                        </span>
-                                                                    )}
-                                                                </p>
-                                                                {srv.member_count > 0 && (
-                                                                    <p className="text-xs text-gray-500 dark:text-gray-400">
-                                                                        {srv.member_count} members
-                                                                    </p>
-                                                                )}
-                                                            </div>
-                                                        </div>
-                                                    </td>
-                                                    <td className="px-4 py-3 font-mono text-xs text-gray-600 dark:text-gray-300">
-                                                        {srv.guild_id}
-                                                    </td>
-                                                    <td className="px-4 py-3 text-xs text-gray-500 dark:text-gray-400 space-y-0.5">
-                                                        <div>Welcome: <span className="font-mono">{srv.welcome_channel_id || '—'}</span></div>
-                                                        <div>Verified Role: <span className="font-mono">{srv.verified_role_id || '—'}</span></div>
-                                                    </td>
-                                                    <td className="px-4 py-3">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleToggleServerActive(srv)}
-                                                            title={tr('Klik untuk aktif/nonaktifkan server ini', 'Click to toggle active state')}
-                                                            className={`px-2.5 py-1 rounded-full text-xs font-semibold transition-colors ${
-                                                                srv.is_active
-                                                                    ? 'bg-green-100 text-green-700 hover:bg-green-200 dark:bg-green-900/30 dark:text-green-400'
-                                                                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-400'
-                                                            }`}
-                                                        >
-                                                            {srv.is_active ? `● ${tr('Aktif', 'Active')}` : `○ ${tr('Nonaktif', 'Inactive')}`}
-                                                        </button>
-                                                    </td>
-                                                    <td className="px-4 py-3 text-right">
-                                                        <div className="inline-flex items-center gap-1.5">
-                                                            {!srv.is_default_server && (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => handleSelectServer(srv)}
-                                                                    className="px-2.5 py-1.5 rounded-lg bg-[#435ebe]/10 hover:bg-[#435ebe]/20 text-[#435ebe] dark:text-blue-300 text-xs font-semibold"
-                                                                    title={tr('Server yang dibuka pertama kali secara default', 'Default server opened first')}
-                                                                >
-                                                                    {tr('Set Default', 'Set Default')}
-                                                                </button>
-                                                            )}
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => openEditServerModal(srv)}
-                                                                className="px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 text-xs font-medium text-gray-700 dark:text-gray-200"
-                                                            >
-                                                                Edit
-                                                            </button>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleUnassignServer(srv)}
-                                                                className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
-                                                            >
-                                                                Unassign
-                                                            </button>
-                                                        </div>
-                                                    </td>
-                                                </tr>
-                                            ))
-                                        )}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
+                                                </p>
+                                                {srv.member_count > 0 && (
+                                                    <p className="text-xs text-gray-500 dark:text-gray-400">
+                                                        {srv.member_count} members
+                                                    </p>
+                                                )}
+                                            </div>
+                                        </div>
+                                    ),
+                                },
+                                {
+                                    key: 'guild_id',
+                                    header: tr('Guild ID', 'Guild ID'),
+                                    sortable: true,
+                                    render: (srv) => (
+                                        <span className="font-mono text-xs text-gray-600 dark:text-gray-300">
+                                            {srv.guild_id}
+                                        </span>
+                                    ),
+                                },
+                                {
+                                    key: 'config',
+                                    header: tr('Config Channel / Role', 'Channel / Role Config'),
+                                    render: (srv) => (
+                                        <div className="text-xs text-gray-500 dark:text-gray-400 space-y-0.5">
+                                            <div>Welcome: <span className="font-mono">{srv.welcome_channel_id || '—'}</span></div>
+                                            <div>Verified Role: <span className="font-mono">{srv.verified_role_id || '—'}</span></div>
+                                        </div>
+                                    ),
+                                },
+                                {
+                                    key: 'is_active',
+                                    header: 'Status',
+                                    sortable: true,
+                                    sortValue: (srv) => (srv.is_active ? 1 : 0),
+                                    render: (srv) => (
+                                        <button
+                                            type="button"
+                                            onClick={() => handleToggleServerActive(srv)}
+                                            title={tr('Klik untuk aktif/nonaktifkan server ini', 'Click to toggle active state')}
+                                            className={`px-2.5 py-1 rounded-full text-xs font-semibold transition-colors ${
+                                                srv.is_active
+                                                    ? 'bg-green-100 text-green-700 hover:bg-green-200 dark:bg-green-900/30 dark:text-green-400'
+                                                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-400'
+                                            }`}
+                                        >
+                                            {srv.is_active ? `● ${tr('Aktif', 'Active')}` : `○ ${tr('Nonaktif', 'Inactive')}`}
+                                        </button>
+                                    ),
+                                },
+                                {
+                                    key: 'actions',
+                                    header: tr('Aksi', 'Actions'),
+                                    align: 'right',
+                                    render: (srv) => (
+                                        <div className="inline-flex items-center gap-1.5">
+                                            {!srv.is_default_server && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleSelectServer(srv)}
+                                                    className="px-2.5 py-1.5 rounded-lg bg-[#435ebe]/10 hover:bg-[#435ebe]/20 text-[#435ebe] dark:text-blue-300 text-xs font-semibold"
+                                                    title={tr('Server yang dibuka pertama kali secara default', 'Default server opened first')}
+                                                >
+                                                    {tr('Set Default', 'Set Default')}
+                                                </button>
+                                            )}
+                                            <button
+                                                type="button"
+                                                onClick={() => openEditServerModal(srv)}
+                                                className="px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 text-xs font-medium text-gray-700 dark:text-gray-200"
+                                            >
+                                                Edit
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleUnassignServer(srv)}
+                                                className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
+                                            >
+                                                Unassign
+                                            </button>
+                                        </div>
+                                    ),
+                                },
+                            ]}
+                        />
 
                         {/* Discovered Servers from Discord API */}
                         <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-800 p-5 space-y-4">
@@ -1509,119 +1509,142 @@ export default function BotMonitorIndex({
 
                 {/* ═════════ TAB 3: COMMANDS & FUNGSI COMMAND ═════════ */}
                 {activeTab === 'commands' && (
-                    <div className="space-y-4">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-gray-900 p-4 rounded-lg border border-gray-200 dark:border-gray-800">
-                            <input
-                                type="text"
-                                value={cmdSearch}
-                                onChange={(e) => setCmdSearch(e.target.value)}
-                                placeholder="Cari nama command, deskripsi, atau fungsi..."
-                                className="px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs text-gray-900 dark:text-white w-full sm:w-80"
-                            />
-                            <div className="flex items-center gap-2">
+                    <DataTable
+                        data={botCommands}
+                        rowKey={(c) => c.id}
+                        refreshing={busyAction === 'sync'}
+                        defaultPerPage={10}
+                        perPageOptions={[10, 25, 50]}
+                        searchValue={cmdSearch}
+                        onSearchChange={setCmdSearch}
+                        searchPlaceholder="Cari nama command, deskripsi, atau fungsi..."
+                        searchableText={(c) =>
+                            `${c.name} ${c.description} ${c.handler_type} ${handlerTypes[c.handler_type]?.label || ''} ${c.response_template || ''}`
+                        }
+                        emptyMessage="Belum ada slash command."
+                        toolbarRight={
+                            <>
                                 <button
+                                    type="button"
                                     onClick={() => runAction('sync', '/bot-monitor/sync-commands')}
                                     disabled={busyAction !== null || !botConfig.has_discord_token}
-                                    className="px-3.5 py-2 rounded-lg border border-brand-200 dark:border-brand-700 bg-brand-50 dark:bg-brand-500/15 text-brand-700 dark:text-brand-300 text-xs font-semibold"
+                                    className="px-3.5 py-1.5 rounded-lg border border-brand-200 dark:border-brand-700 bg-brand-50 dark:bg-brand-500/15 text-brand-700 dark:text-brand-300 text-xs font-semibold disabled:opacity-50"
                                 >
                                     🔄 Sync ke Discord
                                 </button>
                                 <button
+                                    type="button"
                                     onClick={openCreateCommand}
-                                    className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold shadow-sm"
+                                    className="px-3.5 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold shadow-sm"
                                 >
                                     + Tambah Command
                                 </button>
-                            </div>
-                        </div>
-
-                        <div className="rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 overflow-hidden">
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-sm text-left">
-                                    <thead className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-xs uppercase text-gray-500 dark:text-gray-400">
-                                        <tr>
-                                            <th className="px-5 py-3.5">Command</th>
-                                            <th className="px-5 py-3.5">Fungsi / Handler</th>
-                                            <th className="px-5 py-3.5">Akses</th>
-                                            <th className="px-5 py-3.5">Status</th>
-                                            <th className="px-5 py-3.5 text-right">Aksi</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                                        {filteredCommands.map((c) => {
-                                            const meta = handlerTypes[c.handler_type];
-                                            return (
-                                                <tr key={c.id} className="hover:bg-gray-50/70 dark:hover:bg-gray-800/40">
-                                                    <td className="px-5 py-4">
-                                                        <div className="flex items-center gap-2">
-                                                            <code className="px-2 py-0.5 rounded-lg bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 font-bold text-xs">
-                                                                /{c.name}
-                                                            </code>
-                                                            {c.is_builtin ? (
-                                                                <span className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-[10px] font-semibold text-gray-500">
-                                                                    BUILT-IN
-                                                                </span>
-                                                            ) : (
-                                                                <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                                                                    CUSTOM
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                                                            {c.description}
-                                                        </p>
-                                                    </td>
-                                                    <td className="px-5 py-4">
-                                                        <p className="text-xs font-semibold text-gray-800 dark:text-gray-200">
-                                                            {meta?.label || c.handler_type}
-                                                        </p>
-                                                        {!c.handler_type.startsWith('builtin:') && c.response_template && (
-                                                            <p className="text-[11px] text-gray-400 truncate max-w-xs mt-0.5">
-                                                                {c.response_template}
-                                                            </p>
-                                                        )}
-                                                    </td>
-                                                    <td className="px-5 py-4 text-xs text-gray-600 dark:text-gray-300">
-                                                        {c.default_member_permissions === '8'
-                                                            ? '👑 Administrator'
-                                                            : c.default_member_permissions === '16'
-                                                            ? '🔧 Manage Channels'
-                                                            : '🌐 Semua Member'}
-                                                    </td>
-                                                    <td className="px-5 py-4">
-                                                        <button
-                                                            onClick={() => toggleCommandEnabled(c)}
-                                                            className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                                                                c.is_enabled
-                                                                    ? 'bg-success-500/15 text-success-600 dark:text-success-400'
-                                                                    : 'bg-gray-100 dark:bg-gray-800 text-gray-500'
-                                                            }`}
-                                                        >
-                                                            {c.is_enabled ? '● Aktif' : '○ Nonaktif'}
-                                                        </button>
-                                                    </td>
-                                                    <td className="px-5 py-4 text-right space-x-2">
-                                                        <button
-                                                            onClick={() => openEditCommand(c)}
-                                                            className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
-                                                        >
-                                                            Edit
-                                                        </button>
-                                                        <button
-                                                            onClick={() => deleteCommand(c)}
-                                                            className="px-3 py-1.5 rounded-lg bg-error-500/10 hover:bg-error-500/20 text-error-600 dark:text-error-400 text-xs font-medium"
-                                                        >
-                                                            Hapus
-                                                        </button>
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
+                            </>
+                        }
+                        columns={[
+                            {
+                                key: 'name',
+                                header: 'Command',
+                                sortable: true,
+                                render: (c) => (
+                                    <div>
+                                        <div className="flex items-center gap-2">
+                                            <code className="px-2 py-0.5 rounded-lg bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 font-bold text-xs">
+                                                /{c.name}
+                                            </code>
+                                            {c.is_builtin ? (
+                                                <span className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-[10px] font-semibold text-gray-500">
+                                                    BUILT-IN
+                                                </span>
+                                            ) : (
+                                                <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                                                    CUSTOM
+                                                </span>
+                                            )}
+                                        </div>
+                                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                                            {c.description}
+                                        </p>
+                                    </div>
+                                ),
+                            },
+                            {
+                                key: 'handler_type',
+                                header: 'Fungsi / Handler',
+                                sortable: true,
+                                render: (c) => {
+                                    const meta = handlerTypes[c.handler_type];
+                                    return (
+                                        <div>
+                                            <p className="text-xs font-semibold text-gray-800 dark:text-gray-200">
+                                                {meta?.label || c.handler_type}
+                                            </p>
+                                            {!c.handler_type.startsWith('builtin:') && c.response_template && (
+                                                <p className="text-[11px] text-gray-400 truncate max-w-xs mt-0.5">
+                                                    {c.response_template}
+                                                </p>
+                                            )}
+                                        </div>
+                                    );
+                                },
+                            },
+                            {
+                                key: 'access',
+                                header: 'Akses',
+                                render: (c) => (
+                                    <span className="text-xs text-gray-600 dark:text-gray-300">
+                                        {c.default_member_permissions === '8'
+                                            ? '👑 Administrator'
+                                            : c.default_member_permissions === '16'
+                                            ? '🔧 Manage Channels'
+                                            : '🌐 Semua Member'}
+                                    </span>
+                                ),
+                            },
+                            {
+                                key: 'is_enabled',
+                                header: 'Status',
+                                sortable: true,
+                                sortValue: (c) => (c.is_enabled ? 1 : 0),
+                                render: (c) => (
+                                    <button
+                                        type="button"
+                                        onClick={() => toggleCommandEnabled(c)}
+                                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
+                                            c.is_enabled
+                                                ? 'bg-success-500/15 text-success-600 dark:text-success-400'
+                                                : 'bg-gray-100 dark:bg-gray-800 text-gray-500'
+                                        }`}
+                                    >
+                                        {c.is_enabled ? '● Aktif' : '○ Nonaktif'}
+                                    </button>
+                                ),
+                            },
+                            {
+                                key: 'actions',
+                                header: 'Aksi',
+                                align: 'right',
+                                render: (c) => (
+                                    <div className="inline-flex items-center gap-2 justify-end">
+                                        <button
+                                            type="button"
+                                            onClick={() => openEditCommand(c)}
+                                            className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
+                                        >
+                                            Edit
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => deleteCommand(c)}
+                                            className="px-3 py-1.5 rounded-lg bg-error-500/10 hover:bg-error-500/20 text-error-600 dark:text-error-400 text-xs font-medium"
+                                        >
+                                            Hapus
+                                        </button>
+                                    </div>
+                                ),
+                            },
+                        ]}
+                    />
                 )}
 
                 {/* ═════════ TAB 4: TOKEN & SERVER CONFIG ═════════ */}

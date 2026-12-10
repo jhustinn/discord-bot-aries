@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import AppLayout from '../../layout/AppLayout';
 import CustomSelect, { CustomSelectOption } from '../../components/ui/select/CustomSelect';
+import DataTable from '../../components/ui/table/DataTable';
 
 interface DepartemenOption {
     global_departemen_id: string;
@@ -427,173 +428,200 @@ export default function UsersIndex({
                                 />
                             </div>
                         )}
-
-                        <input
-                            type="text"
-                            placeholder="Cari nama, email, atau role..."
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            className="px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs text-gray-900 dark:text-white w-full sm:w-60 focus:outline-none focus:ring-2 focus:ring-brand-500"
-                        />
                     </div>
                 </div>
 
                 {/* Tab 1: Web Panel Users */}
                 {activeTab === 'web' && (
-                    <div className="rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 overflow-hidden">
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-left text-sm">
-                                <thead className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-xs uppercase text-gray-500 dark:text-gray-400">
-                                    <tr>
-                                        <th className="px-5 py-3.5">User</th>
-                                        <th className="px-5 py-3.5">Role (`/roles`)</th>
-                                        <th className="px-5 py-3.5">Departemen</th>
-                                        <th className="px-5 py-3.5">Akses Menu</th>
-                                        <th className="px-5 py-3.5">Status</th>
-                                        <th className="px-5 py-3.5 text-right">Aksi</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                                    {filteredUsers.length === 0 ? (
-                                        <tr>
-                                            <td colSpan={6} className="px-5 py-10 text-center text-sm text-gray-400">
-                                                Belum ada user ditemukan.
-                                            </td>
-                                        </tr>
+                    <DataTable
+                        data={filteredUsers}
+                        rowKey={(u) => u.id}
+                        defaultPerPage={10}
+                        perPageOptions={[10, 25, 50, 100]}
+                        searchValue={search}
+                        onSearchChange={setSearch}
+                        searchPlaceholder="Cari nama, email, departemen, atau role..."
+                        searchableText={(u) =>
+                            `${u.name} ${u.email} ${u.role_label} ${u.departemen?.name || ''} ${u.departemen?.code || ''}`
+                        }
+                        emptyMessage="Belum ada user ditemukan."
+                        columns={[
+                            {
+                                key: 'name',
+                                header: 'User',
+                                sortable: true,
+                                sortValue: (u) => u.name.toLowerCase(),
+                                render: (u) => (
+                                    <div>
+                                        <p className="font-semibold text-gray-900 dark:text-white">
+                                            {u.name}
+                                            {u.id === currentUserId && (
+                                                <span className="ml-2 px-1.5 py-0.5 text-[10px] rounded bg-gray-100 dark:bg-gray-800 text-gray-500">
+                                                    You
+                                                </span>
+                                            )}
+                                        </p>
+                                        <p className="text-xs text-gray-500 dark:text-gray-400">{u.email}</p>
+                                    </div>
+                                ),
+                            },
+                            {
+                                key: 'role',
+                                header: 'Role (/roles)',
+                                sortable: true,
+                                sortValue: (u) => u.role_label.toLowerCase(),
+                                render: (u) => {
+                                    const badgeColor =
+                                        u.rbac_role?.color || (u.is_superadmin ? '#dc2626' : '#4F46E5');
+                                    const badgeIcon =
+                                        u.rbac_role?.icon || (u.is_superadmin ? '👑' : '🛡️');
+                                    return (
+                                        <span
+                                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold text-white shadow-2xs"
+                                            style={{ backgroundColor: badgeColor }}
+                                        >
+                                            <span>{badgeIcon}</span>
+                                            <span>{u.role_label}</span>
+                                        </span>
+                                    );
+                                },
+                            },
+                            {
+                                key: 'departemen',
+                                header: 'Departemen',
+                                sortable: true,
+                                sortValue: (u) => (u.is_superadmin ? '0' : u.departemen?.name || 'zzz'),
+                                render: (u) =>
+                                    u.is_superadmin ? (
+                                        <span className="text-xs font-medium text-brand-600 dark:text-brand-400">
+                                            🌐 Semua Departemen
+                                        </span>
+                                    ) : u.departemen ? (
+                                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-200">
+                                            <span>{u.departemen.name}</span>
+                                            <span className="text-[10px] text-gray-500">
+                                                ({u.departemen.code})
+                                            </span>
+                                        </span>
                                     ) : (
-                                        filteredUsers.map((u) => {
-                                            const badgeColor =
-                                                u.rbac_role?.color || (u.is_superadmin ? '#dc2626' : '#4F46E5');
-                                            const badgeIcon =
-                                                u.rbac_role?.icon || (u.is_superadmin ? '👑' : '🛡️');
-                                            return (
-                                                <tr key={u.id} className="hover:bg-gray-50/70 dark:hover:bg-gray-800/40">
-                                                    <td className="px-5 py-4">
-                                                        <p className="font-semibold text-gray-900 dark:text-white">
-                                                            {u.name}
-                                                            {u.id === currentUserId && (
-                                                                <span className="ml-2 px-1.5 py-0.5 text-[10px] rounded bg-gray-100 dark:bg-gray-800 text-gray-500">
-                                                                    You
-                                                                </span>
-                                                            )}
-                                                        </p>
-                                                        <p className="text-xs text-gray-500 dark:text-gray-400">{u.email}</p>
-                                                    </td>
-                                                    <td className="px-5 py-4">
-                                                        <span
-                                                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold text-white shadow-2xs"
-                                                            style={{ backgroundColor: badgeColor }}
-                                                        >
-                                                            <span>{badgeIcon}</span>
-                                                            <span>{u.role_label}</span>
-                                                        </span>
-                                                    </td>
-                                                    <td className="px-5 py-4">
-                                                        {u.is_superadmin ? (
-                                                            <span className="text-xs font-medium text-brand-600 dark:text-brand-400">
-                                                                🌐 Semua Departemen
-                                                            </span>
-                                                        ) : u.departemen ? (
-                                                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-200">
-                                                                <span>{u.departemen.name}</span>
-                                                                <span className="text-[10px] text-gray-500">
-                                                                    ({u.departemen.code})
-                                                                </span>
-                                                            </span>
-                                                        ) : (
-                                                            <span className="text-xs text-error-500">Belum ditugaskan</span>
-                                                        )}
-                                                    </td>
-                                                    <td className="px-5 py-4">
-                                                        {u.is_superadmin ? (
-                                                            <span className="text-xs text-gray-500 dark:text-gray-400">
-                                                                Semua Menu ({u.effective_menus.length})
-                                                            </span>
-                                                        ) : (
-                                                            <span className="text-xs text-gray-600 dark:text-gray-300">
-                                                                {u.effective_menus.length} / {defaultDepartemenMenus.length} menu
-                                                            </span>
-                                                        )}
-                                                    </td>
-                                                    <td className="px-5 py-4">
-                                                        <span
-                                                            className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold ${
-                                                                u.is_active
-                                                                    ? 'bg-success-500/15 text-success-600 dark:text-success-400'
-                                                                    : 'bg-error-500/15 text-error-600 dark:text-error-400'
-                                                            }`}
-                                                        >
-                                                            {u.is_active ? 'Aktif' : 'Nonaktif'}
-                                                        </span>
-                                                    </td>
-                                                    <td className="px-5 py-4 text-right space-x-2">
-                                                        <button
-                                                            onClick={() => openEditModal(u)}
-                                                            className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
-                                                        >
-                                                            Edit
-                                                        </button>
-                                                        {u.id !== currentUserId && (
-                                                            <button
-                                                                onClick={() => handleDelete(u)}
-                                                                className="px-3 py-1.5 rounded-lg bg-error-500/10 hover:bg-error-500/20 text-error-600 dark:text-error-400 text-xs font-medium"
-                                                            >
-                                                                Hapus
-                                                            </button>
-                                                        )}
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
+                                        <span className="text-xs text-error-500">Belum ditugaskan</span>
+                                    ),
+                            },
+                            {
+                                key: 'menus',
+                                header: 'Akses Menu',
+                                render: (u) =>
+                                    u.is_superadmin ? (
+                                        <span className="text-xs text-gray-500 dark:text-gray-400">
+                                            Semua Menu ({u.effective_menus.length})
+                                        </span>
+                                    ) : (
+                                        <span className="text-xs text-gray-600 dark:text-gray-300">
+                                            {u.effective_menus.length} / {defaultDepartemenMenus.length} menu
+                                        </span>
+                                    ),
+                            },
+                            {
+                                key: 'status',
+                                header: 'Status',
+                                sortable: true,
+                                sortValue: (u) => (u.is_active ? 1 : 0),
+                                render: (u) => (
+                                    <span
+                                        className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold ${
+                                            u.is_active
+                                                ? 'bg-success-500/15 text-success-600 dark:text-success-400'
+                                                : 'bg-error-500/15 text-error-600 dark:text-error-400'
+                                        }`}
+                                    >
+                                        {u.is_active ? 'Aktif' : 'Nonaktif'}
+                                    </span>
+                                ),
+                            },
+                            {
+                                key: 'actions',
+                                header: 'Aksi',
+                                align: 'right',
+                                render: (u) => (
+                                    <div className="inline-flex items-center gap-2 justify-end">
+                                        <button
+                                            type="button"
+                                            onClick={() => openEditModal(u)}
+                                            className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
+                                        >
+                                            Edit
+                                        </button>
+                                        {u.id !== currentUserId && (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleDelete(u)}
+                                                className="px-3 py-1.5 rounded-lg bg-error-500/10 hover:bg-error-500/20 text-error-600 dark:text-error-400 text-xs font-medium"
+                                            >
+                                                Hapus
+                                            </button>
+                                        )}
+                                    </div>
+                                ),
+                            },
+                        ]}
+                    />
                 )}
 
                 {/* Tab 2: Discord Users Directory */}
                 {activeTab === 'discord' && (
-                    <div className="rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 overflow-hidden">
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-left text-sm">
-                                <thead className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-xs uppercase text-gray-500 dark:text-gray-400">
-                                    <tr>
-                                        <th className="px-5 py-3.5">Discord User ID</th>
-                                        <th className="px-5 py-3.5">Username</th>
-                                        <th className="px-5 py-3.5">Display Name</th>
-                                        <th className="px-5 py-3.5">Joined At</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                                    {filteredDiscordUsers.length === 0 ? (
-                                        <tr>
-                                            <td colSpan={4} className="px-5 py-10 text-center text-sm text-gray-400">
-                                                Belum ada Discord user tercatat.
-                                            </td>
-                                        </tr>
-                                    ) : (
-                                        filteredDiscordUsers.map((du) => (
-                                            <tr key={du.user_id} className="hover:bg-gray-50/70 dark:hover:bg-gray-800/40">
-                                                <td className="px-5 py-3.5 font-mono text-xs text-gray-600 dark:text-gray-300">
-                                                    {du.user_id}
-                                                </td>
-                                                <td className="px-5 py-3.5 font-semibold text-gray-900 dark:text-white">
-                                                    @{du.username}
-                                                </td>
-                                                <td className="px-5 py-3.5 text-xs text-gray-600 dark:text-gray-300">
-                                                    {du.global_name || '—'}
-                                                </td>
-                                                <td className="px-5 py-3.5 text-xs text-gray-500 dark:text-gray-400">
-                                                    {du.joined_at ? new Date(du.joined_at).toLocaleString() : '—'}
-                                                </td>
-                                            </tr>
-                                        ))
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
+                    <DataTable
+                        data={filteredDiscordUsers}
+                        rowKey={(du) => du.user_id}
+                        defaultPerPage={10}
+                        perPageOptions={[10, 25, 50, 100]}
+                        searchValue={search}
+                        onSearchChange={setSearch}
+                        searchPlaceholder="Cari username, display name, atau Discord ID..."
+                        searchableText={(du) => `${du.user_id} ${du.username} ${du.global_name || ''}`}
+                        emptyMessage="Belum ada Discord user tercatat."
+                        columns={[
+                            {
+                                key: 'user_id',
+                                header: 'Discord User ID',
+                                sortable: true,
+                                render: (du) => (
+                                    <span className="font-mono text-xs text-gray-600 dark:text-gray-300">
+                                        {du.user_id}
+                                    </span>
+                                ),
+                            },
+                            {
+                                key: 'username',
+                                header: 'Username',
+                                sortable: true,
+                                render: (du) => (
+                                    <span className="font-semibold text-gray-900 dark:text-white">
+                                        @{du.username}
+                                    </span>
+                                ),
+                            },
+                            {
+                                key: 'global_name',
+                                header: 'Display Name',
+                                sortable: true,
+                                render: (du) => (
+                                    <span className="text-xs text-gray-600 dark:text-gray-300">
+                                        {du.global_name || '—'}
+                                    </span>
+                                ),
+                            },
+                            {
+                                key: 'joined_at',
+                                header: 'Joined At',
+                                sortable: true,
+                                render: (du) => (
+                                    <span className="text-xs text-gray-500 dark:text-gray-400">
+                                        {du.joined_at ? new Date(du.joined_at).toLocaleString() : '—'}
+                                    </span>
+                                ),
+                            },
+                        ]}
+                    />
                 )}
             </div>
 

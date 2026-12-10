@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Link, router } from '@inertiajs/react';
 import AppLayout from '../../layout/AppLayout';
+import DataTable from '../../components/ui/table/DataTable';
 
 interface Ticket {
     ticket_id: string;
@@ -107,145 +108,163 @@ export default function TicketsIndex({ tickets }: { tickets: Ticket[] }) {
                 </div>
 
                 {/* Filters */}
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex flex-wrap gap-1.5">
-                        {statuses.map((st) => (
-                            <button
-                                key={st}
-                                onClick={() => setStatusFilter(st)}
-                                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                                    statusFilter === st
-                                        ? 'bg-brand-500 text-white'
-                                        : 'bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50'
-                                }`}
-                            >
-                                {st} ({st === 'ALL' ? tickets.length : tickets.filter((t) => t.ticket_status === st).length})
-                            </button>
-                        ))}
-                    </div>
-                    <input
-                        type="text"
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        placeholder="Search IGN, Player ID, Discord ID..."
-                        className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white w-full sm:w-72"
-                    />
+                <div className="flex flex-wrap gap-1.5">
+                    {statuses.map((st) => (
+                        <button
+                            key={st}
+                            type="button"
+                            onClick={() => setStatusFilter(st)}
+                            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                                statusFilter === st
+                                    ? 'bg-brand-500 text-white'
+                                    : 'bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50'
+                            }`}
+                        >
+                            {st} ({st === 'ALL' ? tickets.length : tickets.filter((t) => t.ticket_status === st).length})
+                        </button>
+                    ))}
                 </div>
 
                 {/* Tickets Table */}
-                <div className="rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 overflow-hidden">
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-sm text-left">
-                            <thead className="bg-gray-50 dark:bg-gray-800 text-xs uppercase text-gray-500 dark:text-gray-400">
-                                <tr>
-                                    <th className="px-5 py-3">Screenshot</th>
-                                    <th className="px-5 py-3">Player / IGN</th>
-                                    <th className="px-5 py-3">OCR Data</th>
-                                    <th className="px-5 py-3">Status</th>
-                                    <th className="px-5 py-3">Submitted</th>
-                                    <th className="px-5 py-3 text-right">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                                {filtered.length === 0 ? (
-                                    <tr>
-                                        <td colSpan={6} className="px-5 py-12 text-center text-gray-400">
-                                            No matching tickets found.
-                                        </td>
-                                    </tr>
+                <DataTable
+                    data={filtered}
+                    rowKey={(t) => t.ticket_id}
+                    defaultPerPage={10}
+                    perPageOptions={[10, 25, 50, 100]}
+                    searchValue={search}
+                    onSearchChange={setSearch}
+                    searchPlaceholder="Search IGN, Player ID, Discord ID..."
+                    searchableText={(t) =>
+                        `${t.player_name || ''} ${t.in_game_name || ''} ${t.player_id || ''} ${t.user_id} ${t.ticket_status}`
+                    }
+                    emptyMessage="No matching tickets found."
+                    columns={[
+                        {
+                            key: 'proof',
+                            header: 'Screenshot',
+                            render: (t) =>
+                                t.permanent_image_url ? (
+                                    <img
+                                        src={t.permanent_image_url}
+                                        alt="Proof"
+                                        loading="lazy"
+                                        onClick={() => setZoomImage(t.permanent_image_url)}
+                                        className="w-16 h-11 object-cover rounded-lg border border-gray-200 dark:border-gray-700 cursor-zoom-in hover:opacity-80"
+                                    />
                                 ) : (
-                                    filtered.map((t) => (
-                                        <tr key={t.ticket_id} className="hover:bg-gray-50 dark:hover:bg-gray-800/50">
-                                            <td className="px-5 py-3">
-                                                {t.permanent_image_url ? (
-                                                    <img
-                                                        src={t.permanent_image_url}
-                                                        alt="Proof"
-                                                        onClick={() => setZoomImage(t.permanent_image_url)}
-                                                        className="w-16 h-11 object-cover rounded-lg border border-gray-200 dark:border-gray-700 cursor-zoom-in hover:opacity-80"
-                                                    />
-                                                ) : (
-                                                    <span className="text-xs text-gray-400">No image</span>
-                                                )}
-                                            </td>
-                                            <td className="px-5 py-3">
-                                                <p className="font-semibold text-gray-900 dark:text-white">
-                                                    {t.player_name || t.in_game_name || 'N/A'}
-                                                </p>
-                                                <p className="font-mono text-xs text-gray-400">UID: {t.user_id}</p>
-                                            </td>
-                                            <td className="px-5 py-3">
-                                                <p className="font-mono text-xs text-gray-700 dark:text-gray-300">
-                                                    ID: {t.player_id || '-'}
-                                                </p>
-                                                <p className="text-xs text-gray-500">
-                                                    Level: {t.player_level ?? '-'}
-                                                </p>
-                                            </td>
-                                            <td className="px-5 py-3">
-                                                <span
-                                                    className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
-                                                        t.ticket_status === 'APPROVED'
-                                                            ? 'bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-400'
-                                                            : t.ticket_status === 'REJECTED'
-                                                            ? 'bg-error-50 text-error-700 dark:bg-error-500/15 dark:text-error-400'
-                                                            : t.ticket_status === 'CLOSED'
-                                                            ? 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400'
-                                                            : 'bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-400'
-                                                    }`}
-                                                >
-                                                    {t.ticket_status}
-                                                </span>
-                                            </td>
-                                            <td className="px-5 py-3 text-xs text-gray-500 dark:text-gray-400">
-                                                {t.created_at ? new Date(t.created_at).toLocaleString() : '-'}
-                                            </td>
-                                            <td className="px-5 py-3 text-right">
-                                                <div className="flex flex-wrap justify-end gap-1.5">
-                                                    {t.ticket_status !== 'APPROVED' && (
-                                                        <button
-                                                            onClick={() => handleStatus(t.ticket_id, 'APPROVED')}
-                                                            className="px-2.5 py-1 rounded-lg bg-success-500 hover:bg-success-600 text-white text-xs font-medium"
-                                                        >
-                                                            Approve
-                                                        </button>
-                                                    )}
-                                                    {t.ticket_status !== 'REJECTED' && (
-                                                        <button
-                                                            onClick={() => handleStatus(t.ticket_id, 'REJECTED')}
-                                                            className="px-2.5 py-1 rounded-lg bg-warning-500 hover:bg-warning-600 text-white text-xs font-medium"
-                                                        >
-                                                            Reject
-                                                        </button>
-                                                    )}
-                                                    <button
-                                                        onClick={() => setSelectedTicket(t)}
-                                                        className="px-2.5 py-1 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800"
-                                                    >
-                                                        Details
-                                                    </button>
-                                                    <Link
-                                                        href={`/transcript/${t.ticket_id}`}
-                                                        className="px-2.5 py-1 rounded-lg bg-brand-50 dark:bg-brand-500/15 text-brand-600 dark:text-brand-400 text-xs font-medium"
-                                                    >
-                                                        Transcript
-                                                    </Link>
-                                                    <button
-                                                        onClick={() => handleDelete(t.ticket_id)}
-                                                        className="px-2 py-1 rounded-lg text-error-600 hover:bg-error-50 dark:hover:bg-error-500/10 text-xs"
-                                                        title="Delete"
-                                                    >
-                                                        🗑️
-                                                    </button>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    ))
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
+                                    <span className="text-xs text-gray-400">No image</span>
+                                ),
+                        },
+                        {
+                            key: 'player_name',
+                            header: 'Player / IGN',
+                            sortable: true,
+                            sortValue: (t) => (t.player_name || t.in_game_name || '').toLowerCase(),
+                            render: (t) => (
+                                <div>
+                                    <p className="font-semibold text-gray-900 dark:text-white">
+                                        {t.player_name || t.in_game_name || 'N/A'}
+                                    </p>
+                                    <p className="font-mono text-xs text-gray-400">UID: {t.user_id}</p>
+                                </div>
+                            ),
+                        },
+                        {
+                            key: 'ocr',
+                            header: 'OCR Data',
+                            sortable: true,
+                            sortValue: (t) => t.player_level ?? 0,
+                            render: (t) => (
+                                <div>
+                                    <p className="font-mono text-xs text-gray-700 dark:text-gray-300">
+                                        ID: {t.player_id || '-'}
+                                    </p>
+                                    <p className="text-xs text-gray-500">
+                                        Level: {t.player_level ?? '-'}
+                                    </p>
+                                </div>
+                            ),
+                        },
+                        {
+                            key: 'ticket_status',
+                            header: 'Status',
+                            sortable: true,
+                            render: (t) => (
+                                <span
+                                    className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
+                                        t.ticket_status === 'APPROVED'
+                                            ? 'bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-400'
+                                            : t.ticket_status === 'REJECTED'
+                                            ? 'bg-error-50 text-error-700 dark:bg-error-500/15 dark:text-error-400'
+                                            : t.ticket_status === 'CLOSED'
+                                            ? 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400'
+                                            : 'bg-warning-50 text-warning-700 dark:bg-warning-500/15 dark:text-warning-400'
+                                    }`}
+                                >
+                                    {t.ticket_status}
+                                </span>
+                            ),
+                        },
+                        {
+                            key: 'created_at',
+                            header: 'Submitted',
+                            sortable: true,
+                            render: (t) => (
+                                <span className="text-xs text-gray-500 dark:text-gray-400">
+                                    {t.created_at ? new Date(t.created_at).toLocaleString() : '-'}
+                                </span>
+                            ),
+                        },
+                        {
+                            key: 'actions',
+                            header: 'Actions',
+                            align: 'right',
+                            render: (t) => (
+                                <div className="flex flex-wrap justify-end gap-1.5">
+                                    {t.ticket_status !== 'APPROVED' && (
+                                        <button
+                                            type="button"
+                                            onClick={() => handleStatus(t.ticket_id, 'APPROVED')}
+                                            className="px-2.5 py-1 rounded-lg bg-success-500 hover:bg-success-600 text-white text-xs font-medium"
+                                        >
+                                            Approve
+                                        </button>
+                                    )}
+                                    {t.ticket_status !== 'REJECTED' && (
+                                        <button
+                                            type="button"
+                                            onClick={() => handleStatus(t.ticket_id, 'REJECTED')}
+                                            className="px-2.5 py-1 rounded-lg bg-warning-500 hover:bg-warning-600 text-white text-xs font-medium"
+                                        >
+                                            Reject
+                                        </button>
+                                    )}
+                                    <button
+                                        type="button"
+                                        onClick={() => setSelectedTicket(t)}
+                                        className="px-2.5 py-1 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800"
+                                    >
+                                        Details
+                                    </button>
+                                    <Link
+                                        href={`/transcript/${t.ticket_id}`}
+                                        className="px-2.5 py-1 rounded-lg bg-brand-50 dark:bg-brand-500/15 text-brand-600 dark:text-brand-400 text-xs font-medium"
+                                    >
+                                        Transcript
+                                    </Link>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleDelete(t.ticket_id)}
+                                        className="px-2 py-1 rounded-lg text-error-600 hover:bg-error-50 dark:hover:bg-error-500/10 text-xs"
+                                        title="Delete"
+                                    >
+                                        🗑️
+                                    </button>
+                                </div>
+                            ),
+                        },
+                    ]}
+                />
             </div>
 
             {/* Ticket Details Modal */}

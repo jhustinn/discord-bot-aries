@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { router } from '@inertiajs/react';
 import AppLayout from '../../layout/AppLayout';
+import DataTable from '../../components/ui/table/DataTable';
 
 interface Season {
     season_id: string;
@@ -88,59 +89,79 @@ export default function SeasonsIndex({
                 </div>
 
                 {tab === 'ranks' && (
-                    <div className="rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 overflow-hidden">
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-sm text-left">
-                                <thead className="bg-gray-50 dark:bg-gray-800 text-xs uppercase text-gray-500 dark:text-gray-400">
-                                    <tr>
-                                        <th className="px-5 py-3">Proof</th>
-                                        <th className="px-5 py-3">Player</th>
-                                        <th className="px-5 py-3">Season</th>
-                                        <th className="px-5 py-3">Current / Best Rank</th>
-                                        <th className="px-5 py-3">Points</th>
-                                        <th className="px-5 py-3 text-right">Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                                    {rankSubmissions.length === 0 ? (
-                                        <tr>
-                                            <td colSpan={6} className="px-5 py-10 text-center text-gray-400">
-                                                No rank submissions yet. Members can submit via `/rank-check` in Discord.
-                                            </td>
-                                        </tr>
+                    <DataTable
+                        data={rankSubmissions}
+                        rowKey={(r) => r.id}
+                        defaultPerPage={10}
+                        perPageOptions={[10, 25, 50, 100]}
+                        searchPlaceholder="Search player, Discord ID, or rank..."
+                        searchableText={(r) => `${r.player_name} ${r.discord_user_id} ${r.current_rank} ${r.best_rank} S${r.season_number}`}
+                        emptyMessage="No rank submissions yet. Members can submit via `/rank-check` in Discord."
+                        columns={[
+                            {
+                                key: 'proof',
+                                header: 'Proof',
+                                render: (r) =>
+                                    r.permanent_image_url ? (
+                                        <img
+                                            src={r.permanent_image_url}
+                                            alt="Rank Proof"
+                                            loading="lazy"
+                                            onClick={() => setZoomImg(r.permanent_image_url)}
+                                            className="w-14 h-10 object-cover rounded-lg cursor-zoom-in"
+                                        />
                                     ) : (
-                                        rankSubmissions.map((r) => (
-                                            <tr key={r.id} className="hover:bg-gray-50 dark:hover:bg-gray-800/50">
-                                                <td className="px-5 py-3">
-                                                    {r.permanent_image_url ? (
-                                                        <img
-                                                            src={r.permanent_image_url}
-                                                            alt="Rank Proof"
-                                                            onClick={() => setZoomImg(r.permanent_image_url)}
-                                                            className="w-14 h-10 object-cover rounded-lg cursor-zoom-in"
-                                                        />
-                                                    ) : '-'}
-                                                </td>
-                                                <td className="px-5 py-3">
-                                                    <p className="font-semibold text-gray-900 dark:text-white">{r.player_name}</p>
-                                                    <p className="font-mono text-xs text-gray-400">{r.discord_user_id}</p>
-                                                </td>
-                                                <td className="px-5 py-3 font-semibold">S{r.season_number}</td>
-                                                <td className="px-5 py-3">
-                                                    <span className="font-semibold text-brand-600 dark:text-brand-400">{r.current_rank}</span>
-                                                    <span className="text-xs text-gray-400 ml-1.5">(Best: {r.best_rank})</span>
-                                                </td>
-                                                <td className="px-5 py-3 font-mono font-bold">{r.rank_points} pts</td>
-                                                <td className="px-5 py-3 text-right">
-                                                    <button onClick={() => deleteRank(r.id)} className="text-xs text-error-500 hover:underline">Delete</button>
-                                                </td>
-                                            </tr>
-                                        ))
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
+                                        <span className="text-xs text-gray-400">-</span>
+                                    ),
+                            },
+                            {
+                                key: 'player_name',
+                                header: 'Player',
+                                sortable: true,
+                                render: (r) => (
+                                    <div>
+                                        <p className="font-semibold text-gray-900 dark:text-white">{r.player_name}</p>
+                                        <p className="font-mono text-xs text-gray-400">{r.discord_user_id}</p>
+                                    </div>
+                                ),
+                            },
+                            {
+                                key: 'season_number',
+                                header: 'Season',
+                                sortable: true,
+                                sortValue: (r) => r.season_number,
+                                render: (r) => <span className="font-semibold">S{r.season_number}</span>,
+                            },
+                            {
+                                key: 'current_rank',
+                                header: 'Current / Best Rank',
+                                sortable: true,
+                                render: (r) => (
+                                    <div>
+                                        <span className="font-semibold text-brand-600 dark:text-brand-400">{r.current_rank}</span>
+                                        <span className="text-xs text-gray-400 ml-1.5">(Best: {r.best_rank})</span>
+                                    </div>
+                                ),
+                            },
+                            {
+                                key: 'rank_points',
+                                header: 'Points',
+                                sortable: true,
+                                sortValue: (r) => r.rank_points,
+                                render: (r) => <span className="font-mono font-bold">{r.rank_points} pts</span>,
+                            },
+                            {
+                                key: 'action',
+                                header: 'Action',
+                                align: 'right',
+                                render: (r) => (
+                                    <button type="button" onClick={() => deleteRank(r.id)} className="text-xs text-error-500 hover:underline">
+                                        Delete
+                                    </button>
+                                ),
+                            },
+                        ]}
+                    />
                 )}
 
                 {tab === 'seasons' && (

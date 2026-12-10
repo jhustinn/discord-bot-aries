@@ -3,6 +3,7 @@ import { Link, usePage } from '@inertiajs/react';
 import AppLayout from '../../layout/AppLayout';
 import { SharedPageProps } from '../../types';
 import { useLanguage } from '../../context/LanguageContext';
+import DataTable from '../../components/ui/table/DataTable';
 
 interface Props {
     stats: {
@@ -313,81 +314,85 @@ export default function DashboardIndex({ stats, weeklyData, recentTickets }: Pro
                 </div>
 
                 {/* Recent Tickets Table */}
-                <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-800 overflow-hidden">
-                    <div className="px-4 py-3.5 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between">
-                        <h3 className="text-base font-semibold text-gray-900 dark:text-white">
-                            {t('dashboard.recentActivity')}
-                        </h3>
-                        <Link href="/tickets" prefetch cacheFor="30s" className="text-xs font-medium text-[#435ebe] hover:underline">
-                            {t('common.viewAll')}
+                <DataTable
+                    title={t('dashboard.recentActivity')}
+                    data={recentTickets}
+                    rowKey={(tk) => tk.ticket_id}
+                    defaultPerPage={10}
+                    perPageOptions={[5, 10, 25]}
+                    searchPlaceholder={t('dashboard.colIgn') + ' / ' + t('dashboard.colPlayerId') + '...'}
+                    searchableText={(tk) =>
+                        `${tk.player_name || ''} ${tk.in_game_name || ''} ${tk.player_id || ''} ${tk.ticket_status}`
+                    }
+                    emptyMessage={t('dashboard.noTickets')}
+                    toolbarRight={
+                        <Link href="/tickets" prefetch cacheFor="30s" className="text-xs font-semibold text-[#435ebe] hover:underline">
+                            {t('common.viewAll')} →
                         </Link>
-                    </div>
-                    <div className="overflow-x-auto">
-                        <table className="w-full">
-                            <thead className="bg-gray-50 dark:bg-gray-800">
-                                <tr>
-                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
-                                        {t('dashboard.colIgn')}
-                                    </th>
-                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
-                                        {t('dashboard.colPlayerId')}
-                                    </th>
-                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
-                                        {t('dashboard.colLevel')}
-                                    </th>
-                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
-                                        {t('dashboard.colStatus')}
-                                    </th>
-                                    <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">
-                                        {t('dashboard.colDate')}
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
-                                {recentTickets.length === 0 ? (
-                                    <tr>
-                                        <td colSpan={5} className="px-4 py-10 text-center text-sm text-gray-400 dark:text-gray-500">
-                                            {t('dashboard.noTickets')}
-                                        </td>
-                                    </tr>
-                                ) : (
-                                    recentTickets.map((tk) => (
-                                        <tr
-                                            key={tk.ticket_id}
-                                            className="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
-                                        >
-                                            <td className="px-4 py-3 text-sm font-medium text-gray-900 dark:text-white">
-                                                {tk.player_name || tk.in_game_name || 'N/A'}
-                                            </td>
-                                            <td className="px-4 py-3 font-mono text-xs text-gray-500 dark:text-gray-400">
-                                                {tk.player_id || '-'}
-                                            </td>
-                                            <td className="px-4 py-3 text-sm text-gray-700 dark:text-gray-300">
-                                                {tk.player_level ? `Lv. ${tk.player_level}` : '-'}
-                                            </td>
-                                            <td className="px-4 py-3">
-                                                <span
-                                                    className={`px-2 py-0.5 text-xs font-medium rounded-full ${
-                                                        tk.ticket_status === 'APPROVED'
-                                                            ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
-                                                            : tk.ticket_status === 'REJECTED'
-                                                            ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
-                                                            : 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'
-                                                    }`}
-                                                >
-                                                    {tk.ticket_status}
-                                                </span>
-                                            </td>
-                                            <td className="px-4 py-3 text-xs text-gray-500 dark:text-gray-400">
-                                                {tk.created_at ? new Date(tk.created_at).toLocaleString(fmtLocale) : '-'}
-                                            </td>
-                                        </tr>
-                                    ))
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
+                    }
+                    columns={[
+                        {
+                            key: 'player_name',
+                            header: t('dashboard.colIgn'),
+                            sortable: true,
+                            sortValue: (tk) => tk.player_name || tk.in_game_name || '',
+                            render: (tk) => (
+                                <span className="text-sm font-medium text-gray-900 dark:text-white">
+                                    {tk.player_name || tk.in_game_name || 'N/A'}
+                                </span>
+                            ),
+                        },
+                        {
+                            key: 'player_id',
+                            header: t('dashboard.colPlayerId'),
+                            sortable: true,
+                            render: (tk) => (
+                                <span className="font-mono text-xs text-gray-500 dark:text-gray-400">
+                                    {tk.player_id || '-'}
+                                </span>
+                            ),
+                        },
+                        {
+                            key: 'player_level',
+                            header: t('dashboard.colLevel'),
+                            sortable: true,
+                            sortValue: (tk) => tk.player_level ?? 0,
+                            render: (tk) => (
+                                <span className="text-sm text-gray-700 dark:text-gray-300">
+                                    {tk.player_level ? `Lv. ${tk.player_level}` : '-'}
+                                </span>
+                            ),
+                        },
+                        {
+                            key: 'ticket_status',
+                            header: t('dashboard.colStatus'),
+                            sortable: true,
+                            render: (tk) => (
+                                <span
+                                    className={`px-2 py-0.5 text-xs font-medium rounded-full ${
+                                        tk.ticket_status === 'APPROVED'
+                                            ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
+                                            : tk.ticket_status === 'REJECTED'
+                                            ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
+                                            : 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'
+                                    }`}
+                                >
+                                    {tk.ticket_status}
+                                </span>
+                            ),
+                        },
+                        {
+                            key: 'created_at',
+                            header: t('dashboard.colDate'),
+                            sortable: true,
+                            render: (tk) => (
+                                <span className="text-xs text-gray-500 dark:text-gray-400">
+                                    {tk.created_at ? new Date(tk.created_at).toLocaleString(fmtLocale) : '-'}
+                                </span>
+                            ),
+                        },
+                    ]}
+                />
             </div>
         </AppLayout>
     );

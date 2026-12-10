@@ -3,6 +3,7 @@ import { Link, router } from '@inertiajs/react';
 import AppLayout from '../../layout/AppLayout';
 import { CustomSelect, CustomSelectOption } from '../../components/ui/select/CustomSelect';
 import { useLanguage } from '../../context/LanguageContext';
+import DataTable from '../../components/ui/table/DataTable';
 
 const COLOR_PALETTE = [
     '#DC2626', '#EA580C', '#D97706', '#16A34A', '#0D9488', '#2563EB',
@@ -571,85 +572,90 @@ export default function RolesIndex({
 
                 {/* TAB 2: Member Multi-Role Assignments */}
                 {activeTab === 'users' && (
-                    <div className="rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 overflow-hidden">
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-sm text-left">
-                                <thead className="bg-gray-50 dark:bg-gray-800 text-xs uppercase text-gray-500 dark:text-gray-400">
-                                    <tr>
-                                        <th className="px-5 py-3">Member</th>
-                                        <th className="px-5 py-3">Assigned Roles (Multi-Role)</th>
-                                        <th className="px-5 py-3 text-right">Quick Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                                    {groupedMembers.length === 0 ? (
-                                        <tr>
-                                            <td colSpan={3} className="px-5 py-10 text-center text-gray-400">
-                                                No member role assignments yet. Click "+ Assign Multi-Role" or "Sync Discord Roles".
-                                            </td>
-                                        </tr>
-                                    ) : (
-                                        groupedMembers.map((gm) => (
-                                            <tr key={gm.user_id} className="hover:bg-gray-50 dark:hover:bg-gray-800/50">
-                                                <td className="px-5 py-3.5">
-                                                    <div className="flex items-center gap-3">
-                                                        {gm.avatar ? (
-                                                            <img src={gm.avatar} alt={gm.displayName} className="w-9 h-9 rounded-full object-cover" />
-                                                        ) : (
-                                                            <div className="w-9 h-9 rounded-full bg-brand-500/15 text-brand-600 font-bold flex items-center justify-center text-xs">
-                                                                {gm.displayName.slice(0, 2).toUpperCase()}
-                                                            </div>
-                                                        )}
-                                                        <div>
-                                                            <p className="font-semibold text-gray-900 dark:text-white">{gm.displayName}</p>
-                                                            <p className="font-mono text-xs text-gray-400">{gm.user_id}</p>
-                                                        </div>
-                                                    </div>
-                                                </td>
-                                                <td className="px-5 py-3.5">
-                                                    <div className="flex flex-wrap gap-1.5">
-                                                        {gm.assignments.map((a) => (
-                                                            <span
-                                                                key={a.id}
-                                                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border"
-                                                                style={{
-                                                                    backgroundColor: `${a.role?.color || '#4F46E5'}18`,
-                                                                    borderColor: `${a.role?.color || '#4F46E5'}44`,
-                                                                    color: a.role?.color || '#4F46E5',
-                                                                }}
-                                                            >
-                                                                <span>{a.role?.icon || '🛡️'}</span>
-                                                                <span>{a.role?.role_name || 'Unknown'}</span>
-                                                                <button
-                                                                    onClick={() => handleRevoke(a.id)}
-                                                                    className="ml-0.5 hover:opacity-70"
-                                                                    title="Revoke role"
-                                                                >
-                                                                    ✕
-                                                                </button>
-                                                            </span>
-                                                        ))}
-                                                    </div>
-                                                </td>
-                                                <td className="px-5 py-3.5 text-right">
-                                                    <button
-                                                        onClick={() => {
-                                                            setAssignUserId(gm.user_id);
-                                                            setAssignRoleIds(gm.assignments.map((a) => a.role_id));
-                                                            setAssignModal(true);
-                                                        }}
-                                                        className="px-3 py-1.5 rounded-lg bg-brand-50 dark:bg-brand-500/15 text-brand-600 dark:text-brand-400 text-xs font-semibold hover:bg-brand-100"
-                                                    >
-                                                        + Add Roles
-                                                    </button>
-                                                </td>
-                                            </tr>
-                                        ))
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
+                    <DataTable
+                        data={groupedMembers}
+                        rowKey={(gm) => gm.user_id}
+                        loading={!discordSyncStatus && groupedMembers.length === 0}
+                        refreshing={syncing}
+                        defaultPerPage={10}
+                        perPageOptions={[10, 25, 50, 100]}
+                        searchPlaceholder={tr('Cari member, Discord ID, atau role...', 'Search member, Discord ID, or role...')}
+                        searchableText={(gm) =>
+                            `${gm.displayName} ${gm.username} ${gm.user_id} ${gm.assignments.map((a) => a.role?.role_name || '').join(' ')}`
+                        }
+                        emptyMessage='No member role assignments yet. Click "+ Assign Multi-Role" or "Sync Discord Roles".'
+                        columns={[
+                            {
+                                key: 'member',
+                                header: 'Member',
+                                sortable: true,
+                                sortValue: (gm) => gm.displayName.toLowerCase(),
+                                render: (gm) => (
+                                    <div className="flex items-center gap-3">
+                                        {gm.avatar ? (
+                                            <img src={gm.avatar} alt={gm.displayName} loading="lazy" className="w-9 h-9 rounded-full object-cover" />
+                                        ) : (
+                                            <div className="w-9 h-9 rounded-full bg-brand-500/15 text-brand-600 font-bold flex items-center justify-center text-xs">
+                                                {gm.displayName.slice(0, 2).toUpperCase()}
+                                            </div>
+                                        )}
+                                        <div>
+                                            <p className="font-semibold text-gray-900 dark:text-white">{gm.displayName}</p>
+                                            <p className="font-mono text-xs text-gray-400">{gm.user_id}</p>
+                                        </div>
+                                    </div>
+                                ),
+                            },
+                            {
+                                key: 'roles',
+                                header: 'Assigned Roles (Multi-Role)',
+                                render: (gm) => (
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {gm.assignments.map((a) => (
+                                            <span
+                                                key={a.id}
+                                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border"
+                                                style={{
+                                                    backgroundColor: `${a.role?.color || '#4F46E5'}18`,
+                                                    borderColor: `${a.role?.color || '#4F46E5'}44`,
+                                                    color: a.role?.color || '#4F46E5',
+                                                }}
+                                            >
+                                                <span>{a.role?.icon || '🛡️'}</span>
+                                                <span>{a.role?.role_name || 'Unknown'}</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleRevoke(a.id)}
+                                                    className="ml-0.5 hover:opacity-70"
+                                                    title="Revoke role"
+                                                >
+                                                    ✕
+                                                </button>
+                                            </span>
+                                        ))}
+                                    </div>
+                                ),
+                            },
+                            {
+                                key: 'action',
+                                header: 'Quick Action',
+                                align: 'right',
+                                render: (gm) => (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setAssignUserId(gm.user_id);
+                                            setAssignRoleIds(gm.assignments.map((a) => a.role_id));
+                                            setAssignModal(true);
+                                        }}
+                                        className="px-3 py-1.5 rounded-lg bg-brand-50 dark:bg-brand-500/15 text-brand-600 dark:text-brand-400 text-xs font-semibold hover:bg-brand-100"
+                                    >
+                                        + Add Roles
+                                    </button>
+                                ),
+                            },
+                        ]}
+                    />
                 )}
             </div>
 

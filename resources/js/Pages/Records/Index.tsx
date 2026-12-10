@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { router } from '@inertiajs/react';
 import AppLayout from '../../layout/AppLayout';
+import DataTable from '../../components/ui/table/DataTable';
 
 interface BattleRecord {
     id: string;
@@ -137,53 +138,79 @@ export default function RecordsIndex({ activeClass, shipClasses, leaderboard, re
                 )}
 
                 {mode === 'history' && (
-                    <div className="rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 overflow-hidden">
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-sm text-left">
-                                <thead className="bg-gray-50 dark:bg-gray-800 text-xs uppercase text-gray-500 dark:text-gray-400">
-                                    <tr>
-                                        <th className="px-5 py-3">Proof</th>
-                                        <th className="px-5 py-3">Sailor</th>
-                                        <th className="px-5 py-3">Ship</th>
-                                        <th className="px-5 py-3">Damage</th>
-                                        <th className="px-5 py-3">K / A</th>
-                                        <th className="px-5 py-3 text-right">Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                                    {records.map((r) => (
-                                        <tr key={r.id} className="hover:bg-gray-50 dark:hover:bg-gray-800/50">
-                                            <td className="px-5 py-3">
-                                                {r.screenshot_url ? (
-                                                    <img
-                                                        src={r.screenshot_url}
-                                                        alt="Scoreboard"
-                                                        onClick={() => setZoomImg(r.screenshot_url)}
-                                                        className="w-14 h-10 rounded-lg object-cover cursor-zoom-in"
-                                                    />
-                                                ) : '-'}
-                                            </td>
-                                            <td className="px-5 py-3 font-semibold text-gray-900 dark:text-white">{r.player_name}</td>
-                                            <td className="px-5 py-3">
-                                                <p className="font-medium text-gray-900 dark:text-white">{r.ship_name}</p>
-                                                <p className="text-xs text-gray-400 capitalize">{r.ship_class}</p>
-                                            </td>
-                                            <td className="px-5 py-3 font-mono font-bold text-orange-600 dark:text-orange-400">
-                                                {r.damage.toLocaleString()}
-                                                {r.is_ship_record && <span className="ml-1.5 text-xs">🏆</span>}
-                                            </td>
-                                            <td className="px-5 py-3 text-xs">{r.kills} / {r.assists}</td>
-                                            <td className="px-5 py-3 text-right">
-                                                <button onClick={() => deleteRecord(r.id)} className="text-xs text-error-500 hover:underline">
-                                                    Delete
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
+                    <DataTable
+                        data={records}
+                        rowKey={(r) => r.id}
+                        defaultPerPage={10}
+                        perPageOptions={[10, 25, 50, 100]}
+                        searchPlaceholder="Search sailor, ship, class, or map..."
+                        searchableText={(r) => `${r.player_name} ${r.ship_name} ${r.ship_class} ${r.map_name || ''}`}
+                        emptyMessage="No battle records submitted yet."
+                        columns={[
+                            {
+                                key: 'proof',
+                                header: 'Proof',
+                                render: (r) =>
+                                    r.screenshot_url ? (
+                                        <img
+                                            src={r.screenshot_url}
+                                            alt="Scoreboard"
+                                            loading="lazy"
+                                            onClick={() => setZoomImg(r.screenshot_url)}
+                                            className="w-14 h-10 rounded-lg object-cover cursor-zoom-in"
+                                        />
+                                    ) : (
+                                        <span className="text-xs text-gray-400">-</span>
+                                    ),
+                            },
+                            {
+                                key: 'player_name',
+                                header: 'Sailor',
+                                sortable: true,
+                                render: (r) => <span className="font-semibold text-gray-900 dark:text-white">{r.player_name}</span>,
+                            },
+                            {
+                                key: 'ship_name',
+                                header: 'Ship',
+                                sortable: true,
+                                render: (r) => (
+                                    <div>
+                                        <p className="font-medium text-gray-900 dark:text-white">{r.ship_name}</p>
+                                        <p className="text-xs text-gray-400 capitalize">{r.ship_class}</p>
+                                    </div>
+                                ),
+                            },
+                            {
+                                key: 'damage',
+                                header: 'Damage',
+                                sortable: true,
+                                sortValue: (r) => r.damage,
+                                render: (r) => (
+                                    <span className="font-mono font-bold text-orange-600 dark:text-orange-400">
+                                        {r.damage.toLocaleString()}
+                                        {r.is_ship_record && <span className="ml-1.5 text-xs">🏆</span>}
+                                    </span>
+                                ),
+                            },
+                            {
+                                key: 'kills',
+                                header: 'K / A',
+                                sortable: true,
+                                sortValue: (r) => r.kills,
+                                render: (r) => <span className="text-xs">{r.kills} / {r.assists}</span>,
+                            },
+                            {
+                                key: 'action',
+                                header: 'Action',
+                                align: 'right',
+                                render: (r) => (
+                                    <button type="button" onClick={() => deleteRecord(r.id)} className="text-xs text-error-500 hover:underline">
+                                        Delete
+                                    </button>
+                                ),
+                            },
+                        ]}
+                    />
                 )}
             </div>
 
