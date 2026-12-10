@@ -1,10 +1,12 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 
 export interface CustomSelectOption<T = string> {
   value: T;
   label: string;
   subtitle?: string;
   icon?: React.ReactNode | string;
+  image?: string | null;
   color?: string;
   badge?: string | number;
   badgeColor?: string;
@@ -60,9 +62,10 @@ export function CustomSelect<T = string>({
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
-  const [openUpward, setOpenUpward] = useState(false);
+  const [portalStyle, setPortalStyle] = useState<React.CSSProperties>({});
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -102,27 +105,41 @@ export function CustomSelect<T = string>({
     });
   }, [options, search]);
 
-  // Calculate auto-placement (top vs bottom)
+  // Calculate auto-placement (top vs bottom) & portal fixed coordinates
   const calculatePlacement = useCallback(() => {
-    if (placement === 'top') {
-      setOpenUpward(true);
-      return;
-    }
-    if (placement === 'bottom') {
-      setOpenUpward(false);
-      return;
-    }
-    if (containerRef.current) {
-      const rect = containerRef.current.getBoundingClientRect();
-      const spaceBelow = window.innerHeight - rect.bottom;
-      const spaceAbove = rect.top;
-      // If less than 280px below and more room above, flip upward
-      if (spaceBelow < 280 && spaceAbove > spaceBelow) {
-        setOpenUpward(true);
-      } else {
-        setOpenUpward(false);
-      }
-    }
+    if (!containerRef.current) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const spaceAbove = rect.top;
+
+    const shouldFlipUp =
+      placement === 'top'
+        ? true
+        : placement === 'bottom'
+        ? false
+        : spaceBelow < 280 && spaceAbove > spaceBelow;
+
+    const minW = Math.max(rect.width, 200);
+    const maxLeft = Math.max(8, window.innerWidth - minW - 8);
+    const left = Math.min(rect.left, maxLeft);
+
+    setPortalStyle(
+      shouldFlipUp
+        ? {
+            position: 'fixed',
+            bottom: window.innerHeight - rect.top + 6,
+            left,
+            minWidth: rect.width,
+            maxWidth: Math.min(window.innerWidth - 16, Math.max(rect.width, 320)),
+          }
+        : {
+            position: 'fixed',
+            top: rect.bottom + 6,
+            left,
+            minWidth: rect.width,
+            maxWidth: Math.min(window.innerWidth - 16, Math.max(rect.width, 320)),
+          }
+    );
   }, [placement]);
 
   // Handle open/close
@@ -147,20 +164,33 @@ export function CustomSelect<T = string>({
     setHighlightedIndex(-1);
   }, []);
 
-  // Close on outside click
+  // Close on outside click & keep portal synced on scroll/resize
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(target) &&
+        (!dropdownRef.current || !dropdownRef.current.contains(target))
+      ) {
         closeDropdown();
       }
+    };
+    const handleScroll = (e: Event) => {
+      if (dropdownRef.current && dropdownRef.current.contains(e.target as Node)) {
+        return;
+      }
+      calculatePlacement();
     };
     if (isOpen) {
       document.addEventListener('mousedown', handleClickOutside);
       window.addEventListener('resize', calculatePlacement);
+      window.addEventListener('scroll', handleScroll, true);
     }
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
       window.removeEventListener('resize', calculatePlacement);
+      window.removeEventListener('scroll', handleScroll, true);
     };
   }, [isOpen, closeDropdown, calculatePlacement]);
 
@@ -362,7 +392,7 @@ export function CustomSelect<T = string>({
               </span>
             )
           ) : singleSelectedOption ? (
-            <div className="flex items-center gap-2.5 truncate">
+            <div className="flex items-center gap-2 truncate">
               {/* Optional Color Indicator */}
               {singleSelectedOption.color && (
                 <span
@@ -371,12 +401,18 @@ export function CustomSelect<T = string>({
                 />
               )}
 
-              {/* Optional Icon / Emoji */}
-              {singleSelectedOption.icon && (
-                <span className="shrink-0 text-base leading-none">
+              {/* Optional Image / Server Icon */}
+              {singleSelectedOption.image ? (
+                <img
+                  src={singleSelectedOption.image}
+                  alt={singleSelectedOption.label}
+                  className="w-5 h-5 rounded-md object-cover shrink-0 ring-1 ring-black/10 dark:ring-white/10"
+                />
+              ) : singleSelectedOption.icon ? (
+                <span className="shrink-0 text-sm leading-none flex items-center justify-center">
                   {singleSelectedOption.icon}
                 </span>
-              )}
+              ) : null}
 
               {/* Label */}
               <span className="font-semibold text-gray-900 dark:text-white truncate">
@@ -432,14 +468,15 @@ export function CustomSelect<T = string>({
         </div>
       </div>
 
-      {/* Floating Dropdown Menu */}
-      {isOpen && (
-        <div
-          className={`absolute left-0 right-0 z-[999999] ${
-            openUpward ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
-          } bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg shadow-xl overflow-hidden flex flex-col ${dropdownClassName}`}
-          style={{ minWidth: '100%' }}
-        >
+      {/* Floating Dropdown Menu (Portaled to body so it never clips inside overflow-hidden containers) */}
+      {isOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={dropdownRef}
+            className={`z-[999999] bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg shadow-xl overflow-hidden flex flex-col ${dropdownClassName}`}
+            style={portalStyle}
+          >
           {/* Optional Search Input */}
           {isSearchable && (
             <div className="p-2.5 border-b border-gray-100 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-800/40">
@@ -565,11 +602,18 @@ export function CustomSelect<T = string>({
                         />
                       )}
 
-                      {opt.icon && (
-                        <span className="text-base shrink-0 leading-none">
+                      {opt.image ? (
+                        <img
+                          src={opt.image}
+                          alt={opt.label}
+                          loading="lazy"
+                          className="w-6 h-6 rounded-md object-cover shrink-0 ring-1 ring-black/10 dark:ring-white/10"
+                        />
+                      ) : opt.icon ? (
+                        <span className="text-base shrink-0 leading-none flex items-center justify-center">
                           {opt.icon}
                         </span>
-                      )}
+                      ) : null}
 
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
@@ -614,8 +658,9 @@ export function CustomSelect<T = string>({
               })
             )}
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
 
       {/* Helper text or Error message */}
       {error ? (

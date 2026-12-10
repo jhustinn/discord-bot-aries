@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Head, router } from '@inertiajs/react';
 import AppLayout from '../../layout/AppLayout';
 import DataTable, { DataTableColumn } from '../../components/ui/table/DataTable';
+import CustomSelect, { CustomSelectOption } from '../../components/ui/select/CustomSelect';
 
 interface DiscordRole {
     id: string;
@@ -65,6 +66,23 @@ export default function DiscordMembersPage({
     const visibleMembers = useMemo(
         () => (showBots ? memberList : memberList.filter((m) => !m.isBot)),
         [memberList, showBots]
+    );
+
+    const serverOptions = useMemo<CustomSelectOption<string>[]>(
+        () =>
+            servers.map((srv) => ({
+                value: srv.id,
+                label: srv.name,
+                image: srv.icon,
+                icon: !srv.icon ? (
+                    <span className="w-5 h-5 rounded-md bg-[#435ebe]/15 text-[#435ebe] dark:text-blue-300 font-bold text-[10px] inline-flex items-center justify-center">
+                        {srv.name.slice(0, 2).toUpperCase()}
+                    </span>
+                ) : undefined,
+                badge: srv.is_default ? 'DEFAULT' : undefined,
+                badgeColor: '#435ebe',
+            })),
+        [servers]
     );
 
     const handleSync = () => {
@@ -345,18 +363,16 @@ export default function DiscordMembersPage({
                     toolbarLeft={
                         <>
                             {servers.length > 0 && (
-                                <select
-                                    value={activeGuildId || servers[0]?.id || ''}
-                                    onChange={(e) => selectServer(e.target.value)}
-                                    className="px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs font-semibold text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#435ebe]"
-                                    title="Pilih Server Discord"
-                                >
-                                    {servers.map((srv) => (
-                                        <option key={srv.id} value={srv.id}>
-                                            🏰 {srv.name}
-                                        </option>
-                                    ))}
-                                </select>
+                                <div className="w-56">
+                                    <CustomSelect
+                                        options={serverOptions}
+                                        value={activeGuildId || servers[0]?.id || ''}
+                                        onChange={(val: string) => selectServer(val)}
+                                        placeholder="Pilih Server Discord..."
+                                        size="sm"
+                                        searchable={servers.length > 4}
+                                    />
+                                </div>
                             )}
                             <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs text-gray-600 dark:text-gray-300 cursor-pointer">
                                 <input

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Link, router } from '@inertiajs/react';
 import AppLayout from '../../layout/AppLayout';
+import CustomSelect, { CustomSelectOption } from '../../components/ui/select/CustomSelect';
 
 interface GuildItem {
     id: string;
@@ -110,6 +111,21 @@ export default function ChannelsIndex({
     const selectGuild = (guildId: string) => {
         router.get('/channels', { guild: guildId }, { preserveScroll: true });
     };
+
+    const guildOptions = useMemo<CustomSelectOption<string>[]>(
+        () =>
+            guilds.map((g) => ({
+                value: g.id,
+                label: g.name,
+                image: g.icon,
+                icon: !g.icon ? (
+                    <span className="w-5 h-5 rounded-md bg-[#435ebe]/15 text-[#435ebe] dark:text-blue-300 font-bold text-[10px] inline-flex items-center justify-center">
+                        {g.name.slice(0, 2).toUpperCase()}
+                    </span>
+                ) : undefined,
+            })),
+        [guilds]
+    );
 
     const selectChannel = (channelId: string) => {
         router.get(
@@ -241,17 +257,14 @@ export default function ChannelsIndex({
                             </div>
 
                             {guilds.length > 0 && (
-                                <select
-                                    value={activeGuildId || ''}
-                                    onChange={(e) => selectGuild(e.target.value)}
-                                    className="w-full px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs font-semibold text-gray-800 dark:text-gray-200"
-                                >
-                                    {guilds.map((g) => (
-                                        <option key={g.id} value={g.id}>
-                                            🏰 {g.name}
-                                        </option>
-                                    ))}
-                                </select>
+                                <CustomSelect
+                                    options={guildOptions}
+                                    value={activeGuildId || guilds[0]?.id || ''}
+                                    onChange={(val: string) => selectGuild(val)}
+                                    placeholder="Pilih Server Discord..."
+                                    size="sm"
+                                    searchable={guilds.length > 4}
+                                />
                             )}
 
                             <input

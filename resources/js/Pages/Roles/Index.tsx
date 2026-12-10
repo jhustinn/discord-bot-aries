@@ -139,6 +139,23 @@ export default function RolesIndex({
         return map;
     }, [permissions]);
 
+    const serverOptions = useMemo<CustomSelectOption<string>[]>(
+        () =>
+            servers.map((srv) => ({
+                value: srv.id,
+                label: srv.name,
+                image: srv.icon,
+                icon: !srv.icon ? (
+                    <span className="w-5 h-5 rounded-md bg-[#435ebe]/15 text-[#435ebe] dark:text-blue-300 font-bold text-[10px] inline-flex items-center justify-center">
+                        {srv.name.slice(0, 2).toUpperCase()}
+                    </span>
+                ) : undefined,
+                badge: srv.is_default ? 'DEFAULT' : undefined,
+                badgeColor: '#435ebe',
+            })),
+        [servers]
+    );
+
     // Group user assignments per user (1 user -> many roles)
     const groupedMembers = useMemo(() => {
         const memberMap = new Map<string, DiscordMember>();
@@ -368,18 +385,16 @@ export default function RolesIndex({
                     <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-800 p-4 flex flex-wrap items-center justify-between gap-3">
                         <div className="flex flex-wrap items-center gap-3 text-xs">
                             {servers.length > 0 && (
-                                <select
-                                    value={activeGuildId || servers[0]?.id || ''}
-                                    onChange={(e) => selectServer(e.target.value)}
-                                    className="px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs font-semibold text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#435ebe]"
-                                    title={tr('Pilih Server Discord', 'Select Discord Server')}
-                                >
-                                    {servers.map((srv) => (
-                                        <option key={srv.id} value={srv.id}>
-                                            🏰 {srv.name}
-                                        </option>
-                                    ))}
-                                </select>
+                                <div className="w-56">
+                                    <CustomSelect
+                                        options={serverOptions}
+                                        value={activeGuildId || servers[0]?.id || ''}
+                                        onChange={(val: string) => selectServer(val)}
+                                        placeholder={tr('Pilih Server Discord...', 'Select Discord Server...')}
+                                        size="sm"
+                                        searchable={servers.length > 4}
+                                    />
+                                </div>
                             )}
                             <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 animate-pulse">
                                 <span className="w-2 h-2 rounded-full bg-[#435ebe]" />
@@ -393,18 +408,16 @@ export default function RolesIndex({
                     <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-800 p-4 flex flex-wrap items-center justify-between gap-3">
                         <div className="flex flex-wrap items-center gap-3 text-xs">
                             {servers.length > 0 && (
-                                <select
-                                    value={activeGuildId || servers[0]?.id || ''}
-                                    onChange={(e) => selectServer(e.target.value)}
-                                    className="px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs font-semibold text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#435ebe]"
-                                    title={tr('Pilih Server Discord', 'Select Discord Server')}
-                                >
-                                    {servers.map((srv) => (
-                                        <option key={srv.id} value={srv.id}>
-                                            🏰 {srv.name}
-                                        </option>
-                                    ))}
-                                </select>
+                                <div className="w-56">
+                                    <CustomSelect
+                                        options={serverOptions}
+                                        value={activeGuildId || servers[0]?.id || ''}
+                                        onChange={(val: string) => selectServer(val)}
+                                        placeholder={tr('Pilih Server Discord...', 'Select Discord Server...')}
+                                        size="sm"
+                                        searchable={servers.length > 4}
+                                    />
+                                </div>
                             )}
                             <span
                                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-semibold ${
