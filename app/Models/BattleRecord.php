@@ -2,22 +2,23 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
 
 class BattleRecord extends Model
 {
     use HasUuids;
 
-    protected $table = 'battle_records';
-    protected $primaryKey = 'id';
+    protected $table = 'game.game_battle_records';
+    protected $primaryKey = 'game_battle_records_id';
     public $incrementing = false;
     protected $keyType = 'string';
 
     protected $fillable = [
-        'id',
-        'discord_user_id',
-        'player_id',
+        'game_battle_records_id',
+        'discord_users_id',
+        'verification_players_id',
+        'game_ships_id',
         'player_name',
         'ship_name',
         'ship_class',
@@ -32,7 +33,7 @@ class BattleRecord extends Model
         'raw_ocr_data',
         'status',
         'is_ship_record',
-        'submitted_at'
+        'submitted_at',
     ];
 
     protected $casts = [
@@ -42,4 +43,9 @@ class BattleRecord extends Model
         'kills' => 'integer',
         'assists' => 'integer',
     ];
+
+    public function ship()
+    {
+        return $this->belongsTo(Ship::class, 'game_ships_id', 'game_ships_id');
+    }
 }

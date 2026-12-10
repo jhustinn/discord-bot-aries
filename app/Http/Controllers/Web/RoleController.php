@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Models\DiscordUser;
 use App\Models\RbacPermission;
 use App\Models\RbacRole;
 use App\Models\RbacUserRole;
@@ -23,7 +24,7 @@ class RoleController extends Controller
             ->orderBy('role_name')
             ->get()
             ->map(fn ($r) => [
-                'role_id' => $r->role_id,
+                'role_id' => $r->auth_roles_id,
                 'role_name' => $r->role_name,
                 'role_slug' => $r->role_slug,
                 'description' => $r->description,
@@ -35,38 +36,38 @@ class RoleController extends Controller
                 'icon' => $r->icon ?: '🛡️',
                 'members_count' => (int) $r->user_roles_count,
                 'permissions_count' => (int) $r->permissions_count,
-                'permission_ids' => $r->permissions->pluck('permission_id')->values()->toArray(),
+                'permission_ids' => $r->permissions->pluck('auth_permissions_id')->values()->toArray(),
             ]);
 
         $permissions = RbacPermission::orderBy('category')
             ->orderBy('permission_name')
             ->get()
             ->map(fn ($p) => [
-                'permission_id' => $p->permission_id,
+                'permission_id' => $p->auth_permissions_id,
                 'permission_name' => $p->permission_name,
                 'permission_slug' => $p->permission_slug,
                 'category' => $p->category,
                 'description' => $p->description,
             ]);
 
-        $playersByDiscord = VerifiedPlayer::whereNotNull('discord_user_id')
+        $playersByDiscord = VerifiedPlayer::whereNotNull('discord_users_id')
             ->get()
-            ->keyBy('discord_user_id');
+            ->keyBy('discord_users_id');
 
         $userAssignments = RbacUserRole::with('role')
             ->orderBy('assigned_at', 'desc')
             ->get()
             ->map(function ($ur) use ($playersByDiscord) {
-                $p = $playersByDiscord->get($ur->user_id);
+                $p = $playersByDiscord->get($ur->discord_users_id);
                 return [
-                    'id' => $ur->id,
-                    'user_id' => $ur->user_id,
-                    'player_name' => $p?->player_name ?? $ur->user_id,
-                    'player_id' => $p?->player_id,
+                    'id' => $ur->auth_user_roles_id,
+                    'user_id' => $ur->discord_users_id,
+                    'player_name' => $p?->player_name ?? $ur->discord_users_id,
+                    'player_id' => $p?->verification_players_id,
                     'player_level' => $p?->player_level,
-                    'role_id' => $ur->role_id,
+                    'role_id' => $ur->auth_roles_id,
                     'role' => $ur->role ? [
-                        'role_id' => $ur->role->role_id,
+                        'role_id' => $ur->role->auth_roles_id,
                         'role_name' => $ur->role->role_name,
                         'role_slug' => $ur->role->role_slug,
                         'color' => $ur->role->color ?: '#4F46E5',
@@ -88,8 +89,8 @@ class RoleController extends Controller
         $verifiedPlayers = VerifiedPlayer::orderBy('player_name')
             ->get()
             ->map(fn ($p) => [
-                'player_id' => $p->player_id,
-                'discord_user_id' => $p->discord_user_id,
+                'player_id' => $p->verification_players_id,
+                'discord_user_id' => $p->discord_users_id,
                 'player_name' => $p->player_name,
                 'player_level' => $p->player_level,
                 'clan_tag' => $p->clan_tag,
@@ -168,11 +169,26 @@ class RoleController extends Controller
             if (!empty($member['isBot'])) {
                 continue;
             }
+            $memberId = (string) ($member['id'] ?? '');
+            if ($memberId === '') {
+                continue;
+            }
+
+            DiscordUser::updateOrCreate(
+                ['discord_users_id' => $memberId],
+                [
+                    'username' => $member['username'] ?? $member['displayName'] ?? $memberId,
+                    'global_name' => $member['displayName'] ?? null,
+                    'avatar' => $member['avatar'] ?? null,
+                    'is_bot' => false,
+                ]
+            );
+
             foreach (($member['roles'] ?? []) as $mr) {
                 $rbacRole = $rolesByDiscordId->get($mr['id']);
                 if ($rbacRole) {
                     $assignment = RbacUserRole::firstOrCreate(
-                        ['user_id' => $member['id'], 'role_id' => $rbacRole->role_id],
+                        ['discord_users_id' => $memberId, 'auth_roles_id' => $rbacRole->auth_roles_id],
                         ['assigned_by' => 'Discord Sync', 'assigned_at' => now()]
                     );
                     if ($assignment->wasRecentlyCreated) {
@@ -185,7 +201,7 @@ class RoleController extends Controller
         AuditLog::create([
             'action' => 'RBAC_SYNC_DISCORD',
             'action_category' => 'RBAC',
-            'user_id' => (string) ($request->user()?->id ?? 'admin'),
+            'user_id' => (string) ($request->user()?->auth_users_id ?? 'admin'),
             'username' => $request->user()?->name ?? 'Admin',
             'details' => compact('createdWeb', 'createdDiscord', 'syncedMembers'),
             'status' => 'success',
@@ -244,7 +260,7 @@ class RoleController extends Controller
         if (!empty($validated['permission_ids'])) {
             $syncData = [];
             foreach ($validated['permission_ids'] as $pid) {
-                $syncData[$pid] = ['id' => (string) Str::uuid()];
+                $syncData[$pid] = ['auth_role_permissions_id' => (string) Str::uuid()];
             }
             $role->permissions()->sync($syncData);
         }
@@ -288,7 +304,7 @@ class RoleController extends Controller
         }
 
         $role->permissions()->detach();
-        RbacUserRole::where('role_id', $role->role_id)->delete();
+        RbacUserRole::where('auth_roles_id', $role->auth_roles_id)->delete();
         $name = $role->role_name;
         $role->delete();
 
@@ -305,7 +321,7 @@ class RoleController extends Controller
 
         $syncData = [];
         foreach (($validated['permission_ids'] ?? []) as $pid) {
-            $syncData[$pid] = ['id' => (string) Str::uuid()];
+            $syncData[$pid] = ['auth_role_permissions_id' => (string) Str::uuid()];
         }
         $role->permissions()->sync($syncData);
 
@@ -324,6 +340,11 @@ class RoleController extends Controller
         $assignedBy = $request->user()?->name ?? 'Admin';
         $count = 0;
 
+        DiscordUser::firstOrCreate(
+            ['discord_users_id' => $userId],
+            ['username' => $userId, 'is_verified' => false]
+        );
+
         foreach ($validated['role_ids'] as $roleId) {
             $role = RbacRole::find($roleId);
             if (!$role) {
@@ -331,7 +352,7 @@ class RoleController extends Controller
             }
 
             RbacUserRole::firstOrCreate(
-                ['user_id' => $userId, 'role_id' => $role->role_id],
+                ['discord_users_id' => $userId, 'auth_roles_id' => $role->auth_roles_id],
                 ['assigned_by' => $assignedBy, 'assigned_at' => now()]
             );
             $count++;
@@ -347,7 +368,7 @@ class RoleController extends Controller
     public function revokeUserRole(string $id, DiscordRestService $discord)
     {
         $assignment = RbacUserRole::with('role')->findOrFail($id);
-        $userId = $assignment->user_id;
+        $userId = $assignment->discord_users_id;
         $discordRoleId = $assignment->role?->discord_role_id;
 
         $assignment->delete();

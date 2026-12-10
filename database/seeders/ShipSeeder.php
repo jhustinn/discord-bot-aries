@@ -543,7 +543,6 @@ class ShipSeeder extends Seeder
             Ship::updateOrCreate(
                 ['name' => $ship['name']],
                 [
-                    'id' => (string) Str::uuid(),
                     'class' => $ship['class'],
                     'tier' => $ship['tier'],
                     'category' => $ship['category'],

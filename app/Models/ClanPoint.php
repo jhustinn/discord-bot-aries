@@ -9,15 +9,15 @@ class ClanPoint extends Model
 {
     use HasUuids;
 
-    protected $table = 'clan_points';
-    protected $primaryKey = 'id';
+    protected $table = 'clan.clan_points';
+    protected $primaryKey = 'clan_points_id';
     public $incrementing = false;
     protected $keyType = 'string';
 
     protected $fillable = [
-        'id',
-        'player_id',
-        'season_id',
+        'clan_points_id',
+        'verification_players_id',
+        'clan_seasons_id',
         'total_points',
         'lifetime_points',
         'lifetime_spent',
@@ -34,6 +34,6 @@ class ClanPoint extends Model
 
     public function player()
     {
-        return $this->belongsTo(VerifiedPlayer::class, 'player_id', 'player_id');
+        return $this->belongsTo(VerifiedPlayer::class, 'verification_players_id', 'verification_players_id');
     }
 }

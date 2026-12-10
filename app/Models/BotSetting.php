@@ -6,7 +6,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class BotSetting extends Model
 {
-    protected $table = 'bot_settings';
+    protected $table = 'discord.discord_bot_settings';
+    protected $primaryKey = 'discord_bot_settings_id';
 
     protected $fillable = [
         'discord_token',

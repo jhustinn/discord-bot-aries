@@ -2,20 +2,20 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
 
 class ClanSeason extends Model
 {
     use HasUuids;
 
-    protected $table = 'clan_season';
-    protected $primaryKey = 'season_id';
+    protected $table = 'clan.clan_seasons';
+    protected $primaryKey = 'clan_seasons_id';
     public $incrementing = false;
     protected $keyType = 'string';
 
     protected $fillable = [
-        'season_id',
+        'clan_seasons_id',
         'season_name',
         'season_number',
         'description',
@@ -29,6 +29,13 @@ class ClanSeason extends Model
         'draws',
         'total_points_earned',
         'total_points_spent',
-        'total_participants'
+        'total_participants',
+    ];
+
+    protected $casts = [
+        'start_date' => 'datetime',
+        'end_date' => 'datetime',
+        'season_number' => 'integer',
+        'duration_days' => 'integer',
     ];
 }

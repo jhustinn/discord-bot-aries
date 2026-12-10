@@ -2,22 +2,22 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
 
 class WarRoster extends Model
 {
     use HasUuids;
 
-    protected $table = 'war_roster';
-    protected $primaryKey = 'id';
+    protected $table = 'clan.clan_war_rosters';
+    protected $primaryKey = 'clan_war_rosters_id';
     public $incrementing = false;
     protected $keyType = 'string';
 
     protected $fillable = [
-        'id',
-        'war_id',
-        'player_id',
+        'clan_war_rosters_id',
+        'clan_wars_id',
+        'verification_players_id',
         'team_side',
         'role',
         'availability',
@@ -25,6 +25,6 @@ class WarRoster extends Model
         'ship_loadout',
         'score',
         'kills',
-        'deaths'
+        'deaths',
     ];
 }

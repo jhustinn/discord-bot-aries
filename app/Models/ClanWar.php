@@ -2,21 +2,21 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
 
 class ClanWar extends Model
 {
     use HasUuids;
 
-    protected $table = 'clan_wars';
-    protected $primaryKey = 'war_id';
+    protected $table = 'clan.clan_wars';
+    protected $primaryKey = 'clan_wars_id';
     public $incrementing = false;
     protected $keyType = 'string';
 
     protected $fillable = [
-        'war_id',
-        'our_team_id',
+        'clan_wars_id',
+        'clan_teams_id',
         'opponent_name',
         'opponent_team',
         'war_type',
@@ -30,6 +30,24 @@ class ClanWar extends Model
         'result',
         'strategy_notes',
         'war_notes',
-        'created_by'
+        'created_by',
     ];
+
+    protected $casts = [
+        'scheduled_at' => 'datetime',
+        'team_size' => 'integer',
+        'duration_minutes' => 'integer',
+        'our_score' => 'integer',
+        'their_score' => 'integer',
+    ];
+
+    public function team()
+    {
+        return $this->belongsTo(ClanTeam::class, 'clan_teams_id', 'clan_teams_id');
+    }
+
+    public function rosters()
+    {
+        return $this->hasMany(WarRoster::class, 'clan_wars_id', 'clan_wars_id');
+    }
 }

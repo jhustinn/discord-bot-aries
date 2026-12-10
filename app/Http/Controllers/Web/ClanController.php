@@ -41,7 +41,22 @@ class ClanController extends Controller
             ];
         }
 
-        $ships = Ship::orderBy('class')->orderBy('tier', 'desc')->orderBy('name')->get();
+        $ships = Ship::orderBy('class')
+            ->orderBy('tier', 'desc')
+            ->orderBy('name')
+            ->get()
+            ->map(fn ($s) => [
+                'id' => $s->game_ships_id,
+                'game_ships_id' => $s->game_ships_id,
+                'name' => $s->name,
+                'class' => $s->class,
+                'tier' => $s->tier,
+                'category' => $s->category,
+                'country' => $s->country,
+                'aliases' => $s->aliases ?? [],
+                'description' => $s->description,
+                'is_active' => (bool) $s->is_active,
+            ]);
 
         return Inertia::render('Ships/Index', [
             'ships' => $ships,
@@ -113,9 +128,9 @@ class ClanController extends Controller
             ->limit(200)
             ->get()
             ->map(fn ($r) => [
-                'id' => $r->id,
-                'discord_user_id' => $r->discord_user_id,
-                'player_id' => $r->player_id,
+                'id' => $r->game_battle_records_id,
+                'discord_user_id' => $r->discord_users_id,
+                'player_id' => $r->verification_players_id,
                 'player_name' => $r->player_name,
                 'ship_name' => $r->ship_name,
                 'ship_class' => $r->ship_class,
@@ -155,8 +170,30 @@ class ClanController extends Controller
 
     public function players()
     {
-        $players = VerifiedPlayer::orderBy('created_at', 'desc')->get();
-        $discordUsers = DiscordUser::orderBy('username')->get(['user_id', 'username']);
+        $players = VerifiedPlayer::orderBy('created_at', 'desc')
+            ->get()
+            ->map(fn ($p) => [
+                'player_id' => $p->verification_players_id,
+                'discord_user_id' => $p->discord_users_id,
+                'player_name' => $p->player_name,
+                'player_level' => $p->player_level,
+                'clan_tag' => $p->clan_tag,
+                'region' => $p->region,
+                'timezone' => $p->timezone,
+                'status' => $p->status,
+                'notes' => $p->notes,
+                'verified_at' => $p->verified_at?->toIso8601String(),
+                'verified_by' => $p->verified_by,
+                'ticket_id' => $p->verification_tickets_id,
+                'created_at' => $p->created_at?->toIso8601String(),
+            ]);
+
+        $discordUsers = DiscordUser::orderBy('username')
+            ->get(['discord_users_id', 'username'])
+            ->map(fn ($u) => [
+                'user_id' => $u->discord_users_id,
+                'username' => $u->username,
+            ]);
 
         return Inertia::render('Players/Index', [
             'players' => $players,
@@ -178,10 +215,18 @@ class ClanController extends Controller
             'notes' => ['nullable', 'string'],
         ]);
 
+        $discordUserId = !empty($validated['discord_user_id']) ? trim($validated['discord_user_id']) : null;
+        if ($discordUserId) {
+            DiscordUser::firstOrCreate(
+                ['discord_users_id' => $discordUserId],
+                ['username' => $validated['player_name'], 'is_verified' => true]
+            );
+        }
+
         VerifiedPlayer::updateOrCreate(
-            ['player_id' => $validated['player_id']],
+            ['verification_players_id' => $validated['player_id']],
             [
-                'discord_user_id' => $validated['discord_user_id'] ?? null,
+                'discord_users_id' => $discordUserId,
                 'player_name' => $validated['player_name'],
                 'player_level' => $validated['player_level'] ?? 1,
                 'clan_tag' => $validated['clan_tag'] ?? 'ARIES',
@@ -229,7 +274,7 @@ class ClanController extends Controller
             ->orderBy('team_name')
             ->get()
             ->map(fn ($t) => [
-                'team_id' => $t->team_id,
+                'team_id' => $t->clan_teams_id,
                 'team_name' => $t->team_name,
                 'team_tier' => $t->team_tier,
                 'description' => $t->description,
@@ -237,15 +282,21 @@ class ClanController extends Controller
                 'captain_player_id' => $t->captain_player_id,
                 'is_active' => (bool) $t->is_active,
                 'members' => $t->members->map(fn ($m) => [
-                    'id' => $m->id,
-                    'player_id' => $m->player_id,
+                    'id' => $m->clan_team_members_id,
+                    'player_id' => $m->verification_players_id,
                     'role' => $m->role,
-                    'player_name' => $m->player?->player_name ?? $m->player_id,
+                    'player_name' => $m->player?->player_name ?? $m->verification_players_id,
                     'player_level' => $m->player?->player_level ?? 1,
                 ])->values()->toArray(),
             ]);
 
-        $players = VerifiedPlayer::orderBy('player_name')->get(['player_id', 'player_name', 'player_level']);
+        $players = VerifiedPlayer::orderBy('player_name')
+            ->get(['verification_players_id', 'player_name', 'player_level'])
+            ->map(fn ($p) => [
+                'player_id' => $p->verification_players_id,
+                'player_name' => $p->player_name,
+                'player_level' => $p->player_level,
+            ]);
 
         return Inertia::render('Teams/Index', [
             'teams' => $teams,
@@ -276,7 +327,7 @@ class ClanController extends Controller
     public function destroyTeam(string $teamId)
     {
         $team = ClanTeam::findOrFail($teamId);
-        TeamMember::where('team_id', $team->team_id)->delete();
+        TeamMember::where('clan_teams_id', $team->clan_teams_id)->delete();
         $team->delete();
         return back()->with('success', 'Team deleted.');
     }
@@ -289,7 +340,7 @@ class ClanController extends Controller
         ]);
 
         TeamMember::updateOrCreate(
-            ['team_id' => $teamId, 'player_id' => $validated['player_id']],
+            ['clan_teams_id' => $teamId, 'verification_players_id' => $validated['player_id']],
             ['role' => $validated['role'] ?? 'MEMBER', 'joined_at' => now()]
         );
 
@@ -298,7 +349,7 @@ class ClanController extends Controller
 
     public function removeTeamMember(string $teamId, string $playerId)
     {
-        TeamMember::where('team_id', $teamId)->where('player_id', $playerId)->delete();
+        TeamMember::where('clan_teams_id', $teamId)->where('verification_players_id', $playerId)->delete();
         return back()->with('success', 'Member removed from team.');
     }
 
@@ -308,9 +359,33 @@ class ClanController extends Controller
     {
         $wars = ClanWar::orderBy('scheduled_at', 'desc')
             ->orderBy('created_at', 'desc')
-            ->get();
+            ->get()
+            ->map(fn ($w) => [
+                'war_id' => $w->clan_wars_id,
+                'our_team_id' => $w->clan_teams_id,
+                'opponent_name' => $w->opponent_name,
+                'opponent_team' => $w->opponent_team,
+                'war_type' => $w->war_type,
+                'team_size' => $w->team_size,
+                'scheduled_at' => $w->scheduled_at?->toIso8601String(),
+                'duration_minutes' => $w->duration_minutes,
+                'status' => $w->status,
+                'our_score' => $w->our_score,
+                'their_score' => $w->their_score,
+                'result' => $w->result,
+                'strategy_notes' => $w->strategy_notes,
+                'war_notes' => $w->war_notes,
+                'created_by' => $w->created_by,
+                'created_at' => $w->created_at?->toIso8601String(),
+            ]);
 
-        $teams = ClanTeam::orderBy('team_name')->get(['team_id', 'team_name', 'team_tier']);
+        $teams = ClanTeam::orderBy('team_name')
+            ->get(['clan_teams_id', 'team_name', 'team_tier'])
+            ->map(fn ($t) => [
+                'team_id' => $t->clan_teams_id,
+                'team_name' => $t->team_name,
+                'team_tier' => $t->team_tier,
+            ]);
 
         return Inertia::render('Wars/Index', [
             'wars' => $wars,
@@ -332,7 +407,7 @@ class ClanController extends Controller
         ]);
 
         $war = ClanWar::create([
-            'our_team_id' => $validated['our_team_id'] ?: null,
+            'clan_teams_id' => $validated['our_team_id'] ?: null,
             'opponent_name' => $validated['opponent_name'],
             'opponent_team' => $validated['opponent_team'] ?? null,
             'war_type' => $validated['war_type'] ?? 'REGULAR',
@@ -344,12 +419,12 @@ class ClanController extends Controller
             'created_by' => $request->user()?->name ?? 'Admin',
         ]);
 
-        if (!empty($war->our_team_id)) {
-            $members = TeamMember::where('team_id', $war->our_team_id)->get();
+        if (!empty($war->clan_teams_id)) {
+            $members = TeamMember::where('clan_teams_id', $war->clan_teams_id)->get();
             foreach ($members as $m) {
                 WarRoster::firstOrCreate([
-                    'war_id' => $war->war_id,
-                    'player_id' => $m->player_id,
+                    'clan_wars_id' => $war->clan_wars_id,
+                    'verification_players_id' => $m->verification_players_id,
                 ], [
                     'team_side' => 'OUR',
                     'role' => $m->role,
@@ -379,7 +454,7 @@ class ClanController extends Controller
     public function destroyWar(string $warId)
     {
         $war = ClanWar::findOrFail($warId);
-        WarRoster::where('war_id', $war->war_id)->delete();
+        WarRoster::where('clan_wars_id', $war->clan_wars_id)->delete();
         $war->delete();
         return back()->with('success', 'Clan war deleted.');
     }
@@ -388,15 +463,30 @@ class ClanController extends Controller
 
     public function seasons()
     {
-        $seasons = ClanSeason::orderBy('season_number', 'desc')->get();
+        $seasons = ClanSeason::orderBy('season_number', 'desc')
+            ->get()
+            ->map(fn ($s) => [
+                'season_id' => $s->clan_seasons_id,
+                'season_name' => $s->season_name,
+                'season_number' => $s->season_number,
+                'description' => $s->description,
+                'start_date' => $s->start_date?->toIso8601String(),
+                'end_date' => $s->end_date?->toIso8601String(),
+                'duration_days' => $s->duration_days,
+                'status' => $s->status,
+                'total_wars' => $s->total_wars,
+                'total_points' => $s->total_points,
+                'created_at' => $s->created_at?->toIso8601String(),
+            ]);
+
         $leaderboard = ClanPoint::with('player')
             ->orderBy('total_points', 'desc')
             ->limit(20)
             ->get()
             ->map(fn ($cp) => [
-                'id' => $cp->id,
-                'player_id' => $cp->player_id,
-                'player_name' => $cp->player?->player_name ?? $cp->player_id,
+                'id' => $cp->clan_points_id,
+                'player_id' => $cp->verification_players_id,
+                'player_name' => $cp->player?->player_name ?? $cp->verification_players_id,
                 'total_points' => $cp->total_points,
                 'rank' => $cp->rank ?? 'Unranked',
             ]);
@@ -405,9 +495,9 @@ class ClanController extends Controller
             ->limit(100)
             ->get()
             ->map(fn ($r) => [
-                'id' => $r->id,
-                'discord_user_id' => $r->discord_user_id,
-                'player_id' => $r->player_id,
+                'id' => $r->game_rank_histories_id,
+                'discord_user_id' => $r->discord_users_id,
+                'player_id' => $r->verification_players_id,
                 'player_name' => $r->player_name,
                 'player_level' => $r->player_level,
                 'season_number' => $r->season_number,
@@ -461,7 +551,7 @@ class ClanController extends Controller
 
     public function markNotificationRead(string $id)
     {
-        Notification::where('id', $id)->update(['is_read' => true]);
+        Notification::where('system_notifications_id', $id)->update(['is_read' => true]);
         return back();
     }
 
@@ -473,7 +563,7 @@ class ClanController extends Controller
 
     public function destroyNotification(string $id)
     {
-        Notification::where('id', $id)->delete();
+        Notification::where('system_notifications_id', $id)->delete();
         return back();
     }
 

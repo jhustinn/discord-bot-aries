@@ -1,66 +1,84 @@
 <div align="center">
 
-# âš¡ ARIES Modern Warships â€” Full Laravel 13 + Inertia React Monolith
+# ⚡ ARIES Modern Warships — Full Laravel 13 + Inertia React Monolith
 
-### Automated Discord Verification, Native DiscordPHP Bot, Gemini Vision OCR & Unified 1:1 Discordâ€“Web RBAC
+### Automated Discord Verification, Native DiscordPHP Bot, Gemini Vision OCR, Unified 1:1 Discord–Web RBAC & 6-Schema PostgreSQL Architecture
 
 [![Laravel](https://img.shields.io/badge/Laravel-13.46.0-FF2D20?style=for-the-badge&logo=laravel&logoColor=white)](https://laravel.com/)
 [![Inertia.js](https://img.shields.io/badge/Inertia.js-React_19-9553E9?style=for-the-badge&logo=inertia&logoColor=white)](https://inertiajs.com/)
-[![PHP](https://img.shields.io/badge/PHP-8.3%2B-777BB4?style=for-the-badge&logo=php&logoColor=white)](https://www.php.net/)
+[![PHP](https://img.shields.io/badge/PHP-8.4-777BB4?style=for-the-badge&logo=php&logoColor=white)](https://www.php.net/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17_Multi--Schema-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![DiscordPHP](https://img.shields.io/badge/DiscordPHP-v10.78-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://github.com/discord-php/DiscordPHP)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4.0-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 
-[ðŸ“– Documentation Hub](docs/README.md) Â· [ðŸ› ï¸ Installation](docs/setup/INSTALLATION.md) Â· [ðŸš€ Running Guide](docs/running/RUNNING_GUIDE.md) Â· [ðŸ’¾ Database Guide](docs/database/DATABASE_GUIDE.md)
+[📖 Documentation Hub](docs/README.md) · [🛠️ Installation](docs/setup/INSTALLATION.md) · [🚀 Running Guide](docs/running/RUNNING_GUIDE.md) · [💾 Database Guide](docs/database/DATABASE_GUIDE.md) · [📑 Schema Reference](docs/database/SCHEMA_REFERENCE.md)
 
 </div>
 
 ---
 
-## ðŸŒŸ Architecture Highlights (100% Full Laravel â€” Zero REST API)
+## 🌟 Architecture Highlights (100% Full Laravel — Zero REST API)
 
 This project is a **single-project Full Laravel 13 Modern Monolith**:
-- **Frontend inside Laravel (`resources/js/`)**: React + TypeScript + Tailwind CSS v4 powered by **Inertia.js**. Pages receive data directly from Laravel controllers on initial server load â€” no client-side REST API (`/api/*`), no `localStorage` tokens, and no CORS issues.
-- **Native Discord Bot (`php artisan discord:run`)**: Runs 100% inside Laravel via `team-reflex/discord-php`, accessing Eloquent models (`VerificationTicket`, `VerifiedPlayer`, `RbacRole`, `BattleRecord`, `RankHistory`, `Ship`) directly in memory.
-- **Direct Discord REST Integration (`App\Services\Discord\DiscordRestService`)**: Admin actions (sync roles, assign/revoke roles, member moderation, channel chat, embed builder, ticket archiving) talk straight to Discord API v10 using `DISCORD_TOKEN` â€” zero Node.js bridge required.
+- **Frontend inside Laravel (`resources/js/`)**: React 19 + TypeScript + Tailwind CSS v4 powered by **Inertia.js**. Pages receive data directly from Laravel controllers on initial server load — no client-side REST API (`/api/*`), no `localStorage` tokens, and no CORS issues.
+- **Native Discord Bot (`php artisan discord:run`)**: Runs 100% inside Laravel via `team-reflex/discord-php`, accessing Eloquent models directly in memory and controllable live from `/bot-monitor` (Connect, Disconnect, Restart, Test Token, Sync Slash Commands, encrypted DB credentials).
+- **6-Schema PostgreSQL Database (`system`, `auth`, `discord`, `verification`, `game`, `clan`)**: Cleanly separated by domain following strict `{schema}.{schema}_{entity}` table naming and `{table}_id` primary/foreign keys, with zero-data-loss migrations.
+- **Direct Discord REST Integration (`App\Services\Discord\DiscordRestService`)**: Admin actions (sync roles, assign/revoke roles, member moderation, channel chat, embed builder, ticket archiving) talk straight to Discord API v10 using encrypted `discord.discord_bot_settings` or `.env`.
 - **Built-in Dual OCR (`App\Services\OcrService`)**: Google Gemini 1.5 Flash Vision primary with OCR.space Engine 2 fallback for Modern Warships profiles (Unicode-preserving) and battle scoreboards.
 
 ---
 
-## ðŸ“ Project Structure
+## 📁 Project Structure
 
 ```
 discord-bot-aries/
-â”œâ”€â”€ app/
-â”‚   â”œâ”€â”€ Console/Commands/RunDiscordBot.php     # Native Discord Bot daemon (slash commands, tickets, OCR)
-â”‚   â”œâ”€â”€ Http/
-â”‚   â”‚   â”œâ”€â”€ Controllers/Web/                   # Pure Inertia Web Controllers (Auth, Dashboard, Tickets, Roles, Discord, Clan)
-â”‚   â”‚   â””â”€â”€ Middleware/HandleInertiaRequests.php
-â”‚   â”œâ”€â”€ Models/                                # Eloquent ORM models (18 models)
-â”‚   â””â”€â”€ Services/
-â”‚       â”œâ”€â”€ Discord/DiscordRestService.php     # Direct Discord API v10 client
-â”‚       â”œâ”€â”€ OcrService.php                     # Gemini Vision + OCR.space profile & scoreboard OCR
-â”‚       â”œâ”€â”€ TranscriptService.php              # Ticket transcript archiving & .TXT export
-â”‚       â”œâ”€â”€ BattleRecordService.php            # Ship class leaderboards & Discord channel sync
-â”‚       â””â”€â”€ MediaStorageService.php            # Local uploads/ media persistence
-â”œâ”€â”€ resources/
-â”‚   â”œâ”€â”€ css/app.css                            # Tailwind CSS v4 theme
-â”‚   â”œâ”€â”€ views/app.blade.php                    # Inertia root blade template
-â”‚   â””â”€â”€ js/
-â”‚       â”œâ”€â”€ app.tsx                            # Inertia React entrypoint
-â”‚       â”œâ”€â”€ layout/                            # AppLayout, AppSidebar, AppHeader
-â”‚       â”œâ”€â”€ components/ui/select/              # Zero-dependency CustomSelect multi-role component
-â”‚       â””â”€â”€ Pages/                             # 16 Inertia React Pages (Dashboard, Tickets, Roles, Channels, Members, Ships, Records, Players, Teams, Wars, Seasons, BotMonitor, Transcript, Settings, Users, Auth)
-â”œâ”€â”€ routes/web.php                             # Pure Inertia Web Routes (Session + CSRF Auth)
-â”œâ”€â”€ database/
-â”‚   â”œâ”€â”€ migrations/                            # All database migrations
-â”‚   â””â”€â”€ seeders/                               # ShipSeeder, RestoreBackupSeeder, DatabaseSeeder
-â”œâ”€â”€ uploads/                                   # Permanent verification & scoreboard screenshots
-â””â”€â”€ docs/                                      # Complete Documentation Hub
+├── app/
+│   ├── Console/Commands/RunDiscordBot.php     # Native Discord Bot daemon (slash commands, tickets, OCR, guild sync)
+│   ├── Http/
+│   │   ├── Controllers/Web/                   # Pure Inertia Web Controllers (Auth, Dashboard, BotMonitor, Tickets, Roles, Discord, Clan)
+│   │   └── Middleware/HandleInertiaRequests.php
+│   ├── Models/                                # 22 Eloquent ORM models across 6 PostgreSQL schemas
+│   └── Services/
+│       ├── Discord/                           # DiscordRestService, BotConfigService, BotProcessManager
+│       ├── OcrService.php                     # Gemini Vision + OCR.space profile & scoreboard OCR
+│       ├── TranscriptService.php              # Ticket transcript archiving (verification_ticket_transcripts) & .TXT export
+│       ├── BattleRecordService.php            # Ship class leaderboards & Discord channel sync
+│       └── MediaStorageService.php            # Local uploads/ media persistence
+├── resources/
+│   ├── css/app.css                            # Tailwind CSS v4 theme
+│   ├── views/app.blade.php                    # Inertia root blade template
+│   └── js/
+│       ├── app.tsx                            # Inertia React entrypoint
+│       ├── layout/                            # AppLayout, AppSidebar, AppHeader
+│       ├── components/ui/select/              # Zero-dependency CustomSelect multi-role component
+│       └── Pages/                             # 16 Inertia React Pages (Dashboard, Tickets, Roles, Channels, Members, Ships, Records, Players, Teams, Wars, Seasons, BotMonitor, Transcript, Settings, Users, Auth)
+├── routes/web.php                             # Pure Inertia Web Routes (Session + CSRF Auth)
+├── database/
+│   ├── migrations/                            # Multi-schema PostgreSQL migrations (6 domain schemas + public)
+│   └── seeders/                               # ShipSeeder, RestoreBackupSeeder, DatabaseSeeder
+├── uploads/                                   # Permanent verification & scoreboard screenshots
+└── docs/                                      # Complete Documentation Hub
 ```
 
 ---
 
-## âš¡ Quick Start
+## 💾 Multi-Schema Database Overview
+
+| Schema | Tables (`{schema}_{entity}`) | Primary Key Convention |
+| :--- | :--- | :--- |
+| `system` | `system_notifications`, `system_audit_logs` | `{table}_id` |
+| `auth` | `auth_users`, `auth_password_reset_tokens`, `auth_roles`, `auth_permissions`, `auth_role_permissions`, `auth_user_roles` | `{table}_id` |
+| `discord` | `discord_bot_settings`, `discord_guilds`, `discord_users` | `{table}_id` |
+| `verification` | `verification_tickets`, `verification_ticket_transcripts`, `verification_players` | `{table}_id` |
+| `game` | `game_ships`, `game_battle_records`, `game_rank_histories` | `{table}_id` |
+| `clan` | `clan_seasons`, `clan_teams`, `clan_team_members`, `clan_wars`, `clan_war_rosters`, `clan_ranks`, `clan_points`, `clan_points_history`, `clan_player_availabilities` | `{table}_id` |
+| `public` | `migrations`, `sessions`, `cache`, `cache_locks`, `jobs`, `job_batches`, `failed_jobs` | Laravel Core |
+
+See [Database Schema Reference](docs/database/SCHEMA_REFERENCE.md) for the full ERD and column mapping.
+
+---
+
+## ⚡ Quick Start
 
 ```bash
 # 1. Clone repository
@@ -71,10 +89,10 @@ cd discord-bot-aries
 composer install
 npm install
 
-# 3. Configure environment
+# 3. Configure environment (PostgreSQL recommended)
 cp .env.example .env
 php artisan key:generate
-# Fill DB_*, DISCORD_TOKEN, GUILD_ID, WELCOME_CHANNEL_ID, TICKET_CATEGORY_ID, VERIFIED_ROLE_ID, GEMINI_API_KEY
+# Fill DB_* (or configure Discord token directly in /bot-monitor UI)
 
 # 4. Run database migrations & seeders
 php artisan migrate --seed
@@ -85,21 +103,21 @@ npm run build
 
 ---
 
-## ðŸƒ Running the Application
+## 🏃 Running the Application
 
-* **Terminal 1 â€” Web Admin Panel (Laravel + Inertia)**:
+* **Terminal 1 — Web Admin Panel (Laravel 13 + Inertia)**:
   ```bash
   php artisan serve --port=8000
   ```
   Open [http://localhost:8000](http://localhost:8000) (Default admin: `admin@aries.com` / `admin123`).
 
-* **Terminal 2 â€” Native Discord Bot Daemon**:
+* **Terminal 2 — Native Discord Bot Daemon**:
   ```bash
   php artisan discord:run
   ```
-  *(Use `php artisan discord:run --test` to verify Discord Gateway & DB connectivity.)*
+  *(You can also connect, disconnect, restart, and configure the bot token live from `/bot-monitor`!)*
 
-* **Optional (Frontend Dev Mode with Vite HMR)**:
+* **Run Automated Tests (PostgreSQL)**:
   ```bash
-  npm run dev
+  php artisan test
   ```

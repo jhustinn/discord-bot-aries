@@ -2,32 +2,33 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
 
 class Notification extends Model
 {
     use HasUuids;
 
-    protected $table = 'notifications';
-    protected $keyType = 'string';
+    protected $table = 'system.system_notifications';
+    protected $primaryKey = 'system_notifications_id';
     public $incrementing = false;
+    protected $keyType = 'string';
 
     protected $fillable = [
-        'id',
+        'system_notifications_id',
         'type',
         'title',
         'message',
         'link',
         'icon',
         'is_read',
-        'meta'
+        'meta',
     ];
 
     protected $casts = [
         'is_read' => 'boolean',
         'meta' => 'array',
         'created_at' => 'datetime',
-        'updated_at' => 'datetime'
+        'updated_at' => 'datetime',
     ];
 }

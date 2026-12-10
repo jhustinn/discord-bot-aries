@@ -2,20 +2,20 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
 
 class AuditLog extends Model
 {
     use HasUuids;
 
-    protected $table = 'audit_logs';
-    protected $primaryKey = 'id';
+    protected $table = 'system.system_audit_logs';
+    protected $primaryKey = 'system_audit_logs_id';
     public $incrementing = false;
     protected $keyType = 'string';
 
     protected $fillable = [
-        'id',
+        'system_audit_logs_id',
         'action',
         'action_category',
         'user_id',
@@ -26,7 +26,7 @@ class AuditLog extends Model
         'details',
         'old_value',
         'new_value',
-        'status'
+        'status',
     ];
 
     protected $casts = [

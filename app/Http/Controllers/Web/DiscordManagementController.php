@@ -24,7 +24,7 @@ class DiscordManagementController extends Controller
             ->values()
             ->toArray();
 
-        $verifiedUserIds = DiscordUser::pluck('user_id')->toArray();
+        $verifiedUserIds = DiscordUser::pluck('discord_users_id')->toArray();
 
         return Inertia::render('Members/Index', [
             'members' => $members,
@@ -200,8 +200,11 @@ class DiscordManagementController extends Controller
         $users = DiscordUser::orderBy('created_at', 'desc')
             ->get()
             ->map(fn ($u) => [
-                'user_id' => $u->user_id,
+                'user_id' => $u->discord_users_id,
                 'username' => $u->username,
+                'global_name' => $u->global_name,
+                'avatar' => $u->avatar,
+                'is_verified' => (bool) $u->is_verified,
                 'joined_at' => $u->joined_at?->toIso8601String() ?? $u->created_at?->toIso8601String(),
             ]);
 

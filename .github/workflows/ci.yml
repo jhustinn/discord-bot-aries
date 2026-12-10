@@ -13,8 +13,23 @@ concurrency:
 
 jobs:
   laravel:
-    name: Laravel + build
+    name: Laravel + PostgreSQL 17 + Build
     runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: discord_mw_bot_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d discord_mw_bot_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
 
     steps:
       - uses: actions/checkout@v5
@@ -23,7 +38,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: mbstring, pdo, pdo_pgsql, pdo_sqlite, sqlite3, bcmath, gd, zip, intl
+          extensions: mbstring, pdo, pdo_pgsql, pgsql, bcmath, gd, zip, intl
           coverage: none
 
       - name: Cache composer
@@ -40,9 +55,12 @@ jobs:
         run: |
           cp .env.example .env
           php artisan key:generate
-          sed -i 's|^DB_CONNECTION=.*|DB_CONNECTION=sqlite|' .env
-          sed -i 's|^DB_DATABASE=.*|DB_DATABASE=:memory:|' .env
-          touch database/database.sqlite
+          sed -i 's|^DB_CONNECTION=.*|DB_CONNECTION=pgsql|' .env
+          sed -i 's|^DB_HOST=.*|DB_HOST=127.0.0.1|' .env
+          sed -i 's|^DB_PORT=.*|DB_PORT=5432|' .env
+          sed -i 's|^DB_DATABASE=.*|DB_DATABASE=discord_mw_bot_test|' .env
+          sed -i 's|^DB_USERNAME=.*|DB_USERNAME=postgres|' .env
+          sed -i 's|^DB_PASSWORD=.*|DB_PASSWORD=postgres|' .env
 
       - name: Setup Node
         uses: actions/setup-node@v4

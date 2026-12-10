@@ -4,7 +4,6 @@ namespace App\Services\Discord;
 
 use App\Models\BotSetting;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Schema;
 
 class BotConfigService
 {
@@ -13,9 +12,6 @@ class BotConfigService
     public function current(): ?BotSetting
     {
         try {
-            if (!Schema::hasTable('bot_settings')) {
-                return null;
-            }
             return BotSetting::first();
         } catch (\Throwable) {
             return null;

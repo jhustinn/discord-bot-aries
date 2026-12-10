@@ -2,22 +2,22 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
 
 class RankHistory extends Model
 {
     use HasUuids;
 
-    protected $table = 'rank_history';
-    protected $primaryKey = 'id';
+    protected $table = 'game.game_rank_histories';
+    protected $primaryKey = 'game_rank_histories_id';
     public $incrementing = false;
     protected $keyType = 'string';
 
     protected $fillable = [
-        'id',
-        'discord_user_id',
-        'player_id',
+        'game_rank_histories_id',
+        'discord_users_id',
+        'verification_players_id',
         'player_name',
         'player_level',
         'season_number',
@@ -29,7 +29,7 @@ class RankHistory extends Model
         'permanent_image_url',
         'extracted_text',
         'raw_ocr_data',
-        'submitted_at'
+        'submitted_at',
     ];
 
     protected $casts = [

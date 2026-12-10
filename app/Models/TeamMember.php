@@ -9,15 +9,15 @@ class TeamMember extends Model
 {
     use HasUuids;
 
-    protected $table = 'team_members';
-    protected $primaryKey = 'id';
+    protected $table = 'clan.clan_team_members';
+    protected $primaryKey = 'clan_team_members_id';
     public $incrementing = false;
     protected $keyType = 'string';
 
     protected $fillable = [
-        'id',
-        'team_id',
-        'player_id',
+        'clan_team_members_id',
+        'clan_teams_id',
+        'verification_players_id',
         'role',
         'joined_at',
     ];
@@ -28,11 +28,11 @@ class TeamMember extends Model
 
     public function team()
     {
-        return $this->belongsTo(ClanTeam::class, 'team_id', 'team_id');
+        return $this->belongsTo(ClanTeam::class, 'clan_teams_id', 'clan_teams_id');
     }
 
     public function player()
     {
-        return $this->belongsTo(VerifiedPlayer::class, 'player_id', 'player_id');
+        return $this->belongsTo(VerifiedPlayer::class, 'verification_players_id', 'verification_players_id');
     }
 }

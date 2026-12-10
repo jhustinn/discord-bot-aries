@@ -2,23 +2,22 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Model;
 
 class RbacUserRole extends Model
 {
     use HasUuids;
 
-    protected $table = 'rbac_user_roles';
-    protected $primaryKey = 'id';
+    protected $table = 'auth.auth_user_roles';
+    protected $primaryKey = 'auth_user_roles_id';
     public $incrementing = false;
     protected $keyType = 'string';
 
     protected $fillable = [
-        'id',
-        'user_id',
-        'role_id',
+        'auth_user_roles_id',
+        'discord_users_id',
+        'auth_roles_id',
         'assigned_by',
         'assigned_at',
     ];
@@ -27,13 +26,13 @@ class RbacUserRole extends Model
         'assigned_at' => 'datetime',
     ];
 
-    public function role(): BelongsTo
+    public function role()
     {
-        return $this->belongsTo(RbacRole::class, 'role_id', 'role_id');
+        return $this->belongsTo(RbacRole::class, 'auth_roles_id', 'auth_roles_id');
     }
 
-    public function verifiedPlayer(): BelongsTo
+    public function verifiedPlayer()
     {
-        return $this->belongsTo(VerifiedPlayer::class, 'user_id', 'discord_user_id');
+        return $this->belongsTo(VerifiedPlayer::class, 'discord_users_id', 'discord_users_id');
     }
 }

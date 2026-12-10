@@ -2,34 +2,33 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Model;
 
 class RbacRolePermission extends Model
 {
     use HasUuids;
 
-    protected $table = 'rbac_role_permissions';
-    protected $primaryKey = 'id';
+    protected $table = 'auth.auth_role_permissions';
+    protected $primaryKey = 'auth_role_permissions_id';
     public $incrementing = false;
     protected $keyType = 'string';
 
     const UPDATED_AT = null;
 
     protected $fillable = [
-        'id',
-        'role_id',
-        'permission_id',
+        'auth_role_permissions_id',
+        'auth_roles_id',
+        'auth_permissions_id',
     ];
 
-    public function role(): BelongsTo
+    public function role()
     {
-        return $this->belongsTo(RbacRole::class, 'role_id', 'role_id');
+        return $this->belongsTo(RbacRole::class, 'auth_roles_id', 'auth_roles_id');
     }
 
-    public function permission(): BelongsTo
+    public function permission()
     {
-        return $this->belongsTo(RbacPermission::class, 'permission_id', 'permission_id');
+        return $this->belongsTo(RbacPermission::class, 'auth_permissions_id', 'auth_permissions_id');
     }
 }

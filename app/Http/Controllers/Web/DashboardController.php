@@ -44,8 +44,8 @@ class DashboardController extends Controller
             ->limit(8)
             ->get()
             ->map(fn ($t) => [
-                'ticket_id' => $t->ticket_id,
-                'user_id' => $t->user_id,
+                'ticket_id' => $t->verification_tickets_id,
+                'user_id' => $t->discord_users_id,
                 'in_game_name' => $t->in_game_name,
                 'player_id' => $t->player_id,
                 'player_name' => $t->player_name,

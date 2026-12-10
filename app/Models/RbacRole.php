@@ -2,22 +2,20 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
-use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Model;
 
 class RbacRole extends Model
 {
     use HasUuids;
 
-    protected $table = 'rbac_roles';
-    protected $primaryKey = 'role_id';
+    protected $table = 'auth.auth_roles';
+    protected $primaryKey = 'auth_roles_id';
     public $incrementing = false;
     protected $keyType = 'string';
 
     protected $fillable = [
-        'role_id',
+        'auth_roles_id',
         'role_name',
         'role_slug',
         'description',
@@ -34,20 +32,20 @@ class RbacRole extends Model
         'is_active' => 'boolean',
     ];
 
-    public function permissions(): BelongsToMany
+    public function permissions()
     {
         return $this->belongsToMany(
             RbacPermission::class,
-            'rbac_role_permissions',
-            'role_id',
-            'permission_id',
-            'role_id',
-            'permission_id'
+            'auth.auth_role_permissions',
+            'auth_roles_id',
+            'auth_permissions_id',
+            'auth_roles_id',
+            'auth_permissions_id'
         )->withTimestamps();
     }
 
-    public function userRoles(): HasMany
+    public function userRoles()
     {
-        return $this->hasMany(RbacUserRole::class, 'role_id', 'role_id');
+        return $this->hasMany(RbacUserRole::class, 'auth_roles_id', 'auth_roles_id');
     }
 }

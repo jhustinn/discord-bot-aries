@@ -9,13 +9,13 @@ class ClanTeam extends Model
 {
     use HasUuids;
 
-    protected $table = 'clan_teams';
-    protected $primaryKey = 'team_id';
+    protected $table = 'clan.clan_teams';
+    protected $primaryKey = 'clan_teams_id';
     public $incrementing = false;
     protected $keyType = 'string';
 
     protected $fillable = [
-        'team_id',
+        'clan_teams_id',
         'team_name',
         'team_tier',
         'description',
@@ -31,6 +31,6 @@ class ClanTeam extends Model
 
     public function members()
     {
-        return $this->hasMany(TeamMember::class, 'team_id', 'team_id');
+        return $this->hasMany(TeamMember::class, 'clan_teams_id', 'clan_teams_id');
     }
 }

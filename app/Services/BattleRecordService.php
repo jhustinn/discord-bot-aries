@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Models\BattleRecord;
+use App\Models\DiscordUser;
 use App\Models\Ship;
+use App\Models\VerifiedPlayer;
 use App\Services\Discord\DiscordRestService;
 
 class BattleRecordService
@@ -37,12 +39,30 @@ class BattleRecordService
                 ->update(['is_ship_record' => false]);
         }
 
+        $discordUserId = (string) ($data['discord_users_id'] ?? $data['discord_user_id'] ?? '');
+        if ($discordUserId !== '') {
+            DiscordUser::firstOrCreate(
+                ['discord_users_id' => $discordUserId],
+                ['username' => $data['player_name'] ?? 'Unknown Sailor', 'is_verified' => false]
+            );
+        }
+
+        $playerId = $data['verification_players_id'] ?? $data['player_id'] ?? null;
+        if ($playerId && !VerifiedPlayer::where('verification_players_id', $playerId)->exists()) {
+            $playerId = null;
+        }
+
+        $ship = !empty($data['game_ships_id'])
+            ? Ship::find($data['game_ships_id'])
+            : Ship::whereRaw('LOWER(name) = ?', [strtolower((string) $data['ship_name'])])->first();
+
         $record = BattleRecord::create([
-            'discord_user_id' => (string) $data['discord_user_id'],
-            'player_id' => $data['player_id'] ?? null,
+            'discord_users_id' => $discordUserId,
+            'verification_players_id' => $playerId,
+            'game_ships_id' => $ship?->game_ships_id,
             'player_name' => $data['player_name'] ?? 'Unknown Sailor',
             'ship_name' => $data['ship_name'],
-            'ship_class' => $data['ship_class'] ?? 'frigates',
+            'ship_class' => $data['ship_class'] ?? ($ship?->class ?? 'frigates'),
             'damage' => $damage,
             'kills' => (int) ($data['kills'] ?? 0),
             'assists' => (int) ($data['assists'] ?? 0),
@@ -97,8 +117,8 @@ class BattleRecordService
                 'tier' => $ship->tier,
                 'category' => $cat,
                 'record' => $rec ? [
-                    'id' => $rec->id,
-                    'discord_user_id' => $rec->discord_user_id,
+                    'id' => $rec->game_battle_records_id,
+                    'discord_user_id' => $rec->discord_users_id,
                     'player_name' => $rec->player_name,
                     'damage' => (int) $rec->damage,
                     'kills' => (int) $rec->kills,
@@ -118,8 +138,8 @@ class BattleRecordService
                     'tier' => 3,
                     'category' => 'Custom',
                     'record' => [
-                        'id' => $rec->id,
-                        'discord_user_id' => $rec->discord_user_id,
+                        'id' => $rec->game_battle_records_id,
+                        'discord_user_id' => $rec->discord_users_id,
                         'player_name' => $rec->player_name,
                         'damage' => (int) $rec->damage,
                         'kills' => (int) $rec->kills,
@@ -137,8 +157,8 @@ class BattleRecordService
             'meta' => self::SHIP_CLASSES[$shipClass] ?? ['name' => ucfirst($shipClass), 'icon' => '⚓', 'channelName' => $shipClass],
             'grouped' => $grouped,
             'records' => $records->map(fn ($r) => [
-                'id' => $r->id,
-                'discord_user_id' => $r->discord_user_id,
+                'id' => $r->game_battle_records_id,
+                'discord_user_id' => $r->discord_users_id,
                 'player_name' => $r->player_name,
                 'ship_name' => $r->ship_name,
                 'ship_class' => $r->ship_class,

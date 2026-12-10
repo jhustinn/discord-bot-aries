@@ -37,7 +37,7 @@ class HandleInertiaRequests extends Middleware
                 ->limit(30)
                 ->get()
                 ->map(fn ($n) => [
-                    'id' => $n->id,
+                    'id' => $n->system_notifications_id,
                     'type' => $n->type,
                     'title' => $n->title,
                     'message' => $n->message,
@@ -56,9 +56,11 @@ class HandleInertiaRequests extends Middleware
             ...parent::share($request),
             'auth' => [
                 'user' => $user ? [
-                    'id' => $user->id,
+                    'id' => $user->auth_users_id,
                     'name' => $user->name,
                     'email' => $user->email,
+                    'avatar' => $user->avatar,
+                    'discord_users_id' => $user->discord_users_id,
                     'role' => 'Superadmin',
                 ] : null,
             ],

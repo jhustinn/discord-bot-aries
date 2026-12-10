@@ -2,27 +2,41 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
 
 class VerificationTicket extends Model
 {
     use HasUuids;
 
-    protected $table = 'verification_tickets';
-    protected $primaryKey = 'ticket_id';
+    protected $table = 'verification.verification_tickets';
+    protected $primaryKey = 'verification_tickets_id';
     public $incrementing = false;
     protected $keyType = 'string';
 
     protected $fillable = [
-        'ticket_id',
-        'user_id',
+        'verification_tickets_id',
+        'discord_users_id',
         'in_game_name',
         'player_id',
         'player_name',
         'player_level',
         'extracted_text',
         'permanent_image_url',
-        'ticket_status'
+        'ticket_status',
     ];
+
+    public function discordUser()
+    {
+        return $this->belongsTo(DiscordUser::class, 'discord_users_id', 'discord_users_id');
+    }
+
+    public function transcripts()
+    {
+        return $this->hasMany(
+            VerificationTicketTranscript::class,
+            'verification_tickets_id',
+            'verification_tickets_id'
+        );
+    }
 }

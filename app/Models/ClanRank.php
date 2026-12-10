@@ -9,18 +9,18 @@ class ClanRank extends Model
 {
     use HasUuids;
 
-    protected $table = 'clan_ranks';
-    protected $primaryKey = 'id';
+    protected $table = 'clan.clan_ranks';
+    protected $primaryKey = 'clan_ranks_id';
     public $incrementing = false;
     protected $keyType = 'string';
 
     protected $fillable = [
-        'id',
+        'clan_ranks_id',
         'rank_name',
         'min_points',
         'emoji',
         'color',
-        'role_id',
+        'discord_role_id',
         'permissions',
     ];
 

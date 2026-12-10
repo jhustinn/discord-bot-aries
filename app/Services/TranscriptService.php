@@ -4,12 +4,16 @@ namespace App\Services;
 
 use App\Models\AuditLog;
 use App\Models\VerificationTicket;
+use App\Models\VerificationTicketTranscript;
+use App\Services\Discord\BotConfigService;
 use App\Services\Discord\DiscordRestService;
 
 class TranscriptService
 {
-    public function __construct(private DiscordRestService $discord)
-    {
+    public function __construct(
+        private DiscordRestService $discord,
+        private BotConfigService $botConfig,
+    ) {
     }
 
     public function generateTranscriptText(array $messages, ?VerificationTicket $ticket = null): string
@@ -17,8 +21,8 @@ class TranscriptService
         $lines = [
             '====================================================',
             'ARIES CLAN VERIFICATION TICKET TRANSCRIPT',
-            'Ticket ID  : ' . ($ticket?->ticket_id ?? 'N/A'),
-            'User ID    : ' . ($ticket?->user_id ?? 'N/A'),
+            'Ticket ID  : ' . ($ticket?->verification_tickets_id ?? 'N/A'),
+            'User ID    : ' . ($ticket?->discord_users_id ?? 'N/A'),
             'IGN        : ' . ($ticket?->in_game_name ?? $ticket?->player_name ?? 'N/A'),
             'Generated  : ' . now()->toIso8601String(),
             'Messages   : ' . count($messages),
@@ -50,7 +54,7 @@ class TranscriptService
         return implode("\n", $lines);
     }
 
-    public function saveTicketTranscript(string $ticketId, array $messages, ?VerificationTicket $ticket = null): void
+    public function saveTicketTranscript(string $ticketId, array $messages, ?VerificationTicket $ticket = null, ?string $channelId = null, ?string $archivedBy = null): void
     {
         $text = $this->generateTranscriptText($messages, $ticket);
 
@@ -59,18 +63,27 @@ class TranscriptService
             $ticket->save();
         }
 
+        VerificationTicketTranscript::updateOrCreate(
+            ['verification_tickets_id' => $ticketId],
+            [
+                'message_count' => count($messages),
+                'messages' => $messages,
+                'plain_text' => $text,
+                'archived_at' => now(),
+            ]
+        );
+
         AuditLog::create([
             'action' => 'TICKET_ARCHIVED',
             'action_category' => 'TICKETS',
             'user_id' => 'system',
-            'username' => 'Laravel Bot / Admin',
+            'username' => $archivedBy ?? 'Laravel Bot / Admin',
             'target_id' => $ticketId,
             'target_type' => 'ticket',
             'target_name' => $ticket?->in_game_name ?? $ticketId,
             'details' => [
                 'ticketId' => $ticketId,
                 'messageCount' => count($messages),
-                'transcript' => $messages,
             ],
             'status' => 'success',
         ]);
@@ -79,18 +92,17 @@ class TranscriptService
     public function getTicketTranscript(string $ticketId): array
     {
         $ticket = VerificationTicket::find($ticketId);
-        $archived = AuditLog::where('target_id', $ticketId)
-            ->where('action', 'TICKET_ARCHIVED')
-            ->orderBy('created_at', 'desc')
+        $archived = VerificationTicketTranscript::where('verification_tickets_id', $ticketId)
+            ->orderBy('archived_at', 'desc')
             ->first();
 
         $messages = [];
         $archivedAt = null;
         $isLive = false;
 
-        if ($archived && is_array($archived->details) && !empty($archived->details['transcript'])) {
-            $messages = $archived->details['transcript'];
-            $archivedAt = $archived->created_at?->toIso8601String();
+        if ($archived && is_array($archived->messages) && !empty($archived->messages)) {
+            $messages = $archived->messages;
+            $archivedAt = ($archived->archived_at ?? $archived->created_at)?->toIso8601String();
         } elseif ($ticket && $this->discord->isConfigured()) {
             $channel = $this->findTicketChannel($ticket);
             if ($channel) {
@@ -102,8 +114,8 @@ class TranscriptService
         return [
             'ticketId' => $ticketId,
             'ticket' => $ticket ? [
-                'ticket_id' => $ticket->ticket_id,
-                'user_id' => $ticket->user_id,
+                'ticket_id' => $ticket->verification_tickets_id,
+                'user_id' => $ticket->discord_users_id,
                 'in_game_name' => $ticket->in_game_name,
                 'player_id' => $ticket->player_id,
                 'player_name' => $ticket->player_name,
@@ -116,7 +128,7 @@ class TranscriptService
             'messageCount' => count($messages),
             'messages' => $messages,
             'screenshotUrl' => MediaStorageService::normalizeUrl($ticket?->permanent_image_url),
-            'ocrText' => $ticket?->extracted_text,
+            'ocrText' => $archived?->plain_text ?? $ticket?->extracted_text,
             'archivedAt' => $archivedAt,
             'isLive' => $isLive,
         ];
@@ -132,7 +144,7 @@ class TranscriptService
             }
 
             foreach (($ch['permissionOverwrites'] ?? []) as $ow) {
-                if (($ow['id'] ?? '') === $ticket->user_id) {
+                if (($ow['id'] ?? '') === $ticket->discord_users_id) {
                     return $ch;
                 }
             }
@@ -151,14 +163,14 @@ class TranscriptService
 
         if ($channel) {
             $messages = $this->discord->getChannelMessages($channel['id'], 100);
-            $this->saveTicketTranscript($ticket->ticket_id, $messages, $ticket);
+            $this->saveTicketTranscript($ticket->verification_tickets_id, $messages, $ticket, $channel['id'] ?? null);
 
             if ($deleteChannel) {
                 $this->discord->deleteChannel($channel['id']);
             } else {
                 $newName = str_replace('open-ticket-', 'closed-ticket-', $channel['name']);
                 $update = ['name' => $newName];
-                if ($closedCat = config('services.discord.closed_category_id')) {
+                if ($closedCat = $this->botConfig->get('closed_category_id')) {
                     $update['parentId'] = $closedCat;
                 }
                 $this->discord->updateChannel($channel['id'], $update);

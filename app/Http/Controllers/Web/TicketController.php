@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\DiscordUser;
 use App\Models\VerificationTicket;
 use App\Models\VerifiedPlayer;
+use App\Services\Discord\BotConfigService;
 use App\Services\Discord\DiscordRestService;
 use App\Services\MediaStorageService;
 use App\Services\TranscriptService;
@@ -19,8 +20,8 @@ class TicketController extends Controller
         $tickets = VerificationTicket::orderBy('created_at', 'desc')
             ->get()
             ->map(fn ($t) => [
-                'ticket_id' => $t->ticket_id,
-                'user_id' => $t->user_id,
+                'ticket_id' => $t->verification_tickets_id,
+                'user_id' => $t->discord_users_id,
                 'in_game_name' => $t->in_game_name,
                 'player_id' => $t->player_id,
                 'player_name' => $t->player_name,
@@ -36,7 +37,7 @@ class TicketController extends Controller
         ]);
     }
 
-    public function updateStatus(Request $request, string $ticketId, DiscordRestService $discord)
+    public function updateStatus(Request $request, string $ticketId, DiscordRestService $discord, BotConfigService $botConfig)
     {
         $validated = $request->validate([
             'status' => ['required', 'in:PENDING,APPROVED,REJECTED,CLOSED'],
@@ -48,27 +49,30 @@ class TicketController extends Controller
 
         if ($validated['status'] === 'APPROVED') {
             DiscordUser::updateOrCreate(
-                ['user_id' => $ticket->user_id],
-                ['username' => $ticket->in_game_name ?: $ticket->player_name ?: $ticket->user_id]
+                ['discord_users_id' => $ticket->discord_users_id],
+                [
+                    'username' => $ticket->in_game_name ?: $ticket->player_name ?: $ticket->discord_users_id,
+                    'is_verified' => true,
+                ]
             );
 
-            $playerId = $ticket->player_id ?: ('discord_' . $ticket->user_id);
+            $playerId = $ticket->player_id ?: ('discord_' . $ticket->discord_users_id);
             VerifiedPlayer::updateOrCreate(
-                ['player_id' => $playerId],
+                ['verification_players_id' => $playerId],
                 [
-                    'discord_user_id' => $ticket->user_id,
+                    'discord_users_id' => $ticket->discord_users_id,
                     'player_name' => $ticket->player_name ?: $ticket->in_game_name ?: 'Unknown',
                     'player_level' => $ticket->player_level ?: 1,
                     'clan_tag' => 'ARIES',
                     'status' => 'ACTIVE',
                     'verified_at' => now(),
                     'verified_by' => $request->user()?->name ?? 'Admin',
-                    'ticket_id' => $ticket->ticket_id,
+                    'verification_tickets_id' => $ticket->verification_tickets_id,
                 ]
             );
 
-            if ($verifiedRoleId = config('services.discord.verified_role_id')) {
-                $discord->assignMemberRole($ticket->user_id, $verifiedRoleId);
+            if ($verifiedRoleId = $botConfig->get('verified_role_id')) {
+                $discord->assignMemberRole($ticket->discord_users_id, $verifiedRoleId);
             }
         }
 
