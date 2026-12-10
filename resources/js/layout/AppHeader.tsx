@@ -16,9 +16,14 @@ interface DepartemenOption {
 const AppHeader: React.FC = () => {
     const { isMobileOpen, toggleSidebar, toggleMobileSidebar } = useSidebar();
     const { props } = usePage<{
-        departemen?: { current: DepartemenOption | null; list: DepartemenOption[] };
+        departemen?: {
+            can_switch: boolean;
+            current: DepartemenOption | null;
+            list: DepartemenOption[];
+        };
     }>();
 
+    const canSwitch = !!props.departemen?.can_switch;
     const currentDep = props.departemen?.current;
     const depList = props.departemen?.list ?? [];
     const [depOpen, setDepOpen] = useState(false);
@@ -44,7 +49,7 @@ const AppHeader: React.FC = () => {
 
     const switchClient = (id: string) => {
         setDepOpen(false);
-        if (id === currentDep?.global_departemen_id) return;
+        if (!canSwitch || id === currentDep?.global_departemen_id) return;
         router.post('/departemen/switch', { global_departemen_id: id }, { preserveScroll: false });
     };
 
@@ -75,60 +80,81 @@ const AppHeader: React.FC = () => {
                         ⚡ {currentDep?.code || 'ARIES'} Admin
                     </Link>
 
-                    {/* Client / Departemen Switcher */}
-                    {currentDep && (
-                        <div className="relative" ref={dropdownRef}>
-                            <button
-                                type="button"
-                                onClick={() => setDepOpen((v) => !v)}
-                                className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/80 hover:bg-gray-100 dark:hover:bg-gray-800 text-xs font-semibold text-gray-800 dark:text-gray-100 transition-colors"
+                    {/* Client / Departemen Indicator: Switcher for Super Admin, Locked Badge for Admin */}
+                    {currentDep &&
+                        (canSwitch ? (
+                            <div className="relative" ref={dropdownRef}>
+                                <button
+                                    type="button"
+                                    onClick={() => setDepOpen((v) => !v)}
+                                    className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/80 hover:bg-gray-100 dark:hover:bg-gray-800 text-xs font-semibold text-gray-800 dark:text-gray-100 transition-colors"
+                                >
+                                    <span className="inline-block w-2 h-2 rounded-full bg-brand-500" />
+                                    <span className="text-gray-400 hidden sm:inline">Client:</span>
+                                    <span>{currentDep.name}</span>
+                                    <span className="px-1.5 py-0.5 rounded bg-brand-500/15 text-brand-600 dark:text-brand-400 text-[10px]">
+                                        {currentDep.code}
+                                    </span>
+                                    <span className="text-gray-400 text-[10px]">▾</span>
+                                </button>
+
+                                {depOpen && (
+                                    <div className="absolute left-0 mt-2 w-64 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-lg py-1.5 z-50">
+                                        <p className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                                            Switch Client (Super Admin)
+                                        </p>
+                                        {depList.map((dep) => {
+                                            const selected =
+                                                dep.global_departemen_id === currentDep.global_departemen_id;
+                                            return (
+                                                <button
+                                                    key={dep.global_departemen_id}
+                                                    type="button"
+                                                    onClick={() => switchClient(dep.global_departemen_id)}
+                                                    className={`w-full px-3 py-2 text-left flex items-center justify-between text-xs hover:bg-gray-50 dark:hover:bg-gray-800 ${
+                                                        selected
+                                                            ? 'text-brand-600 dark:text-brand-400 font-semibold bg-brand-500/5'
+                                                            : 'text-gray-700 dark:text-gray-200'
+                                                    }`}
+                                                >
+                                                    <span>{dep.name}</span>
+                                                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800">
+                                                        {dep.code}
+                                                    </span>
+                                                </button>
+                                            );
+                                        })}
+                                        <div className="my-1 border-t border-gray-100 dark:border-gray-800" />
+                                        <Link
+                                            href="/departemen"
+                                            onClick={() => setDepOpen(false)}
+                                            className="block px-3 py-2 text-xs font-medium text-brand-600 dark:text-brand-400 hover:bg-gray-50 dark:hover:bg-gray-800"
+                                        >
+                                            ⚙ Kelola Clients / Departemen →
+                                        </Link>
+                                        <Link
+                                            href="/admin-users"
+                                            onClick={() => setDepOpen(false)}
+                                            className="block px-3 py-2 text-xs font-medium text-brand-600 dark:text-brand-400 hover:bg-gray-50 dark:hover:bg-gray-800"
+                                        >
+                                            👑 Kelola Admin &amp; RBAC →
+                                        </Link>
+                                    </div>
+                                )}
+                            </div>
+                        ) : (
+                            <div
+                                className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/60 text-xs font-semibold text-gray-700 dark:text-gray-200"
+                                title="Akun Anda terkunci pada departemen ini"
                             >
-                                <span className="inline-block w-2 h-2 rounded-full bg-brand-500" />
-                                <span className="text-gray-400 hidden sm:inline">Client:</span>
+                                <span className="inline-block w-2 h-2 rounded-full bg-amber-500" />
+                                <span className="text-gray-400 hidden sm:inline">Departemen:</span>
                                 <span>{currentDep.name}</span>
-                                <span className="px-1.5 py-0.5 rounded bg-brand-500/15 text-brand-600 dark:text-brand-400 text-[10px]">
+                                <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-400 text-[10px]">
                                     {currentDep.code}
                                 </span>
-                                <span className="text-gray-400 text-[10px]">▾</span>
-                            </button>
-
-                            {depOpen && (
-                                <div className="absolute left-0 mt-2 w-64 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-lg py-1.5 z-50">
-                                    <p className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
-                                        Switch Client (Departemen)
-                                    </p>
-                                    {depList.map((dep) => {
-                                        const selected = dep.global_departemen_id === currentDep.global_departemen_id;
-                                        return (
-                                            <button
-                                                key={dep.global_departemen_id}
-                                                type="button"
-                                                onClick={() => switchClient(dep.global_departemen_id)}
-                                                className={`w-full px-3 py-2 text-left flex items-center justify-between text-xs hover:bg-gray-50 dark:hover:bg-gray-800 ${
-                                                    selected
-                                                        ? 'text-brand-600 dark:text-brand-400 font-semibold bg-brand-500/5'
-                                                        : 'text-gray-700 dark:text-gray-200'
-                                                }`}
-                                            >
-                                                <span>{dep.name}</span>
-                                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800">
-                                                    {dep.code}
-                                                </span>
-                                            </button>
-                                        );
-                                    })}
-                                    <div className="my-1 border-t border-gray-100 dark:border-gray-800" />
-                                    <Link
-                                        href="/departemen"
-                                        onClick={() => setDepOpen(false)}
-                                        className="block px-3 py-2 text-xs font-medium text-brand-600 dark:text-brand-400 hover:bg-gray-50 dark:hover:bg-gray-800"
-                                    >
-                                        ⚙ Kelola Clients / Departemen →
-                                    </Link>
-                                </div>
-                            )}
-                        </div>
-                    )}
+                            </div>
+                        ))}
                 </div>
 
                 <div className="flex items-center gap-3">

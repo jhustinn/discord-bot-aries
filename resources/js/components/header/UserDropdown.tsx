@@ -61,26 +61,50 @@ export default function UserDropdown() {
                         <p className="text-sm font-semibold text-gray-800 dark:text-white">{user?.name || 'Admin'}</p>
                         <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{user?.email}</p>
                         <span className="inline-block mt-1 px-2 py-0.5 text-[11px] font-medium rounded-full bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400">
-                            {user?.role || 'Superadmin'}
+                            {user?.role_label || user?.role || 'Admin'}
                         </span>
                     </div>
 
-                    <Link
-                        href="/settings"
-                        onClick={() => setIsOpen(false)}
-                        className="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 rounded-lg hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/5"
-                    >
-                        <span>⚙️</span>
-                        <span>System Settings</span>
-                    </Link>
-                    <Link
-                        href="/bot-monitor"
-                        onClick={() => setIsOpen(false)}
-                        className="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 rounded-lg hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/5"
-                    >
-                        <span>🤖</span>
-                        <span>Bot Monitor</span>
-                    </Link>
+                    {user?.is_superadmin && (
+                        <>
+                            <Link
+                                href="/departemen"
+                                onClick={() => setIsOpen(false)}
+                                className="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 rounded-lg hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/5"
+                            >
+                                <span>🏢</span>
+                                <span>Clients / Departemen</span>
+                            </Link>
+                            <Link
+                                href="/admin-users"
+                                onClick={() => setIsOpen(false)}
+                                className="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 rounded-lg hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/5"
+                            >
+                                <span>👑</span>
+                                <span>Admin Accounts (RBAC)</span>
+                            </Link>
+                        </>
+                    )}
+                    {(!user?.allowed_menus || user.allowed_menus.includes('settings')) && (
+                        <Link
+                            href="/settings"
+                            onClick={() => setIsOpen(false)}
+                            className="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 rounded-lg hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/5"
+                        >
+                            <span>⚙️</span>
+                            <span>System Settings</span>
+                        </Link>
+                    )}
+                    {(!user?.allowed_menus || user.allowed_menus.includes('bot-monitor')) && (
+                        <Link
+                            href="/bot-monitor"
+                            onClick={() => setIsOpen(false)}
+                            className="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 rounded-lg hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/5"
+                        >
+                            <span>🤖</span>
+                            <span>Bot Monitor</span>
+                        </Link>
+                    )}
 
                     <button
                         onClick={handleLogout}

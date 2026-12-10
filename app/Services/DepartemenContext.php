@@ -20,6 +20,18 @@ class DepartemenContext
             return $this->overrideId;
         }
 
+        // Strict RBAC tenant lock: non-superadmin authenticated users are ALWAYS locked to their own departemen
+        try {
+            if (Auth::hasUser()) {
+                $user = Auth::user();
+                if ($user && method_exists($user, 'isSuperAdmin') && !$user->isSuperAdmin()) {
+                    return $user->global_departemen_id ?: null;
+                }
+            }
+        } catch (\Throwable) {
+            // Ignore when auth guard is not ready
+        }
+
         if ($this->overrideId !== null) {
             return $this->overrideId;
         }

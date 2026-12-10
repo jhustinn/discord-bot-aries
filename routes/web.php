@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Web\AdminUserController;
 use App\Http\Controllers\Web\AuthController;
 use App\Http\Controllers\Web\BotMonitorController;
 use App\Http\Controllers\Web\ClanController;
@@ -54,98 +55,137 @@ Route::get('/transcript/{ticketId}/raw', [TicketController::class, 'downloadTran
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
-    // Global Departemen (Clients / Multi-Tenant Master)
-    Route::get('/departemen', [DepartemenController::class, 'index'])->name('departemen.index');
-    Route::post('/departemen', [DepartemenController::class, 'store'])->name('departemen.store');
-    Route::post('/departemen/switch', [DepartemenController::class, 'switch'])->name('departemen.switch');
-    Route::put('/departemen/{id}', [DepartemenController::class, 'update'])->name('departemen.update');
-    Route::delete('/departemen/{id}', [DepartemenController::class, 'destroy'])->name('departemen.destroy');
+    // ─── SUPER ADMIN ONLY (Global Multi-Client & Admin Account RBAC) ────────
+    Route::middleware('rbac:superadmin')->group(function () {
+        // Global Departemen (Clients / Multi-Tenant Master)
+        Route::get('/departemen', [DepartemenController::class, 'index'])->name('departemen.index');
+        Route::post('/departemen', [DepartemenController::class, 'store'])->name('departemen.store');
+        Route::post('/departemen/switch', [DepartemenController::class, 'switch'])->name('departemen.switch');
+        Route::put('/departemen/{id}', [DepartemenController::class, 'update'])->name('departemen.update');
+        Route::delete('/departemen/{id}', [DepartemenController::class, 'destroy'])->name('departemen.destroy');
 
-    // Dashboard, Bot Control & Settings
-    Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
-    Route::get('/bot-monitor', [BotMonitorController::class, 'index'])->name('bot-monitor');
-    Route::post('/bot-monitor/connect', [BotMonitorController::class, 'connect'])->name('bot-monitor.connect');
-    Route::post('/bot-monitor/disconnect', [BotMonitorController::class, 'disconnect'])->name('bot-monitor.disconnect');
-    Route::post('/bot-monitor/restart', [BotMonitorController::class, 'restart'])->name('bot-monitor.restart');
-    Route::post('/bot-monitor/test', [BotMonitorController::class, 'test'])->name('bot-monitor.test');
-    Route::post('/bot-monitor/sync-commands', [BotMonitorController::class, 'syncCommands'])->name('bot-monitor.sync-commands');
-    Route::post('/bot-monitor/config', [BotMonitorController::class, 'saveConfig'])->name('bot-monitor.config');
-    Route::delete('/bot-monitor/logs', [BotMonitorController::class, 'clearLogs'])->name('bot-monitor.logs.clear');
-    Route::get('/settings', [DashboardController::class, 'settings'])->name('settings');
+        // Admin Accounts & Role Assignment
+        Route::get('/admin-users', [AdminUserController::class, 'index'])->name('admin-users.index');
+        Route::post('/admin-users', [AdminUserController::class, 'store'])->name('admin-users.store');
+        Route::put('/admin-users/{id}', [AdminUserController::class, 'update'])->name('admin-users.update');
+        Route::delete('/admin-users/{id}', [AdminUserController::class, 'destroy'])->name('admin-users.destroy');
+    });
+
+    // ─── DEPARTEMEN-SCOPED ROUTES (Super Admin = all clients, Admin = own departemen & allowed menus) ─
+    Route::get('/', [DashboardController::class, 'index'])
+        ->middleware('rbac:menu,dashboard')
+        ->name('dashboard');
+
+    Route::middleware('rbac:menu,bot-monitor')->group(function () {
+        Route::get('/bot-monitor', [BotMonitorController::class, 'index'])->name('bot-monitor');
+        Route::post('/bot-monitor/connect', [BotMonitorController::class, 'connect'])->name('bot-monitor.connect');
+        Route::post('/bot-monitor/disconnect', [BotMonitorController::class, 'disconnect'])->name('bot-monitor.disconnect');
+        Route::post('/bot-monitor/restart', [BotMonitorController::class, 'restart'])->name('bot-monitor.restart');
+        Route::post('/bot-monitor/test', [BotMonitorController::class, 'test'])->name('bot-monitor.test');
+        Route::post('/bot-monitor/sync-commands', [BotMonitorController::class, 'syncCommands'])->name('bot-monitor.sync-commands');
+        Route::post('/bot-monitor/config', [BotMonitorController::class, 'saveConfig'])->name('bot-monitor.config');
+        Route::delete('/bot-monitor/logs', [BotMonitorController::class, 'clearLogs'])->name('bot-monitor.logs.clear');
+    });
+
+    Route::get('/settings', [DashboardController::class, 'settings'])
+        ->middleware('rbac:menu,settings')
+        ->name('settings');
 
     // Verification Tickets
-    Route::get('/tickets', [TicketController::class, 'index'])->name('tickets.index');
-    Route::patch('/tickets/{ticketId}/status', [TicketController::class, 'updateStatus'])->name('tickets.status');
-    Route::post('/tickets/{ticketId}/archive', [TicketController::class, 'archive'])->name('tickets.archive');
-    Route::delete('/tickets/{ticketId}', [TicketController::class, 'destroy'])->name('tickets.destroy');
+    Route::middleware('rbac:menu,tickets')->group(function () {
+        Route::get('/tickets', [TicketController::class, 'index'])->name('tickets.index');
+        Route::patch('/tickets/{ticketId}/status', [TicketController::class, 'updateStatus'])->name('tickets.status');
+        Route::post('/tickets/{ticketId}/archive', [TicketController::class, 'archive'])->name('tickets.archive');
+        Route::delete('/tickets/{ticketId}', [TicketController::class, 'destroy'])->name('tickets.destroy');
+    });
 
     // Unified Discord & Web RBAC Roles
-    Route::get('/roles', [RoleController::class, 'index'])->name('roles.index');
-    Route::post('/roles/sync-discord', [RoleController::class, 'syncDiscord'])->name('roles.sync-discord');
-    Route::post('/roles', [RoleController::class, 'store'])->name('roles.store');
-    Route::put('/roles/{id}', [RoleController::class, 'update'])->name('roles.update');
-    Route::delete('/roles/{id}', [RoleController::class, 'destroy'])->name('roles.destroy');
-    Route::post('/roles/{id}/permissions', [RoleController::class, 'syncPermissions'])->name('roles.permissions');
-    Route::post('/roles/user-assignments', [RoleController::class, 'assignUserRoles'])->name('roles.assign');
-    Route::delete('/roles/user-assignments/{id}', [RoleController::class, 'revokeUserRole'])->name('roles.revoke');
+    Route::middleware('rbac:menu,roles')->group(function () {
+        Route::get('/roles', [RoleController::class, 'index'])->name('roles.index');
+        Route::post('/roles/sync-discord', [RoleController::class, 'syncDiscord'])->name('roles.sync-discord');
+        Route::post('/roles', [RoleController::class, 'store'])->name('roles.store');
+        Route::put('/roles/{id}', [RoleController::class, 'update'])->name('roles.update');
+        Route::delete('/roles/{id}', [RoleController::class, 'destroy'])->name('roles.destroy');
+        Route::post('/roles/{id}/permissions', [RoleController::class, 'syncPermissions'])->name('roles.permissions');
+        Route::post('/roles/user-assignments', [RoleController::class, 'assignUserRoles'])->name('roles.assign');
+        Route::delete('/roles/user-assignments/{id}', [RoleController::class, 'revokeUserRole'])->name('roles.revoke');
+    });
 
     // Discord Members & Moderation
-    Route::get('/members', [DiscordManagementController::class, 'members'])->name('members.index');
-    Route::post('/members/{userId}/roles', [DiscordManagementController::class, 'assignMemberRole']);
-    Route::delete('/members/{userId}/roles/{roleId}', [DiscordManagementController::class, 'removeMemberRole']);
-    Route::put('/members/{userId}/nickname', [DiscordManagementController::class, 'updateNickname']);
-    Route::post('/members/{userId}/timeout', [DiscordManagementController::class, 'timeoutMember']);
-    Route::post('/members/{userId}/kick', [DiscordManagementController::class, 'kickMember']);
-    Route::post('/members/{userId}/ban', [DiscordManagementController::class, 'banMember']);
+    Route::middleware('rbac:menu,members')->group(function () {
+        Route::get('/members', [DiscordManagementController::class, 'members'])->name('members.index');
+        Route::post('/members/{userId}/roles', [DiscordManagementController::class, 'assignMemberRole']);
+        Route::delete('/members/{userId}/roles/{roleId}', [DiscordManagementController::class, 'removeMemberRole']);
+        Route::put('/members/{userId}/nickname', [DiscordManagementController::class, 'updateNickname']);
+        Route::post('/members/{userId}/timeout', [DiscordManagementController::class, 'timeoutMember']);
+        Route::post('/members/{userId}/kick', [DiscordManagementController::class, 'kickMember']);
+        Route::post('/members/{userId}/ban', [DiscordManagementController::class, 'banMember']);
+    });
 
     // Discord Channels & Live Chat
-    Route::get('/channels', [DiscordManagementController::class, 'channels'])->name('channels.index');
-    Route::post('/channels', [DiscordManagementController::class, 'storeChannel']);
-    Route::put('/channels/{channelId}', [DiscordManagementController::class, 'updateChannel']);
-    Route::delete('/channels/{channelId}', [DiscordManagementController::class, 'destroyChannel']);
-    Route::post('/channels/{channelId}/messages', [DiscordManagementController::class, 'sendMessage']);
-    Route::delete('/channels/{channelId}/messages/{messageId}', [DiscordManagementController::class, 'deleteMessage']);
-    Route::post('/channels/{channelId}/purge', [DiscordManagementController::class, 'purgeMessages']);
+    Route::middleware('rbac:menu,channels')->group(function () {
+        Route::get('/channels', [DiscordManagementController::class, 'channels'])->name('channels.index');
+        Route::post('/channels', [DiscordManagementController::class, 'storeChannel']);
+        Route::put('/channels/{channelId}', [DiscordManagementController::class, 'updateChannel']);
+        Route::delete('/channels/{channelId}', [DiscordManagementController::class, 'destroyChannel']);
+        Route::post('/channels/{channelId}/messages', [DiscordManagementController::class, 'sendMessage']);
+        Route::delete('/channels/{channelId}/messages/{messageId}', [DiscordManagementController::class, 'deleteMessage']);
+        Route::post('/channels/{channelId}/purge', [DiscordManagementController::class, 'purgeMessages']);
+    });
 
     // Discord Users
-    Route::get('/users', [DiscordManagementController::class, 'users'])->name('users.index');
+    Route::get('/users', [DiscordManagementController::class, 'users'])
+        ->middleware('rbac:menu,users')
+        ->name('users.index');
 
     // Clan: Ships
-    Route::get('/ships', [ClanController::class, 'ships'])->name('ships.index');
-    Route::post('/ships', [ClanController::class, 'storeShip']);
-    Route::put('/ships/{id}', [ClanController::class, 'updateShip']);
-    Route::delete('/ships/{id}', [ClanController::class, 'destroyShip']);
+    Route::middleware('rbac:menu,ships')->group(function () {
+        Route::get('/ships', [ClanController::class, 'ships'])->name('ships.index');
+        Route::post('/ships', [ClanController::class, 'storeShip']);
+        Route::put('/ships/{id}', [ClanController::class, 'updateShip']);
+        Route::delete('/ships/{id}', [ClanController::class, 'destroyShip']);
+    });
 
     // Clan: Battle Records
-    Route::get('/records', [ClanController::class, 'records'])->name('records.index');
-    Route::post('/records/sync-leaderboards', [ClanController::class, 'syncRecordLeaderboards']);
-    Route::delete('/records/{id}', [ClanController::class, 'destroyRecord']);
+    Route::middleware('rbac:menu,records')->group(function () {
+        Route::get('/records', [ClanController::class, 'records'])->name('records.index');
+        Route::post('/records/sync-leaderboards', [ClanController::class, 'syncRecordLeaderboards']);
+        Route::delete('/records/{id}', [ClanController::class, 'destroyRecord']);
+    });
 
     // Clan: Players
-    Route::get('/players', [ClanController::class, 'players'])->name('players.index');
-    Route::post('/players', [ClanController::class, 'storePlayer']);
-    Route::put('/players/{playerId}', [ClanController::class, 'updatePlayer']);
-    Route::delete('/players/{playerId}', [ClanController::class, 'destroyPlayer']);
+    Route::middleware('rbac:menu,players')->group(function () {
+        Route::get('/players', [ClanController::class, 'players'])->name('players.index');
+        Route::post('/players', [ClanController::class, 'storePlayer']);
+        Route::put('/players/{playerId}', [ClanController::class, 'updatePlayer']);
+        Route::delete('/players/{playerId}', [ClanController::class, 'destroyPlayer']);
+    });
 
     // Clan: Teams
-    Route::get('/teams', [ClanController::class, 'teams'])->name('teams.index');
-    Route::post('/teams', [ClanController::class, 'storeTeam']);
-    Route::delete('/teams/{teamId}', [ClanController::class, 'destroyTeam']);
-    Route::post('/teams/{teamId}/members', [ClanController::class, 'addTeamMember']);
-    Route::delete('/teams/{teamId}/members/{playerId}', [ClanController::class, 'removeTeamMember']);
+    Route::middleware('rbac:menu,teams')->group(function () {
+        Route::get('/teams', [ClanController::class, 'teams'])->name('teams.index');
+        Route::post('/teams', [ClanController::class, 'storeTeam']);
+        Route::delete('/teams/{teamId}', [ClanController::class, 'destroyTeam']);
+        Route::post('/teams/{teamId}/members', [ClanController::class, 'addTeamMember']);
+        Route::delete('/teams/{teamId}/members/{playerId}', [ClanController::class, 'removeTeamMember']);
+    });
 
     // Clan: Wars
-    Route::get('/wars', [ClanController::class, 'wars'])->name('wars.index');
-    Route::post('/wars', [ClanController::class, 'storeWar']);
-    Route::put('/wars/{warId}', [ClanController::class, 'updateWar']);
-    Route::delete('/wars/{warId}', [ClanController::class, 'destroyWar']);
+    Route::middleware('rbac:menu,wars')->group(function () {
+        Route::get('/wars', [ClanController::class, 'wars'])->name('wars.index');
+        Route::post('/wars', [ClanController::class, 'storeWar']);
+        Route::put('/wars/{warId}', [ClanController::class, 'updateWar']);
+        Route::delete('/wars/{warId}', [ClanController::class, 'destroyWar']);
+    });
 
     // Clan: Seasons & Rank History
-    Route::get('/seasons', [ClanController::class, 'seasons'])->name('seasons.index');
-    Route::post('/seasons', [ClanController::class, 'storeSeason']);
-    Route::delete('/seasons/ranks/{id}', [ClanController::class, 'destroyRankSubmission']);
+    Route::middleware('rbac:menu,seasons')->group(function () {
+        Route::get('/seasons', [ClanController::class, 'seasons'])->name('seasons.index');
+        Route::post('/seasons', [ClanController::class, 'storeSeason']);
+        Route::delete('/seasons/ranks/{id}', [ClanController::class, 'destroyRankSubmission']);
+    });
 
-    // Notifications
+    // Notifications (scoped automatically by active/assigned departemen)
     Route::patch('/notifications/{id}/read', [ClanController::class, 'markNotificationRead']);
     Route::post('/notifications/mark-all-read', [ClanController::class, 'markAllNotificationsRead']);
     Route::delete('/notifications/{id}', [ClanController::class, 'destroyNotification']);

@@ -9,62 +9,110 @@ import {
 } from '../icons';
 import { useSidebar } from '../context/SidebarContext';
 
+type SubNavItem = {
+    name: string;
+    path: string;
+    menuKey: string;
+    badge?: string;
+};
+
 type NavItem = {
     name: string;
     icon: React.ReactNode;
     path?: string;
-    subItems?: { name: string; path: string; badge?: string }[];
+    menuKey?: string;
+    superAdminOnly?: boolean;
+    subItems?: SubNavItem[];
 };
 
 const navItems: NavItem[] = [
     {
+        icon: <PlugInIcon />,
+        name: 'Global Control',
+        superAdminOnly: true,
+        subItems: [
+            { name: 'Clients / Departemen', path: '/departemen', menuKey: 'departemen', badge: 'global' },
+            { name: 'Admin Accounts', path: '/admin-users', menuKey: 'admin-users', badge: 'RBAC' },
+        ],
+    },
+    {
         icon: <GridIcon />,
         name: 'Dashboard',
         subItems: [
-            { name: 'Overview', path: '/' },
-            { name: 'Clients / Departemen', path: '/departemen', badge: 'global' },
-            { name: 'Bot Monitor', path: '/bot-monitor', badge: 'live' },
-            { name: 'Channels & Chat', path: '/channels' },
-            { name: 'RBAC & Roles', path: '/roles', badge: '1:1' },
-            { name: 'Tickets & Logs', path: '/tickets' },
-            { name: 'Members', path: '/members' },
-            { name: 'Discord Users', path: '/users' },
+            { name: 'Overview', path: '/', menuKey: 'dashboard' },
+            { name: 'Bot Monitor', path: '/bot-monitor', menuKey: 'bot-monitor', badge: 'live' },
+            { name: 'Channels & Chat', path: '/channels', menuKey: 'channels' },
+            { name: 'RBAC & Roles', path: '/roles', menuKey: 'roles', badge: '1:1' },
+            { name: 'Tickets & Logs', path: '/tickets', menuKey: 'tickets' },
+            { name: 'Members', path: '/members', menuKey: 'members' },
+            { name: 'Discord Users', path: '/users', menuKey: 'users' },
         ],
     },
     {
         icon: <UserCircleIcon />,
         name: 'Clan Operations',
         subItems: [
-            { name: 'Master Ships', path: '/ships' },
-            { name: 'Clan Records', path: '/records' },
-            { name: 'Players', path: '/players' },
-            { name: 'Teams', path: '/teams' },
-            { name: 'Clan Wars', path: '/wars' },
-            { name: 'Seasons & Ranks', path: '/seasons' },
+            { name: 'Master Ships', path: '/ships', menuKey: 'ships' },
+            { name: 'Clan Records', path: '/records', menuKey: 'records' },
+            { name: 'Players', path: '/players', menuKey: 'players' },
+            { name: 'Teams', path: '/teams', menuKey: 'teams' },
+            { name: 'Clan Wars', path: '/wars', menuKey: 'wars' },
+            { name: 'Seasons & Ranks', path: '/seasons', menuKey: 'seasons' },
         ],
     },
     {
         icon: <PlugInIcon />,
         name: 'Settings',
         path: '/settings',
+        menuKey: 'settings',
     },
 ];
 
 const AppSidebar: React.FC = () => {
     const { isExpanded, isMobileOpen, isHovered, setIsHovered, toggleMobileSidebar } = useSidebar();
     const { url, props } = usePage<{
+        auth?: {
+            user: {
+                role?: string;
+                role_label?: string;
+                is_superadmin?: boolean;
+                allowed_menus?: string[];
+            } | null;
+        };
         departemen?: { current: { code: string; name: string } | null };
     }>();
+
     const currentPath = url.split('?')[0];
     const currentDep = props.departemen?.current;
+    const isSuperAdmin = !!props.auth?.user?.is_superadmin;
+    const allowedMenus = props.auth?.user?.allowed_menus ?? [];
+    const roleLabel = props.auth?.user?.role_label ?? 'Admin';
 
     const [openMenus, setOpenMenus] = useState<Record<string, boolean>>({
+        'Global Control': true,
         Dashboard: true,
         'Clan Operations': true,
     });
 
     const isActive = (path: string) => currentPath === path;
     const expanded = isExpanded || isHovered || isMobileOpen;
+
+    const canSee = (menuKey?: string) => {
+        if (!menuKey) return true;
+        if (isSuperAdmin) return true;
+        return allowedMenus.includes(menuKey);
+    };
+
+    const visibleNavItems = navItems
+        .filter((nav) => !nav.superAdminOnly || isSuperAdmin)
+        .map((nav) => {
+            if (nav.subItems) {
+                const filteredSubs = nav.subItems.filter((sub) => canSee(sub.menuKey));
+                return { ...nav, subItems: filteredSubs };
+            }
+            return nav;
+        })
+        .filter((nav) => (nav.subItems ? nav.subItems.length > 0 : canSee(nav.menuKey)));
 
     return (
         <aside
@@ -84,7 +132,9 @@ const AppSidebar: React.FC = () => {
                             <p className="text-base font-bold text-gray-900 dark:text-white leading-tight">
                                 {currentDep?.code || 'ARIES'} Admin
                             </p>
-                            <p className="text-[11px] text-gray-400">Full Laravel 13 • Multi-Client</p>
+                            <p className="text-[11px] text-gray-400">
+                                {isSuperAdmin ? 'Super Admin • All Clients' : `${roleLabel} • ${currentDep?.code || ''}`}
+                            </p>
                         </div>
                     )}
                 </Link>
@@ -96,7 +146,7 @@ const AppSidebar: React.FC = () => {
                         {expanded ? 'Navigation' : <HorizontaLDots className="size-6" />}
                     </h2>
                     <ul className="flex flex-col gap-2">
-                        {navItems.map((nav) => {
+                        {visibleNavItems.map((nav) => {
                             const isOpen = !!openMenus[nav.name];
                             const hasActiveChild = nav.subItems?.some((s) => isActive(s.path));
 
@@ -175,11 +225,22 @@ const AppSidebar: React.FC = () => {
 
                 {expanded && (
                     <div className="mt-auto mb-6 p-4 rounded-2xl bg-gray-50 dark:bg-white/[0.03] border border-gray-200 dark:border-gray-800">
-                        <p className="text-xs font-semibold text-gray-800 dark:text-white">
-                            {currentDep?.name || 'ARIES Clan'}
-                        </p>
+                        <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-semibold text-gray-800 dark:text-white truncate">
+                                {currentDep?.name || 'ARIES Clan'}
+                            </p>
+                            <span
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                    isSuperAdmin
+                                        ? 'bg-brand-500/15 text-brand-600 dark:text-brand-400'
+                                        : 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
+                                }`}
+                            >
+                                {isSuperAdmin ? 'SUPER' : 'ADMIN'}
+                            </span>
+                        </div>
                         <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5 mb-3">
-                            Multi-Client • 7 PostgreSQL Schemas
+                            {isSuperAdmin ? 'Akses semua departemen' : 'Akses khusus departemen ini'}
                         </p>
                         <button
                             onClick={() => router.post('/logout')}

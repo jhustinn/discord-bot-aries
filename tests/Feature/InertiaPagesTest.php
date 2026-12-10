@@ -43,12 +43,18 @@ class InertiaPagesTest extends TestCase
     {
         $user = User::firstOrCreate(
             ['email' => 'admin@aries.com'],
-            ['name' => 'ARIES Administrator', 'password' => Hash::make('admin123')]
+            [
+                'name' => 'ARIES Administrator',
+                'password' => Hash::make('admin123'),
+                'role' => User::ROLE_SUPERADMIN,
+                'is_active' => true,
+            ]
         );
 
         $pages = [
             '/' => 'Dashboard\/Index',
             '/departemen' => 'Departemen\/Index',
+            '/admin-users' => 'AdminUsers\/Index',
             '/tickets' => 'Tickets\/Index',
             '/users' => 'Users\/Index',
             '/ships' => 'Ships\/Index',
@@ -75,7 +81,12 @@ class InertiaPagesTest extends TestCase
     {
         $user = User::firstOrCreate(
             ['email' => 'admin@aries.com'],
-            ['name' => 'ARIES Administrator', 'password' => Hash::make('admin123')]
+            [
+                'name' => 'ARIES Administrator',
+                'password' => Hash::make('admin123'),
+                'role' => User::ROLE_SUPERADMIN,
+                'is_active' => true,
+            ]
         );
 
         $response = $this->actingAs($user)->post('/bot-monitor/config', [
@@ -208,7 +219,12 @@ class InertiaPagesTest extends TestCase
     {
         $user = User::firstOrCreate(
             ['email' => 'admin@aries.com'],
-            ['name' => 'ARIES Administrator', 'password' => Hash::make('admin123')]
+            [
+                'name' => 'ARIES Administrator',
+                'password' => Hash::make('admin123'),
+                'role' => User::ROLE_SUPERADMIN,
+                'is_active' => true,
+            ]
         );
 
         // 1. Default ARIES departemen exists
@@ -262,5 +278,87 @@ class InertiaPagesTest extends TestCase
         $this->assertEquals(1, Ship::count());
         $this->assertEquals('Shop', Ship::first()->category);
         $this->assertEquals(2, Ship::withoutGlobalScope('departemen')->count());
+    }
+
+    public function test_rbac_superadmin_vs_departemen_admin_isolation(): void
+    {
+        $aries = GlobalDepartemen::where('code', 'ARIES')->firstOrFail();
+
+        $superAdmin = User::create([
+            'name' => 'Super Owner',
+            'email' => 'super@aries.com',
+            'password' => Hash::make('secret123'),
+            'role' => User::ROLE_SUPERADMIN,
+            'global_departemen_id' => $aries->global_departemen_id,
+            'is_active' => true,
+        ]);
+
+        // Create second departemen NOVA
+        $nova = GlobalDepartemen::create([
+            'code' => 'NOVA',
+            'name' => 'NOVA Fleet',
+            'slug' => 'nova-fleet',
+            'clan_tag' => 'NOVA',
+            'is_active' => true,
+            'is_default' => false,
+        ]);
+
+        // Seed 1 ship in ARIES and 1 ship in NOVA
+        Ship::withoutGlobalScope('departemen')->create([
+            'global_departemen_id' => $aries->global_departemen_id,
+            'name' => 'ARIES Flagship',
+            'class' => 'battleships',
+            'tier' => 3,
+            'category' => 'Shop',
+            'is_active' => true,
+        ]);
+        Ship::withoutGlobalScope('departemen')->create([
+            'global_departemen_id' => $nova->global_departemen_id,
+            'name' => 'NOVA Destroyer',
+            'class' => 'destroyers',
+            'tier' => 3,
+            'category' => 'Market',
+            'is_active' => true,
+        ]);
+
+        // Super Admin creates a NOVA Admin limited to ['dashboard', 'ships']
+        $createRes = $this->actingAs($superAdmin)->post('/admin-users', [
+            'name' => 'Admin NOVA',
+            'email' => 'admin@nova.com',
+            'password' => 'secret123',
+            'role' => User::ROLE_ADMIN,
+            'global_departemen_id' => $nova->global_departemen_id,
+            'allowed_menus' => ['dashboard', 'ships'],
+            'is_active' => true,
+        ]);
+        $createRes->assertRedirect();
+
+        $novaAdmin = User::where('email', 'admin@nova.com')->firstOrFail();
+        $this->assertFalse($novaAdmin->isSuperAdmin());
+        $this->assertEquals($nova->global_departemen_id, $novaAdmin->global_departemen_id);
+
+        // 1. NOVA Admin is BLOCKED (403) from Super Admin routes
+        $this->actingAs($novaAdmin)->get('/departemen')->assertStatus(403);
+        $this->actingAs($novaAdmin)->get('/admin-users')->assertStatus(403);
+        $this->actingAs($novaAdmin)->post('/departemen/switch', [
+            'global_departemen_id' => $aries->global_departemen_id,
+        ])->assertStatus(403);
+
+        // 2. NOVA Admin is BLOCKED (403) from menus not granted to them
+        $this->actingAs($novaAdmin)->get('/roles')->assertStatus(403);
+        $this->actingAs($novaAdmin)->get('/settings')->assertStatus(403);
+
+        // 3. NOVA Admin CAN access their granted menus and ONLY sees NOVA data even if session tries ARIES
+        $shipsRes = $this->actingAs($novaAdmin)
+            ->withSession(['active_departemen_id' => $aries->global_departemen_id])
+            ->get('/ships');
+
+        $shipsRes->assertStatus(200);
+        $shipsRes->assertSee('NOVA Destroyer', false);
+        $shipsRes->assertDontSee('ARIES Flagship', false);
+
+        // 4. Super Admin can access everything
+        $this->actingAs($superAdmin)->get('/departemen')->assertStatus(200);
+        $this->actingAs($superAdmin)->get('/admin-users')->assertStatus(200);
     }
 }

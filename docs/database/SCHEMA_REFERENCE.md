@@ -20,7 +20,7 @@ All 27 domain tables are separated into **7 PostgreSQL schemas** (`global`, `sys
 ### 2. Schema `auth` (Admin Auth & Unified 1:1 Discord–Web RBAC — Scoped by `global_departemen_id`)
 | Table | Primary Key | Eloquent Model | Foreign Keys / Purpose |
 | :--- | :--- | :--- | :--- |
-| `auth.auth_users` | `auth_users_id` (BIGINT) | `User` | Admin panel accounts (`global_departemen_id`, `discord_users_id`, `avatar`). |
+| `auth.auth_users` | `auth_users_id` (BIGINT) | `User` | Admin panel accounts (`global_departemen_id`, `role` [`superadmin`\|`admin`], `auth_roles_id`, `allowed_menus` JSONB, `is_active`, `discord_users_id`, `avatar`). |
 | `auth.auth_password_reset_tokens` | `email` | *(Laravel Auth)* | Password reset tokens configured in `config/auth.php`. |
 | `auth.auth_roles` | `auth_roles_id` (UUID) | `RbacRole` | Per-client unified Discord–Web roles (`UNIQUE(global_departemen_id, role_slug)`). |
 | `auth.auth_permissions` | `auth_permissions_id` (UUID) | `RbacPermission` | Per-client master permissions (`UNIQUE(global_departemen_id, permission_slug)`). |

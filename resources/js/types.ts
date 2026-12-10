@@ -3,6 +3,10 @@ export interface AuthUser {
     name: string;
     email: string;
     role: string;
+    role_label?: string;
+    is_superadmin?: boolean;
+    global_departemen_id?: string | null;
+    allowed_menus?: string[];
 }
 
 export interface AppNotification {

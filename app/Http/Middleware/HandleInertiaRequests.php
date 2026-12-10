@@ -10,22 +10,14 @@ use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
 {
-    /**
-     * The root template that is loaded on the first page visit.
-     */
     protected $rootView = 'app';
 
-    /**
-     * Determine the current asset version.
-     */
     public function version(Request $request): ?string
     {
         return parent::version($request);
     }
 
     /**
-     * Define the props that are shared by default on every Inertia response.
-     *
      * @return array<string, mixed>
      */
     public function share(Request $request): array
@@ -39,20 +31,33 @@ class HandleInertiaRequests extends Middleware
         if ($user) {
             $depContext = app(DepartemenContext::class);
             $currentDep = $depContext->current();
-            $departemenList = GlobalDepartemen::where('is_active', true)
-                ->orderBy('is_default', 'desc')
-                ->orderBy('name')
-                ->get()
-                ->map(fn ($d) => [
-                    'global_departemen_id' => $d->global_departemen_id,
-                    'code' => $d->code,
-                    'name' => $d->name,
-                    'slug' => $d->slug,
-                    'clan_tag' => $d->clan_tag,
-                    'is_default' => (bool) $d->is_default,
-                ])
-                ->values()
-                ->toArray();
+
+            if ($user->isSuperAdmin()) {
+                $departemenList = GlobalDepartemen::where('is_active', true)
+                    ->orderBy('is_default', 'desc')
+                    ->orderBy('name')
+                    ->get()
+                    ->map(fn ($d) => [
+                        'global_departemen_id' => $d->global_departemen_id,
+                        'code' => $d->code,
+                        'name' => $d->name,
+                        'slug' => $d->slug,
+                        'clan_tag' => $d->clan_tag,
+                        'is_default' => (bool) $d->is_default,
+                    ])
+                    ->values()
+                    ->toArray();
+            } elseif ($currentDep) {
+                // Admin Departemen only sees their assigned departemen
+                $departemenList = [[
+                    'global_departemen_id' => $currentDep->global_departemen_id,
+                    'code' => $currentDep->code,
+                    'name' => $currentDep->name,
+                    'slug' => $currentDep->slug,
+                    'clan_tag' => $currentDep->clan_tag,
+                    'is_default' => (bool) $currentDep->is_default,
+                ]];
+            }
 
             $notifications = Notification::orderBy('created_at', 'desc')
                 ->limit(30)
@@ -83,10 +88,14 @@ class HandleInertiaRequests extends Middleware
                     'avatar' => $user->avatar,
                     'discord_users_id' => $user->discord_users_id,
                     'global_departemen_id' => $user->global_departemen_id,
-                    'role' => 'Superadmin',
+                    'role' => $user->role,
+                    'role_label' => $user->roleLabel(),
+                    'is_superadmin' => $user->isSuperAdmin(),
+                    'allowed_menus' => $user->effectiveMenus(),
                 ] : null,
             ],
             'departemen' => [
+                'can_switch' => $user ? $user->isSuperAdmin() : false,
                 'current' => $currentDep ? [
                     'global_departemen_id' => $currentDep->global_departemen_id,
                     'code' => $currentDep->code,
