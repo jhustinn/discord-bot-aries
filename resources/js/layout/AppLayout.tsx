@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Head, usePage } from '@inertiajs/react';
 import { SidebarProvider } from '../context/SidebarContext';
+import { useLanguage } from '../context/LanguageContext';
 import AppHeader from './AppHeader';
 import AppSidebar from './AppSidebar';
 import Breadcrumb from './Breadcrumb';
@@ -14,6 +15,7 @@ interface AppLayoutProps {
 
 const LayoutShell: React.FC<AppLayoutProps> = ({ title, children }) => {
     const { flash } = usePage<SharedPageProps>().props;
+    const { tr } = useLanguage();
     const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
     useEffect(() => {
@@ -73,7 +75,7 @@ const LayoutShell: React.FC<AppLayoutProps> = ({ title, children }) => {
                                 type="button"
                                 onClick={() => setToast(null)}
                                 className="shrink-0 p-1 hover:bg-white/20 rounded-lg transition-colors text-white/90 hover:text-white"
-                                aria-label="Tutup"
+                                aria-label={tr('Tutup', 'Close')}
                             >
                                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />

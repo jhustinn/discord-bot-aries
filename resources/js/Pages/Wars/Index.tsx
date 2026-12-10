@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { router } from '@inertiajs/react';
 import AppLayout from '../../layout/AppLayout';
+import { useLanguage } from '../../context/LanguageContext';
 
 interface ClanWar {
     war_id: string;
@@ -22,6 +23,8 @@ export default function WarsIndex({
     wars: ClanWar[];
     teams: { team_id: string; team_name: string; team_tier: string }[];
 }) {
+    const { tr, locale } = useLanguage();
+    const fmtLocale = locale === 'en' ? 'en-US' : 'id-ID';
     const [statusFilter, setStatusFilter] = useState('ALL');
     const [createModal, setCreateModal] = useState(false);
     const [form, setForm] = useState({
@@ -51,20 +54,20 @@ export default function WarsIndex({
     };
 
     const deleteWar = (warId: string) => {
-        if (!confirm('Delete this clan war?')) return;
+        if (!confirm(tr('Hapus jadwal clan war ini?', 'Delete this clan war?'))) return;
         router.delete(`/wars/${warId}`, { preserveScroll: true });
     };
 
     return (
-        <AppLayout title="Clan Wars">
+        <AppLayout title={tr('Clan War', 'Clan Wars')}>
             <div className="space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                     <div>
-                        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Clan Wars Schedule</h1>
-                        <p className="text-sm text-gray-500 dark:text-gray-400">Schedule competitive wars and track clan results</p>
+                        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">{tr('Jadwal Clan War', 'Clan Wars Schedule')}</h1>
+                        <p className="text-sm text-gray-500 dark:text-gray-400">{tr('Jadwalkan war kompetitif dan catat hasil pertandingan clan', 'Schedule competitive wars and track clan results')}</p>
                     </div>
                     <button onClick={() => setCreateModal(true)} className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium">
-                        + Schedule War
+                        + {tr('Jadwalkan War', 'Schedule War')}
                     </button>
                 </div>
 
@@ -79,7 +82,7 @@ export default function WarsIndex({
                                     : 'bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300'
                             }`}
                         >
-                            {st}
+                            {st === 'ALL' ? tr('SEMUA', 'ALL') : st}
                         </button>
                     ))}
                 </div>
@@ -87,7 +90,7 @@ export default function WarsIndex({
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {filtered.length === 0 ? (
                         <div className="md:col-span-2 p-12 text-center rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-gray-400">
-                            No clan wars found.
+                            {tr('Belum ada jadwal clan war.', 'No clan wars found.')}
                         </div>
                     ) : (
                         filtered.map((w) => (
@@ -99,7 +102,7 @@ export default function WarsIndex({
                                         </span>
                                         <h3 className="text-lg font-bold text-gray-900 dark:text-white">ARIES vs {w.opponent_name}</h3>
                                         <p className="text-xs text-gray-400">
-                                            {w.scheduled_at ? new Date(w.scheduled_at).toLocaleString() : 'Unscheduled'}
+                                            {w.scheduled_at ? new Date(w.scheduled_at).toLocaleString(fmtLocale) : tr('Belum dijadwalkan', 'Unscheduled')}
                                         </p>
                                     </div>
                                     <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300">
@@ -110,17 +113,17 @@ export default function WarsIndex({
                                 <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-gray-100 dark:border-gray-800">
                                     <div className="flex gap-1.5">
                                         <button onClick={() => markResult(w.war_id, 'WIN')} className="px-2.5 py-1 rounded-lg bg-success-50 dark:bg-success-500/15 text-success-700 dark:text-success-400 text-xs font-semibold">
-                                            Win
+                                            {tr('Menang', 'Win')}
                                         </button>
                                         <button onClick={() => markResult(w.war_id, 'LOSS')} className="px-2.5 py-1 rounded-lg bg-error-50 dark:bg-error-500/15 text-error-700 dark:text-error-400 text-xs font-semibold">
-                                            Loss
+                                            {tr('Kalah', 'Loss')}
                                         </button>
                                         <button onClick={() => markResult(w.war_id, 'DRAW')} className="px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 text-xs font-semibold">
-                                            Draw
+                                            {tr('Seri', 'Draw')}
                                         </button>
                                     </div>
                                     <button onClick={() => deleteWar(w.war_id)} className="text-xs text-error-500 hover:underline">
-                                        Delete
+                                        {tr('Hapus', 'Delete')}
                                     </button>
                                 </div>
                             </div>
@@ -136,11 +139,11 @@ export default function WarsIndex({
                         onClick={(e) => e.stopPropagation()}
                         className="w-full max-w-md rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 space-y-4"
                     >
-                        <h3 className="text-lg font-bold text-gray-900 dark:text-white">Schedule Clan War</h3>
+                        <h3 className="text-lg font-bold text-gray-900 dark:text-white">{tr('Jadwalkan Clan War', 'Schedule Clan War')}</h3>
                         <input
                             type="text"
                             required
-                            placeholder="Opponent Clan Name"
+                            placeholder={tr('Nama Clan Lawan', 'Opponent Clan Name')}
                             value={form.opponent_name}
                             onChange={(e) => setForm({ ...form, opponent_name: e.target.value })}
                             className="w-full px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
@@ -150,7 +153,7 @@ export default function WarsIndex({
                             onChange={(e) => setForm({ ...form, our_team_id: e.target.value })}
                             className="w-full px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
                         >
-                            <option value="">— Select Our Squad (Optional) —</option>
+                            <option value="">— {tr('Pilih Squad Kita (Opsional)', 'Select Our Squad (Optional)')} —</option>
                             {teams.map((t) => (
                                 <option key={t.team_id} value={t.team_id}>{t.team_name} (Tier {t.team_tier})</option>
                             ))}
@@ -172,8 +175,8 @@ export default function WarsIndex({
                             />
                         </div>
                         <div className="flex justify-end gap-2">
-                            <button type="button" onClick={() => setCreateModal(false)} className="px-4 py-2 rounded-lg border text-sm">Cancel</button>
-                            <button type="submit" className="px-4 py-2 rounded-lg bg-brand-500 text-white text-sm font-semibold">Schedule</button>
+                            <button type="button" onClick={() => setCreateModal(false)} className="px-4 py-2 rounded-lg border text-sm">{tr('Batal', 'Cancel')}</button>
+                            <button type="submit" className="px-4 py-2 rounded-lg bg-brand-500 text-white text-sm font-semibold">{tr('Jadwalkan', 'Schedule')}</button>
                         </div>
                     </form>
                 </div>

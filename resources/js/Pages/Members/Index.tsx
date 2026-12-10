@@ -3,6 +3,7 @@ import { Head, router } from '@inertiajs/react';
 import AppLayout from '../../layout/AppLayout';
 import CustomSelect, { CustomSelectOption } from '../../components/ui/select/CustomSelect';
 import DataTable from '../../components/ui/table/DataTable';
+import { useLanguage } from '../../context/LanguageContext';
 
 interface DiscordRoleBadge {
     id: string;
@@ -47,6 +48,8 @@ interface Props {
 }
 
 export default function ClanMembersIndex({ members, discordUsers, defaultClanTag }: Props) {
+    const { tr, locale } = useLanguage();
+    const fmtLocale = locale === 'en' ? 'en-US' : 'id-ID';
     const [search, setSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState('ALL');
     const [modalOpen, setModalOpen] = useState(false);
@@ -65,7 +68,7 @@ export default function ClanMembersIndex({ members, discordUsers, defaultClanTag
 
     const discordSelectOptions = useMemo<CustomSelectOption<string>[]>(
         () => [
-            { value: '', label: 'Tidak terhubung ke Discord', icon: '—' },
+            { value: '', label: tr('Tidak terhubung ke Discord', 'Not linked to Discord'), icon: '—' },
             ...discordUsers.map((du) => ({
                 value: du.user_id,
                 label: du.display_name || du.username,
@@ -73,7 +76,7 @@ export default function ClanMembersIndex({ members, discordUsers, defaultClanTag
                 icon: '💬',
             })),
         ],
-        [discordUsers]
+        [discordUsers, locale]
     );
 
     const filtered = useMemo(() => {
@@ -142,7 +145,7 @@ export default function ClanMembersIndex({ members, discordUsers, defaultClanTag
     };
 
     const handleDelete = (playerId: string, name: string) => {
-        if (!confirm(`Hapus clan member "${name}"?`)) return;
+        if (!confirm(tr(`Hapus clan member "${name}"?`, `Delete clan member "${name}"?`))) return;
         router.delete(`/members/${playerId}`, { preserveScroll: true });
     };
 
@@ -160,44 +163,45 @@ export default function ClanMembersIndex({ members, discordUsers, defaultClanTag
     };
 
     return (
-        <AppLayout>
-            <Head title="Clan Members" />
-
+        <AppLayout title={tr('Member Clan', 'Clan Members')}>
             <div className="space-y-6">
                 {/* Header */}
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                     <div>
-                        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Clan Members</h1>
+                        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">{tr('Member Clan', 'Clan Members')}</h1>
                         <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                            Daftar anggota resmi clan beserta profil in-game, tautan Discord, squad/tim, dan poin clan.
+                            {tr(
+                                'Daftar anggota resmi clan beserta profil in-game, tautan Discord, squad/tim, dan poin clan.',
+                                'Official clan roster with in-game profiles, linked Discord accounts, war squads, and clan points.'
+                            )}
                         </p>
                     </div>
                     <button
                         onClick={openCreate}
                         className="px-4 py-2.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold shadow-sm transition-colors"
                     >
-                        + Tambah Clan Member
+                        + {tr('Tambah Member Clan', 'Add Clan Member')}
                     </button>
                 </div>
 
                 {/* Stats */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div className="p-5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
-                        <p className="text-xs font-medium uppercase tracking-wider text-gray-400">Total Clan Members</p>
+                        <p className="text-xs font-medium uppercase tracking-wider text-gray-400">{tr('Total Member Clan', 'Total Clan Members')}</p>
                         <p className="text-2xl font-bold text-gray-900 dark:text-white mt-1">{members.length}</p>
-                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{activeCount} member aktif</p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{activeCount} {tr('member aktif', 'active members')}</p>
                     </div>
                     <div className="p-5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
-                        <p className="text-xs font-medium uppercase tracking-wider text-gray-400">Terhubung Discord</p>
+                        <p className="text-xs font-medium uppercase tracking-wider text-gray-400">{tr('Terhubung Discord', 'Linked to Discord')}</p>
                         <p className="text-2xl font-bold text-brand-500 mt-1">{linkedDiscordCount}</p>
-                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Sinkron dengan akun server</p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{tr('Sinkron dengan akun server', 'Synced with server accounts')}</p>
                     </div>
                     <div className="p-5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
-                        <p className="text-xs font-medium uppercase tracking-wider text-gray-400">Tergabung Squad</p>
+                        <p className="text-xs font-medium uppercase tracking-wider text-gray-400">{tr('Tergabung Squad', 'In War Squads')}</p>
                         <p className="text-2xl font-bold text-success-600 dark:text-success-400 mt-1">
                             {members.filter((m) => m.teams.length > 0).length}
                         </p>
-                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Aktif di roster Clan War</p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{tr('Aktif di roster Clan War', 'Active in Clan War roster')}</p>
                     </div>
                 </div>
 
@@ -214,7 +218,7 @@ export default function ClanMembersIndex({ members, discordUsers, defaultClanTag
                                     : 'bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'
                             }`}
                         >
-                            {st}
+                            {st === 'ALL' ? tr('SEMUA', 'ALL') : st}
                         </button>
                     ))}
                 </div>
@@ -227,15 +231,15 @@ export default function ClanMembersIndex({ members, discordUsers, defaultClanTag
                     perPageOptions={[10, 25, 50, 100]}
                     searchValue={search}
                     onSearchChange={setSearch}
-                    searchPlaceholder="Cari IGN, Player ID, Discord, atau Squad..."
+                    searchPlaceholder={tr('Cari IGN, Player ID, Discord, atau Squad...', 'Search IGN, Player ID, Discord, or Squad...')}
                     searchableText={(m) =>
                         `${m.player_name} ${m.player_id} ${m.clan_tag} ${m.discord?.username || ''} ${m.teams.map((t) => t.team_name).join(' ')}`
                     }
-                    emptyMessage="Belum ada clan member ditemukan."
+                    emptyMessage={tr('Belum ada member clan ditemukan.', 'No clan members found.')}
                     columns={[
                         {
                             key: 'player_name',
-                            header: 'Clan Member (IGN)',
+                            header: tr('Member Clan (IGN)', 'Clan Member (IGN)'),
                             sortable: true,
                             sortValue: (m) => m.player_name.toLowerCase(),
                             render: (m) => (
@@ -259,7 +263,7 @@ export default function ClanMembersIndex({ members, discordUsers, defaultClanTag
                         },
                         {
                             key: 'discord',
-                            header: 'Discord Account',
+                            header: tr('Akun Discord', 'Discord Account'),
                             render: (m) =>
                                 m.discord ? (
                                     <div className="space-y-1">
@@ -295,12 +299,12 @@ export default function ClanMembersIndex({ members, discordUsers, defaultClanTag
                                         )}
                                     </div>
                                 ) : (
-                                    <span className="text-xs text-gray-400">Belum terhubung</span>
+                                    <span className="text-xs text-gray-400">{tr('Belum terhubung', 'Not linked')}</span>
                                 ),
                         },
                         {
                             key: 'teams',
-                            header: 'Squad / Tim',
+                            header: tr('Squad / Tim', 'Squad / Team'),
                             render: (m) =>
                                 m.teams.length > 0 ? (
                                     <div className="flex flex-wrap gap-1">
@@ -320,13 +324,13 @@ export default function ClanMembersIndex({ members, discordUsers, defaultClanTag
                         },
                         {
                             key: 'clan_points',
-                            header: 'Rank & Poin',
+                            header: tr('Rank & Poin', 'Rank & Points'),
                             sortable: true,
                             sortValue: (m) => m.clan_points,
                             render: (m) => (
                                 <div>
                                     <p className="text-xs font-semibold text-gray-900 dark:text-white">
-                                        {m.clan_points.toLocaleString()} pts
+                                        {m.clan_points.toLocaleString(fmtLocale)} pts
                                     </p>
                                     <p className="text-[11px] text-gray-400">{m.clan_rank}</p>
                                 </div>
@@ -348,7 +352,7 @@ export default function ClanMembersIndex({ members, discordUsers, defaultClanTag
                         },
                         {
                             key: 'actions',
-                            header: 'Aksi',
+                            header: tr('Aksi', 'Actions'),
                             align: 'right',
                             render: (m) => (
                                 <div className="inline-flex items-center gap-2 justify-end">
@@ -364,7 +368,7 @@ export default function ClanMembersIndex({ members, discordUsers, defaultClanTag
                                         onClick={() => handleDelete(m.player_id, m.player_name)}
                                         className="px-3 py-1.5 rounded-lg bg-error-500/10 hover:bg-error-500/20 text-error-600 dark:text-error-400 text-xs font-medium"
                                     >
-                                        Hapus
+                                        {tr('Hapus', 'Delete')}
                                     </button>
                                 </div>
                             ),
@@ -378,7 +382,7 @@ export default function ClanMembersIndex({ members, discordUsers, defaultClanTag
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
                     <div className="w-full max-w-lg rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 shadow-xl my-8">
                         <h2 className="text-lg font-bold text-gray-900 dark:text-white">
-                            {editing ? `Edit Clan Member: ${editing.player_name}` : 'Tambah Clan Member'}
+                            {editing ? `${tr('Edit Member Clan', 'Edit Clan Member')}: ${editing.player_name}` : tr('Tambah Member Clan', 'Add Clan Member')}
                         </h2>
                         <form onSubmit={handleSubmit} className="space-y-4 mt-4">
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -413,11 +417,11 @@ export default function ClanMembersIndex({ members, discordUsers, defaultClanTag
 
                             {!editing && (
                                 <CustomSelect
-                                    label="Tautkan Akun Discord (Opsional)"
+                                    label={tr('Tautkan Akun Discord (Opsional)', 'Link Discord Account (Optional)')}
                                     options={discordSelectOptions}
                                     value={form.discord_user_id}
                                     onChange={(val: string) => setForm({ ...form, discord_user_id: val })}
-                                    placeholder="Pilih Discord Member..."
+                                    placeholder={tr('Pilih Member Discord...', 'Select Discord Member...')}
                                     searchable
                                     size="md"
                                 />
@@ -492,7 +496,7 @@ export default function ClanMembersIndex({ members, discordUsers, defaultClanTag
 
                             <div>
                                 <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">
-                                    Catatan
+                                    {tr('Catatan', 'Notes')}
                                 </label>
                                 <textarea
                                     rows={2}
@@ -508,13 +512,13 @@ export default function ClanMembersIndex({ members, discordUsers, defaultClanTag
                                     onClick={() => setModalOpen(false)}
                                     className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-semibold text-gray-600 dark:text-gray-300"
                                 >
-                                    Batal
+                                    {tr('Batal', 'Cancel')}
                                 </button>
                                 <button
                                     type="submit"
                                     className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold"
                                 >
-                                    {editing ? 'Simpan Perubahan' : 'Simpan Member'}
+                                    {editing ? tr('Simpan Perubahan', 'Save Changes') : tr('Simpan Member', 'Save Member')}
                                 </button>
                             </div>
                         </form>

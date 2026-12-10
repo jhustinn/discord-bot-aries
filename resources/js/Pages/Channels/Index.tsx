@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Link, router } from '@inertiajs/react';
 import AppLayout from '../../layout/AppLayout';
 import CustomSelect, { CustomSelectOption } from '../../components/ui/select/CustomSelect';
+import { useLanguage } from '../../context/LanguageContext';
 
 interface GuildItem {
     id: string;
@@ -53,6 +54,8 @@ export default function ChannelsIndex({
     messages,
     discordError = null,
 }: Props) {
+    const { tr, locale } = useLanguage();
+    const fmtLocale = locale === 'en' ? 'en-US' : 'id-ID';
     const isLoadingChannels = channels === undefined;
     const isLoadingMessages = messages === undefined;
     const channelList = channels ?? [];
@@ -174,7 +177,7 @@ export default function ChannelsIndex({
     };
 
     const handlePurge = () => {
-        if (!activeChannelId || !confirm('Purge last 10 messages in this channel?')) return;
+        if (!activeChannelId || !confirm(tr('Hapus 10 pesan terakhir di channel ini?', 'Purge last 10 messages in this channel?'))) return;
         router.post(`/channels/${activeChannelId}/purge`, { count: 10 }, { preserveScroll: true });
     };
 
@@ -201,30 +204,30 @@ export default function ChannelsIndex({
     };
 
     const handleDeleteChannel = () => {
-        if (!activeChannel || !confirm(`Delete channel #${activeChannel.name}?`)) return;
+        if (!activeChannel || !confirm(tr(`Hapus channel #${activeChannel.name}?`, `Delete channel #${activeChannel.name}?`))) return;
         router.delete(`/channels/${activeChannel.id}`);
     };
 
     return (
-        <AppLayout title="Channels & Chat">
+        <AppLayout title={tr('Channel & Chat', 'Channels & Chat')}>
             <div className="space-y-4">
                 {discordError && (
                     <div className="p-4 rounded-lg bg-warning-50 dark:bg-warning-500/15 border border-warning-200 dark:border-warning-500/30 flex flex-wrap items-center justify-between gap-3">
                         <div className="text-sm text-warning-800 dark:text-warning-300">
-                            <strong>⚠️ Info Discord:</strong> {discordError}
+                            <strong>⚠️ {tr('Info Discord:', 'Discord Info:')}</strong> {discordError}
                         </div>
                         <div className="flex gap-2">
                             <button
                                 onClick={forceRefreshAll}
                                 className="px-3 py-1.5 rounded-lg bg-warning-600 text-white text-xs font-semibold"
                             >
-                                🔄 Coba Muat Ulang
+                                🔄 {tr('Coba Muat Ulang', 'Try Reloading')}
                             </button>
                             <Link
                                 href="/bot-monitor"
                                 className="px-3 py-1.5 rounded-lg bg-white dark:bg-gray-800 border border-warning-300 text-xs font-semibold text-warning-700 dark:text-warning-300"
                             >
-                                ⚙️ Cek Bot Monitor
+                                ⚙️ {tr('Cek Bot Studio', 'Check Bot Studio')}
                             </Link>
                         </div>
                     </div>
@@ -236,13 +239,13 @@ export default function ChannelsIndex({
                         <div className="p-3.5 border-b border-gray-100 dark:border-gray-800 space-y-2.5">
                             <div className="flex items-center justify-between">
                                 <h2 className="font-bold text-sm text-gray-900 dark:text-white">
-                                    Channels ({visibleChannels.length})
+                                    {tr('Channel', 'Channels')} ({visibleChannels.length})
                                 </h2>
                                 <div className="flex items-center gap-1.5">
                                     <button
                                         onClick={forceRefreshAll}
                                         className="px-2 py-1 rounded-lg border border-gray-200 dark:border-gray-700 text-xs text-gray-600 dark:text-gray-300 hover:bg-gray-50"
-                                        title="Reload Channels & Servers"
+                                        title={tr('Muat Ulang Channel & Server', 'Reload Channels & Servers')}
                                     >
                                         🔄
                                     </button>
@@ -251,7 +254,7 @@ export default function ChannelsIndex({
                                         disabled={!activeGuildId}
                                         className="px-2.5 py-1 rounded-lg bg-brand-500 disabled:opacity-50 text-white text-xs font-semibold"
                                     >
-                                        + New
+                                        + {tr('Baru', 'New')}
                                     </button>
                                 </div>
                             </div>
@@ -261,7 +264,7 @@ export default function ChannelsIndex({
                                     options={guildOptions}
                                     value={activeGuildId || guilds[0]?.id || ''}
                                     onChange={(val: string) => selectGuild(val)}
-                                    placeholder="Pilih Server Discord..."
+                                    placeholder={tr('Pilih Server Discord...', 'Select Discord Server...')}
                                     size="sm"
                                     searchable={guilds.length > 4}
                                 />
@@ -271,7 +274,7 @@ export default function ChannelsIndex({
                                 type="text"
                                 value={channelSearch}
                                 onChange={(e) => setChannelSearch(e.target.value)}
-                                placeholder="Filter channel..."
+                                placeholder={tr('Filter channel...', 'Filter channels...')}
                                 className="w-full px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs text-gray-900 dark:text-white"
                             />
                         </div>
@@ -285,12 +288,12 @@ export default function ChannelsIndex({
                                 </div>
                             ) : groupedByCategory.length === 0 ? (
                                 <div className="p-4 text-center space-y-2">
-                                    <p className="text-xs text-gray-400">Tidak ada channel yang ditemukan.</p>
+                                    <p className="text-xs text-gray-400">{tr('Tidak ada channel yang ditemukan.', 'No channels found.')}</p>
                                     <button
                                         onClick={forceRefreshAll}
                                         className="px-3 py-1.5 rounded-lg bg-brand-500 text-white text-xs font-semibold"
                                     >
-                                        🔄 Muat Ulang Channel
+                                        🔄 {tr('Muat Ulang Channel', 'Reload Channels')}
                                     </button>
                                 </div>
                             ) : (
@@ -327,7 +330,7 @@ export default function ChannelsIndex({
                         <div className="p-4 border-b border-gray-100 dark:border-gray-800 flex flex-wrap items-center justify-between gap-2">
                             <div>
                                 <h3 className="font-bold text-gray-900 dark:text-white">
-                                    {activeChannel ? `${CHANNEL_ICON[activeChannel.type] ?? '#'} ${activeChannel.name}` : 'Pilih channel'}
+                                    {activeChannel ? `${CHANNEL_ICON[activeChannel.type] ?? '#'} ${activeChannel.name}` : tr('Pilih channel', 'Select a channel')}
                                 </h3>
                                 {activeChannel?.topic && (
                                     <p className="text-xs text-gray-400 truncate max-w-md">{activeChannel.topic}</p>
@@ -339,21 +342,21 @@ export default function ChannelsIndex({
                                         onClick={() => router.reload({ only: ['messages'] })}
                                         className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-medium"
                                     >
-                                        🔄 Refresh
+                                        🔄 {tr('Muat Ulang', 'Refresh')}
                                     </button>
                                     {isMessageable && (
                                         <button
                                             onClick={handlePurge}
                                             className="px-3 py-1.5 rounded-lg bg-warning-50 dark:bg-warning-500/15 text-warning-700 dark:text-warning-400 text-xs font-medium"
                                         >
-                                            🧹 Purge 10
+                                            🧹 {tr('Hapus 10 Pesan', 'Purge 10')}
                                         </button>
                                     )}
                                     <button
                                         onClick={handleDeleteChannel}
                                         className="px-3 py-1.5 rounded-lg bg-error-50 dark:bg-error-500/15 text-error-600 text-xs font-medium"
                                     >
-                                        🗑️ Delete
+                                        🗑️ {tr('Hapus', 'Delete')}
                                     </button>
                                 </div>
                             )}
@@ -374,14 +377,14 @@ export default function ChannelsIndex({
                                 </div>
                             ) : !activeChannel ? (
                                 <p className="text-center text-sm text-gray-400 py-12">
-                                    Pilih channel teks di sebelah kiri untuk melihat & mengirim pesan.
+                                    {tr('Pilih channel teks di sebelah kiri untuk melihat & mengirim pesan.', 'Select a text channel on the left to view & send messages.')}
                                 </p>
                             ) : !isMessageable ? (
                                 <p className="text-center text-sm text-gray-400 py-12">
-                                    Channel ini bertipe Voice/Forum (bukan channel teks standar). Pilih channel bertanda `#` atau `📢` untuk chat.
+                                    {tr('Channel ini bertipe Voice/Forum (bukan channel teks standar). Pilih channel bertanda `#` atau `📢` untuk chat.', 'This is a Voice/Forum channel (not a standard text channel). Pick a `#` or `📢` channel to chat.')}
                                 </p>
                             ) : messageList.length === 0 ? (
-                                <p className="text-center text-sm text-gray-400 py-12">Belum ada pesan di channel ini (atau bot tidak memiliki izin Read Message History).</p>
+                                <p className="text-center text-sm text-gray-400 py-12">{tr('Belum ada pesan di channel ini (atau bot tidak memiliki izin Read Message History).', 'No messages in this channel yet (or the bot lacks Read Message History permission).')}</p>
                             ) : (
                                 messageList.map((m) => (
                                     <div key={m.id} className="group flex items-start gap-3">
@@ -395,13 +398,13 @@ export default function ChannelsIndex({
                                                     <span className="px-1.5 py-0.5 rounded bg-[#5865F2] text-white text-[10px] font-bold">BOT</span>
                                                 )}
                                                 <span className="text-[11px] text-gray-400">
-                                                    {new Date(m.timestamp).toLocaleString()}
+                                                    {new Date(m.timestamp).toLocaleString(fmtLocale)}
                                                 </span>
                                                 <button
                                                     onClick={() => handleDeleteMsg(m.id)}
                                                     className="ml-auto opacity-0 group-hover:opacity-100 text-xs text-error-500"
                                                 >
-                                                    Delete
+                                                    {tr('Hapus', 'Delete')}
                                                 </button>
                                             </div>
                                             {m.content && (
@@ -445,7 +448,9 @@ export default function ChannelsIndex({
                                         onClick={() => setEmbedMode(!embedMode)}
                                         className="text-brand-500 font-semibold hover:underline"
                                     >
-                                        {embedMode ? '← Switch to Plain Message' : '✨ Switch to Rich Embed Builder'}
+                                        {embedMode
+                                            ? `← ${tr('Beralih ke Pesan Biasa', 'Switch to Plain Message')}`
+                                            : `✨ ${tr('Beralih ke Rich Embed Builder', 'Switch to Rich Embed Builder')}`}
                                     </button>
                                 </div>
                                 {embedMode ? (
@@ -455,7 +460,7 @@ export default function ChannelsIndex({
                                                 type="text"
                                                 value={embedTitle}
                                                 onChange={(e) => setEmbedTitle(e.target.value)}
-                                                placeholder="Embed Title"
+                                                placeholder={tr('Judul Embed', 'Embed Title')}
                                                 required
                                                 className="flex-1 px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
                                             />
@@ -471,12 +476,12 @@ export default function ChannelsIndex({
                                                 type="text"
                                                 value={embedDesc}
                                                 onChange={(e) => setEmbedDesc(e.target.value)}
-                                                placeholder="Embed Description..."
+                                                placeholder={tr('Deskripsi Embed...', 'Embed Description...')}
                                                 required
                                                 className="flex-1 px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
                                             />
                                             <button type="submit" className="px-5 py-2 rounded-lg bg-brand-500 text-white text-sm font-semibold">
-                                                Send Embed
+                                                {tr('Kirim Embed', 'Send Embed')}
                                             </button>
                                         </div>
                                     </div>
@@ -486,11 +491,11 @@ export default function ChannelsIndex({
                                             type="text"
                                             value={messageText}
                                             onChange={(e) => setMessageText(e.target.value)}
-                                            placeholder={`Message #${activeChannel.name}...`}
+                                            placeholder={tr(`Kirim pesan ke #${activeChannel.name}...`, `Message #${activeChannel.name}...`)}
                                             className="flex-1 px-4 py-2.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                                         />
                                         <button type="submit" className="px-5 py-2.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold">
-                                            Send
+                                            {tr('Kirim', 'Send')}
                                         </button>
                                     </div>
                                 )}
@@ -507,7 +512,7 @@ export default function ChannelsIndex({
                         onClick={(e) => e.stopPropagation()}
                         className="w-full max-w-md rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 space-y-4"
                     >
-                        <h3 className="text-lg font-bold text-gray-900 dark:text-white">Create Discord Text Channel</h3>
+                        <h3 className="text-lg font-bold text-gray-900 dark:text-white">{tr('Buat Channel Teks Discord', 'Create Discord Text Channel')}</h3>
                         <input
                             type="text"
                             required
@@ -522,7 +527,7 @@ export default function ChannelsIndex({
                                 onChange={(e) => setNewParentId(e.target.value)}
                                 className="w-full px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
                             >
-                                <option value="">— No Category —</option>
+                                <option value="">— {tr('Tanpa Kategori', 'No Category')} —</option>
                                 {categories.map((cat) => (
                                     <option key={cat.id} value={cat.id}>📁 {cat.name}</option>
                                 ))}
@@ -532,12 +537,12 @@ export default function ChannelsIndex({
                             type="text"
                             value={newTopic}
                             onChange={(e) => setNewTopic(e.target.value)}
-                            placeholder="Topic (optional)"
+                            placeholder={tr('Topik (opsional)', 'Topic (optional)')}
                             className="w-full px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
                         />
                         <div className="flex justify-end gap-2">
-                            <button type="button" onClick={() => setCreateModal(false)} className="px-4 py-2 rounded-lg border text-sm">Cancel</button>
-                            <button type="submit" className="px-4 py-2 rounded-lg bg-brand-500 text-white text-sm font-semibold">Create</button>
+                            <button type="button" onClick={() => setCreateModal(false)} className="px-4 py-2 rounded-lg border text-sm">{tr('Batal', 'Cancel')}</button>
+                            <button type="submit" className="px-4 py-2 rounded-lg bg-brand-500 text-white text-sm font-semibold">{tr('Buat', 'Create')}</button>
                         </div>
                     </form>
                 </div>

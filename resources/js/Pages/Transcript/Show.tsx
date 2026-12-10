@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Head, Link } from '@inertiajs/react';
+import { useLanguage } from '../../context/LanguageContext';
 
 interface TranscriptProps {
     transcript: {
@@ -32,12 +33,14 @@ interface TranscriptProps {
 }
 
 export default function TranscriptShow({ transcript }: TranscriptProps) {
+    const { tr, locale } = useLanguage();
+    const fmtLocale = locale === 'en' ? 'en-US' : 'id-ID';
     const [zoomImg, setZoomImg] = useState<string | null>(null);
     const t = transcript.ticket;
 
     return (
         <div className="min-h-screen bg-[#313338] text-[#DBDEE1] py-8 px-4">
-            <Head title={`Transcript ${transcript.ticketId}`} />
+            <Head title={`${tr('Transkrip', 'Transcript')} ${transcript.ticketId}`} />
 
             <div className="max-w-4xl mx-auto space-y-6">
                 {/* Header */}
@@ -45,7 +48,7 @@ export default function TranscriptShow({ transcript }: TranscriptProps) {
                     <div>
                         <div className="flex items-center gap-3">
                             <h1 className="text-xl font-bold text-white">
-                                🎫 Ticket Transcript
+                                🎫 {tr('Transkrip Tiket', 'Ticket Transcript')}
                             </h1>
                             {t && (
                                 <span
@@ -71,13 +74,13 @@ export default function TranscriptShow({ transcript }: TranscriptProps) {
                             href={`/transcript/${transcript.ticketId}/raw`}
                             className="px-4 py-2 rounded-lg bg-[#5865F2] hover:bg-[#4752C4] text-white text-xs font-semibold"
                         >
-                            📥 Download .TXT
+                            📥 {tr('Unduh .TXT', 'Download .TXT')}
                         </a>
                         <Link
                             href="/tickets"
                             className="px-4 py-2 rounded-lg bg-[#383A40] hover:bg-[#4E5058] text-white text-xs font-semibold"
                         >
-                            ← Back to Admin
+                            ← {tr('Kembali ke Tiket', 'Back to Tickets')}
                         </Link>
                     </div>
                 </div>
@@ -86,21 +89,21 @@ export default function TranscriptShow({ transcript }: TranscriptProps) {
                 {t && (
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                         <div className="p-4 rounded-lg bg-[#2B2D31] border border-[#1E1F22]">
-                            <p className="text-[11px] text-[#949BA4] uppercase">Discord User</p>
+                            <p className="text-[11px] text-[#949BA4] uppercase">{tr('User Discord', 'Discord User')}</p>
                             <p className="font-mono text-sm font-semibold text-white mt-0.5">{t.user_id}</p>
                         </div>
                         <div className="p-4 rounded-lg bg-[#2B2D31] border border-[#1E1F22]">
-                            <p className="text-[11px] text-[#949BA4] uppercase">In-Game Name</p>
+                            <p className="text-[11px] text-[#949BA4] uppercase">{tr('Nama In-Game', 'In-Game Name')}</p>
                             <p className="text-sm font-semibold text-white mt-0.5">{t.player_name || t.in_game_name || '-'}</p>
                         </div>
                         <div className="p-4 rounded-lg bg-[#2B2D31] border border-[#1E1F22]">
-                            <p className="text-[11px] text-[#949BA4] uppercase">Player ID & Level</p>
+                            <p className="text-[11px] text-[#949BA4] uppercase">{tr('ID & Level Player', 'Player ID & Level')}</p>
                             <p className="font-mono text-sm font-semibold text-white mt-0.5">
                                 {t.player_id || '-'} (Lv.{t.player_level ?? '-'})
                             </p>
                         </div>
                         <div className="p-4 rounded-lg bg-[#2B2D31] border border-[#1E1F22]">
-                            <p className="text-[11px] text-[#949BA4] uppercase">Messages</p>
+                            <p className="text-[11px] text-[#949BA4] uppercase">{tr('Jumlah Pesan', 'Messages')}</p>
                             <p className="text-sm font-semibold text-white mt-0.5">{transcript.messageCount}</p>
                         </div>
                     </div>
@@ -109,7 +112,7 @@ export default function TranscriptShow({ transcript }: TranscriptProps) {
                 {/* Screenshot */}
                 {transcript.screenshotUrl && (
                     <div className="rounded-lg bg-[#2B2D31] border border-[#1E1F22] p-5">
-                        <p className="text-xs font-semibold uppercase text-[#949BA4] mb-3">Permanent Verification Proof</p>
+                        <p className="text-xs font-semibold uppercase text-[#949BA4] mb-3">{tr('Bukti Verifikasi Permanen', 'Permanent Verification Proof')}</p>
                         <img
                             src={transcript.screenshotUrl}
                             alt="Verification Screenshot"
@@ -122,10 +125,10 @@ export default function TranscriptShow({ transcript }: TranscriptProps) {
                 {/* Messages Stream */}
                 <div className="rounded-lg bg-[#2B2D31] border border-[#1E1F22] p-5 space-y-4">
                     <p className="text-xs font-semibold uppercase text-[#949BA4]">
-                        Conversation History ({transcript.messages.length} messages)
+                        {tr(`Riwayat Percakapan (${transcript.messages.length} pesan)`, `Conversation History (${transcript.messages.length} messages)`)}
                     </p>
                     {transcript.messages.length === 0 ? (
-                        <p className="text-sm text-[#949BA4] py-6 text-center">No chat messages archived for this ticket.</p>
+                        <p className="text-sm text-[#949BA4] py-6 text-center">{tr('Belum ada pesan chat yang diarsipkan untuk tiket ini.', 'No chat messages archived for this ticket.')}</p>
                     ) : (
                         transcript.messages.map((m) => (
                             <div key={m.id} className="flex items-start gap-3">
@@ -141,7 +144,7 @@ export default function TranscriptShow({ transcript }: TranscriptProps) {
                                             <span className="px-1.5 py-0.5 rounded bg-[#5865F2] text-white text-[10px] font-bold">BOT</span>
                                         )}
                                         <span className="text-[11px] text-[#949BA4]">
-                                            {new Date(m.timestamp).toLocaleString()}
+                                            {new Date(m.timestamp).toLocaleString(fmtLocale)}
                                         </span>
                                     </div>
                                     {m.content && <p className="text-sm text-[#DBDEE1] whitespace-pre-wrap mt-0.5">{m.content}</p>}

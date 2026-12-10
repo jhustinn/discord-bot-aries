@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Link, router } from '@inertiajs/react';
 import AppLayout from '../../layout/AppLayout';
 import DataTable from '../../components/ui/table/DataTable';
+import { useLanguage } from '../../context/LanguageContext';
 
 interface Ticket {
     ticket_id: string;
@@ -17,6 +18,8 @@ interface Ticket {
 }
 
 export default function TicketsIndex({ tickets }: { tickets: Ticket[] }) {
+    const { tr, locale } = useLanguage();
+    const fmtLocale = locale === 'en' ? 'en-US' : 'id-ID';
     const [statusFilter, setStatusFilter] = useState<string>('ALL');
     const [search, setSearch] = useState('');
     const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
@@ -44,14 +47,14 @@ export default function TicketsIndex({ tickets }: { tickets: Ticket[] }) {
 
     const handleArchive = (ticketId: string, deleteChannel: boolean) => {
         const msg = deleteChannel
-            ? 'Archive transcript and DELETE the Discord ticket channel?'
-            : 'Archive transcript and LOCK the Discord ticket channel?';
+            ? tr('Arsipkan transkrip dan HAPUS channel tiket Discord?', 'Archive transcript and DELETE the Discord ticket channel?')
+            : tr('Arsipkan transkrip dan KUNCI channel tiket Discord?', 'Archive transcript and LOCK the Discord ticket channel?');
         if (!confirm(msg)) return;
         router.post(`/tickets/${ticketId}/archive`, { delete_channel: deleteChannel }, { preserveScroll: true });
     };
 
     const handleDelete = (ticketId: string) => {
-        if (!confirm('Permanently delete this verification ticket record?')) return;
+        if (!confirm(tr('Hapus permanen data tiket verifikasi ini?', 'Permanently delete this verification ticket record?'))) return;
         router.delete(`/tickets/${ticketId}`, { preserveScroll: true });
     };
 
@@ -82,13 +85,13 @@ export default function TicketsIndex({ tickets }: { tickets: Ticket[] }) {
     const statuses = ['ALL', 'PENDING', 'APPROVED', 'REJECTED', 'CLOSED'];
 
     return (
-        <AppLayout title="Tickets & Logs">
+        <AppLayout title={tr('Tiket & Log', 'Tickets & Logs')}>
             <div className="space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                     <div>
-                        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Verification Tickets</h1>
+                        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">{tr('Tiket Verifikasi', 'Verification Tickets')}</h1>
                         <p className="text-sm text-gray-500 dark:text-gray-400">
-                            Review OCR submissions, approve verified players, and archive Discord ticket channels
+                            {tr('Tinjau pengajuan OCR, setujui player terverifikasi, dan arsipkan channel tiket Discord', 'Review OCR submissions, approve verified players, and archive Discord ticket channels')}
                         </p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -96,13 +99,13 @@ export default function TicketsIndex({ tickets }: { tickets: Ticket[] }) {
                             onClick={exportCsv}
                             className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700"
                         >
-                            📥 Export CSV
+                            📥 {tr('Ekspor CSV', 'Export CSV')}
                         </button>
                         <button
                             onClick={() => router.reload({ only: ['tickets'] })}
                             className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium"
                         >
-                            🔄 Refresh
+                            🔄 {tr('Muat Ulang', 'Refresh')}
                         </button>
                     </div>
                 </div>
@@ -120,7 +123,7 @@ export default function TicketsIndex({ tickets }: { tickets: Ticket[] }) {
                                     : 'bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50'
                             }`}
                         >
-                            {st} ({st === 'ALL' ? tickets.length : tickets.filter((t) => t.ticket_status === st).length})
+                            {st === 'ALL' ? tr('SEMUA', 'ALL') : st} ({st === 'ALL' ? tickets.length : tickets.filter((t) => t.ticket_status === st).length})
                         </button>
                     ))}
                 </div>
@@ -133,15 +136,15 @@ export default function TicketsIndex({ tickets }: { tickets: Ticket[] }) {
                     perPageOptions={[10, 25, 50, 100]}
                     searchValue={search}
                     onSearchChange={setSearch}
-                    searchPlaceholder="Search IGN, Player ID, Discord ID..."
+                    searchPlaceholder={tr('Cari IGN, Player ID, Discord ID...', 'Search IGN, Player ID, Discord ID...')}
                     searchableText={(t) =>
                         `${t.player_name || ''} ${t.in_game_name || ''} ${t.player_id || ''} ${t.user_id} ${t.ticket_status}`
                     }
-                    emptyMessage="No matching tickets found."
+                    emptyMessage={tr('Tidak ada tiket yang cocok.', 'No matching tickets found.')}
                     columns={[
                         {
                             key: 'proof',
-                            header: 'Screenshot',
+                            header: tr('Tangkapan Layar', 'Screenshot'),
                             render: (t) =>
                                 t.permanent_image_url ? (
                                     <img
@@ -152,12 +155,12 @@ export default function TicketsIndex({ tickets }: { tickets: Ticket[] }) {
                                         className="w-16 h-11 object-cover rounded-lg border border-gray-200 dark:border-gray-700 cursor-zoom-in hover:opacity-80"
                                     />
                                 ) : (
-                                    <span className="text-xs text-gray-400">No image</span>
+                                    <span className="text-xs text-gray-400">{tr('Tidak ada gambar', 'No image')}</span>
                                 ),
                         },
                         {
                             key: 'player_name',
-                            header: 'Player / IGN',
+                            header: tr('Player / IGN', 'Player / IGN'),
                             sortable: true,
                             sortValue: (t) => (t.player_name || t.in_game_name || '').toLowerCase(),
                             render: (t) => (
@@ -171,7 +174,7 @@ export default function TicketsIndex({ tickets }: { tickets: Ticket[] }) {
                         },
                         {
                             key: 'ocr',
-                            header: 'OCR Data',
+                            header: tr('Data OCR', 'OCR Data'),
                             sortable: true,
                             sortValue: (t) => t.player_level ?? 0,
                             render: (t) => (
@@ -207,17 +210,17 @@ export default function TicketsIndex({ tickets }: { tickets: Ticket[] }) {
                         },
                         {
                             key: 'created_at',
-                            header: 'Submitted',
+                            header: tr('Dikirim', 'Submitted'),
                             sortable: true,
                             render: (t) => (
                                 <span className="text-xs text-gray-500 dark:text-gray-400">
-                                    {t.created_at ? new Date(t.created_at).toLocaleString() : '-'}
+                                    {t.created_at ? new Date(t.created_at).toLocaleString(fmtLocale) : '-'}
                                 </span>
                             ),
                         },
                         {
                             key: 'actions',
-                            header: 'Actions',
+                            header: tr('Aksi', 'Actions'),
                             align: 'right',
                             render: (t) => (
                                 <div className="flex flex-wrap justify-end gap-1.5">
@@ -227,7 +230,7 @@ export default function TicketsIndex({ tickets }: { tickets: Ticket[] }) {
                                             onClick={() => handleStatus(t.ticket_id, 'APPROVED')}
                                             className="px-2.5 py-1 rounded-lg bg-success-500 hover:bg-success-600 text-white text-xs font-medium"
                                         >
-                                            Approve
+                                            {tr('Setujui', 'Approve')}
                                         </button>
                                     )}
                                     {t.ticket_status !== 'REJECTED' && (
@@ -236,7 +239,7 @@ export default function TicketsIndex({ tickets }: { tickets: Ticket[] }) {
                                             onClick={() => handleStatus(t.ticket_id, 'REJECTED')}
                                             className="px-2.5 py-1 rounded-lg bg-warning-500 hover:bg-warning-600 text-white text-xs font-medium"
                                         >
-                                            Reject
+                                            {tr('Tolak', 'Reject')}
                                         </button>
                                     )}
                                     <button
@@ -244,19 +247,19 @@ export default function TicketsIndex({ tickets }: { tickets: Ticket[] }) {
                                         onClick={() => setSelectedTicket(t)}
                                         className="px-2.5 py-1 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800"
                                     >
-                                        Details
+                                        {tr('Detail', 'Details')}
                                     </button>
                                     <Link
                                         href={`/transcript/${t.ticket_id}`}
                                         className="px-2.5 py-1 rounded-lg bg-brand-50 dark:bg-brand-500/15 text-brand-600 dark:text-brand-400 text-xs font-medium"
                                     >
-                                        Transcript
+                                        {tr('Transkrip', 'Transcript')}
                                     </Link>
                                     <button
                                         type="button"
                                         onClick={() => handleDelete(t.ticket_id)}
                                         className="px-2 py-1 rounded-lg text-error-600 hover:bg-error-50 dark:hover:bg-error-500/10 text-xs"
-                                        title="Delete"
+                                        title={tr('Hapus', 'Delete')}
                                     >
                                         🗑️
                                     </button>
@@ -276,7 +279,7 @@ export default function TicketsIndex({ tickets }: { tickets: Ticket[] }) {
                     >
                         <div className="flex items-center justify-between">
                             <h3 className="text-lg font-bold text-gray-900 dark:text-white">
-                                Ticket Details — {selectedTicket.player_name || selectedTicket.in_game_name}
+                                {tr('Detail Tiket', 'Ticket Details')} — {selectedTicket.player_name || selectedTicket.in_game_name}
                             </h3>
                             <button onClick={() => setSelectedTicket(null)} className="text-gray-400 hover:text-gray-600">✕</button>
                         </div>
@@ -304,7 +307,7 @@ export default function TicketsIndex({ tickets }: { tickets: Ticket[] }) {
 
                         {selectedTicket.extracted_text && (
                             <div>
-                                <p className="text-xs font-semibold text-gray-500 mb-1">Extracted OCR / Transcript Text</p>
+                                <p className="text-xs font-semibold text-gray-500 mb-1">{tr('Teks Hasil Ekstraksi OCR / Transkrip', 'Extracted OCR / Transcript Text')}</p>
                                 <pre className="p-3 rounded-lg bg-gray-950 text-gray-200 text-xs overflow-x-auto max-h-48 whitespace-pre-wrap">
                                     {selectedTicket.extracted_text}
                                 </pre>
@@ -317,20 +320,20 @@ export default function TicketsIndex({ tickets }: { tickets: Ticket[] }) {
                                     onClick={() => handleArchive(selectedTicket.ticket_id, false)}
                                     className="px-3 py-2 rounded-lg bg-gray-700 hover:bg-gray-800 text-white text-xs font-medium"
                                 >
-                                    🔒 Archive & Lock Channel
+                                    🔒 {tr('Arsipkan & Kunci Channel', 'Archive & Lock Channel')}
                                 </button>
                                 <button
                                     onClick={() => handleArchive(selectedTicket.ticket_id, true)}
                                     className="px-3 py-2 rounded-lg bg-error-600 hover:bg-error-700 text-white text-xs font-medium"
                                 >
-                                    🗑️ Archive & Delete Channel
+                                    🗑️ {tr('Arsipkan & Hapus Channel', 'Archive & Delete Channel')}
                                 </button>
                             </div>
                             <a
                                 href={`/transcript/${selectedTicket.ticket_id}/raw`}
                                 className="px-3 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-medium"
                             >
-                                📥 Download .TXT
+                                📥 {tr('Unduh .TXT', 'Download .TXT')}
                             </a>
                         </div>
                     </div>

@@ -23,7 +23,7 @@ interface Props {
 
 export default function SettingsIndex({ botConfig }: Props) {
     const { auth } = usePage<SharedPageProps>().props;
-    const { t } = useLanguage();
+    const { t, tr } = useLanguage();
     const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
     const copyValue = (key: string, val: string) => {
@@ -33,15 +33,15 @@ export default function SettingsIndex({ botConfig }: Props) {
     };
 
     const items = [
-        { label: 'Application URL', value: botConfig.appUrl },
-        { label: 'Laravel Version', value: `Laravel ${botConfig.laravelVersion} (PHP ${botConfig.phpVersion})` },
-        { label: 'Database Driver', value: `${botConfig.dbConnection} (${botConfig.dbDatabase})` },
-        { label: 'Discord Guild ID', value: botConfig.guildId },
-        { label: 'Welcome Channel ID', value: botConfig.welcomeChannelId },
-        { label: 'Ticket Category ID', value: botConfig.ticketCategoryId },
-        { label: 'Closed Category ID', value: botConfig.closedCategoryId },
-        { label: 'Verified Role ID', value: botConfig.verifiedRoleId },
-        { label: 'OCR Engine', value: botConfig.ocrEngine },
+        { label: tr('URL Aplikasi', 'Application URL'), value: botConfig.appUrl },
+        { label: tr('Versi Laravel', 'Laravel Version'), value: `Laravel ${botConfig.laravelVersion} (PHP ${botConfig.phpVersion})` },
+        { label: tr('Driver Database', 'Database Driver'), value: `${botConfig.dbConnection} (${botConfig.dbDatabase})` },
+        { label: tr('ID Server (Guild) Discord', 'Discord Guild ID'), value: botConfig.guildId },
+        { label: tr('ID Channel Welcome', 'Welcome Channel ID'), value: botConfig.welcomeChannelId },
+        { label: tr('ID Kategori Tiket', 'Ticket Category ID'), value: botConfig.ticketCategoryId },
+        { label: tr('ID Kategori Tiket Tertutup', 'Closed Category ID'), value: botConfig.closedCategoryId },
+        { label: tr('ID Role Terverifikasi', 'Verified Role ID'), value: botConfig.verifiedRoleId },
+        { label: tr('Mesin OCR', 'OCR Engine'), value: botConfig.ocrEngine },
     ];
 
     return (

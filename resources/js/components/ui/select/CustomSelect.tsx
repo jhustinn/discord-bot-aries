@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
+import { useLanguage } from '../../../context/LanguageContext';
 
 export interface CustomSelectOption<T = string> {
   value: T;
@@ -43,13 +44,13 @@ export function CustomSelect<T = string>({
   value,
   onChange,
   multiple = false,
-  placeholder = 'Select option...',
+  placeholder,
   label,
   helperText,
   error,
   disabled = false,
   searchable,
-  searchPlaceholder = 'Search...',
+  searchPlaceholder,
   clearable = false,
   className = '',
   dropdownClassName = '',
@@ -59,6 +60,9 @@ export function CustomSelect<T = string>({
   renderOption,
   renderValue,
 }: CustomSelectProps<T>) {
+  const { tr } = useLanguage();
+  const effectivePlaceholder = placeholder ?? tr('Pilih opsi...', 'Select option...');
+  const effectiveSearchPlaceholder = searchPlaceholder ?? tr('Cari...', 'Search...');
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
@@ -373,7 +377,7 @@ export function CustomSelect<T = string>({
                         type="button"
                         onClick={e => handleRemoveTag(opt.value, e)}
                         className="hover:bg-black/25 rounded-full w-4 h-4 flex items-center justify-center text-[10px] leading-none transition-colors cursor-pointer"
-                        title="Remove"
+                        title={tr('Hapus', 'Remove')}
                       >
                         ✕
                       </button>
@@ -382,13 +386,13 @@ export function CustomSelect<T = string>({
                 ))}
                 {selectedOptions.length > maxTagsShown && (
                   <span className="px-2 py-0.5 rounded-lg bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 font-bold text-xs">
-                    +{selectedOptions.length - maxTagsShown} more
+                    +{selectedOptions.length - maxTagsShown} {tr('lainnya', 'more')}
                   </span>
                 )}
               </div>
             ) : (
               <span className="text-gray-400 dark:text-gray-500 truncate font-normal">
-                {placeholder}
+                {effectivePlaceholder}
               </span>
             )
           ) : singleSelectedOption ? (
@@ -440,7 +444,7 @@ export function CustomSelect<T = string>({
             </div>
           ) : (
             <span className="text-gray-400 dark:text-gray-500 truncate font-normal">
-              {placeholder}
+              {effectivePlaceholder}
             </span>
           )}
         </div>
@@ -452,7 +456,7 @@ export function CustomSelect<T = string>({
               type="button"
               onClick={handleClear}
               className="p-1 hover:text-gray-700 dark:hover:text-white rounded-md transition-colors text-xs cursor-pointer"
-              title="Clear all selections"
+              title={tr('Hapus semua pilihan', 'Clear all selections')}
             >
               ✕
             </button>
@@ -487,7 +491,7 @@ export function CustomSelect<T = string>({
                 <input
                   ref={searchInputRef}
                   type="text"
-                  placeholder={searchPlaceholder}
+                  placeholder={effectiveSearchPlaceholder}
                   value={search}
                   onChange={e => {
                     setSearch(e.target.value);
@@ -512,7 +516,7 @@ export function CustomSelect<T = string>({
           {multiple && (
             <div className="flex items-center justify-between px-3 py-2 bg-gray-50/90 dark:bg-gray-800/60 border-b border-gray-100 dark:border-gray-800 text-[11px] font-semibold text-gray-500 dark:text-gray-400">
               <span>
-                {selectedValues.length} selected
+                {selectedValues.length} {tr('dipilih', 'selected')}
               </span>
               <div className="flex items-center gap-2">
                 <button
@@ -520,7 +524,7 @@ export function CustomSelect<T = string>({
                   onClick={handleSelectAll}
                   className="text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
                 >
-                  Select All
+                  {tr('Pilih Semua', 'Select All')}
                 </button>
                 <span>•</span>
                 <button
@@ -528,7 +532,7 @@ export function CustomSelect<T = string>({
                   onClick={handleDeselectAll}
                   className="text-gray-500 dark:text-gray-400 hover:underline cursor-pointer"
                 >
-                  Clear
+                  {tr('Hapus', 'Clear')}
                 </button>
               </div>
             </div>
@@ -542,7 +546,7 @@ export function CustomSelect<T = string>({
             {filteredOptions.length === 0 ? (
               <div className="py-6 px-4 text-center text-xs text-gray-400 dark:text-gray-500">
                 <span className="text-xl block mb-1">🔍</span>
-                No matching options found
+                {tr('Tidak ada opsi yang cocok', 'No matching options found')}
               </div>
             ) : (
               filteredOptions.map((opt, index) => {

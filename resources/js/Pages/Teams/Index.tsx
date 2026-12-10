@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { router } from '@inertiajs/react';
 import AppLayout from '../../layout/AppLayout';
+import { useLanguage } from '../../context/LanguageContext';
 
 interface Team {
     team_id: string;
@@ -18,6 +19,7 @@ export default function TeamsIndex({
     teams: Team[];
     players: { player_id: string; player_name: string; player_level: number }[];
 }) {
+    const { tr } = useLanguage();
     const [createModal, setCreateModal] = useState(false);
     const [teamName, setTeamName] = useState('');
     const [teamTier, setTeamTier] = useState('A');
@@ -46,27 +48,27 @@ export default function TeamsIndex({
     };
 
     const handleDeleteTeam = (teamId: string, name: string) => {
-        if (!confirm(`Delete team "${name}"?`)) return;
+        if (!confirm(tr(`Hapus tim "${name}"?`, `Delete team "${name}"?`))) return;
         router.delete(`/teams/${teamId}`, { preserveScroll: true });
     };
 
     return (
-        <AppLayout title="Clan Teams">
+        <AppLayout title={tr('Tim Clan', 'Clan Teams')}>
             <div className="space-y-6">
                 <div className="flex items-center justify-between">
                     <div>
-                        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Clan Squads & Teams</h1>
-                        <p className="text-sm text-gray-500 dark:text-gray-400">Organize players into competitive war squads</p>
+                        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">{tr('Squad & Tim Clan', 'Clan Squads & Teams')}</h1>
+                        <p className="text-sm text-gray-500 dark:text-gray-400">{tr('Kelola player ke dalam squad kompetitif Clan War', 'Organize players into competitive war squads')}</p>
                     </div>
                     <button onClick={() => setCreateModal(true)} className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium">
-                        + Create Team
+                        + {tr('Buat Tim', 'Create Team')}
                     </button>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                     {teams.length === 0 ? (
                         <div className="md:col-span-2 p-12 text-center rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-gray-400">
-                            No clan teams created yet.
+                            {tr('Belum ada tim clan dibuat.', 'No clan teams created yet.')}
                         </div>
                     ) : (
                         teams.map((t) => (
@@ -82,7 +84,7 @@ export default function TeamsIndex({
                                         {t.description && <p className="text-xs text-gray-500 mt-1">{t.description}</p>}
                                     </div>
                                     <button onClick={() => handleDeleteTeam(t.team_id, t.team_name)} className="text-xs text-error-500 hover:underline">
-                                        Delete
+                                        {tr('Hapus', 'Delete')}
                                     </button>
                                 </div>
 
@@ -91,7 +93,7 @@ export default function TeamsIndex({
                                         Roster ({t.members.length} / {t.max_members})
                                     </p>
                                     {t.members.length === 0 ? (
-                                        <p className="text-xs text-gray-400 italic">No members assigned yet.</p>
+                                        <p className="text-xs text-gray-400 italic">{tr('Belum ada anggota yang ditugaskan.', 'No members assigned yet.')}</p>
                                     ) : (
                                         t.members.map((m) => (
                                             <div key={m.id} className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-gray-50 dark:bg-gray-800/60 text-xs">
@@ -99,7 +101,7 @@ export default function TeamsIndex({
                                                     {m.player_name} <span className="text-gray-400">(Lv.{m.player_level})</span>
                                                 </span>
                                                 <button onClick={() => handleRemoveMember(t.team_id, m.player_id)} className="text-error-500 hover:underline">
-                                                    Remove
+                                                    {tr('Keluarkan', 'Remove')}
                                                 </button>
                                             </div>
                                         ))
@@ -114,7 +116,7 @@ export default function TeamsIndex({
                                     }}
                                     className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs"
                                 >
-                                    <option value="">+ Add Player to {t.team_name}...</option>
+                                    <option value="">+ {tr(`Tambahkan Player ke ${t.team_name}...`, `Add Player to ${t.team_name}...`)}</option>
                                     {players
                                         .filter((p) => !t.members.some((m) => m.player_id === p.player_id))
                                         .map((p) => (
@@ -136,11 +138,11 @@ export default function TeamsIndex({
                         onClick={(e) => e.stopPropagation()}
                         className="w-full max-w-md rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 space-y-4"
                     >
-                        <h3 className="text-lg font-bold text-gray-900 dark:text-white">Create Clan Team</h3>
+                        <h3 className="text-lg font-bold text-gray-900 dark:text-white">{tr('Buat Tim Clan', 'Create Clan Team')}</h3>
                         <input
                             type="text"
                             required
-                            placeholder="Team Name (e.g. ARIES Alpha)"
+                            placeholder={tr('Nama Tim (mis. ARIES Alpha)', 'Team Name (e.g. ARIES Alpha)')}
                             value={teamName}
                             onChange={(e) => setTeamName(e.target.value)}
                             className="w-full px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
@@ -162,14 +164,14 @@ export default function TeamsIndex({
                         </div>
                         <textarea
                             rows={2}
-                            placeholder="Description (optional)"
+                            placeholder={tr('Deskripsi (opsional)', 'Description (optional)')}
                             value={description}
                             onChange={(e) => setDescription(e.target.value)}
                             className="w-full px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
                         />
                         <div className="flex justify-end gap-2">
-                            <button type="button" onClick={() => setCreateModal(false)} className="px-4 py-2 rounded-lg border text-sm">Cancel</button>
-                            <button type="submit" className="px-4 py-2 rounded-lg bg-brand-500 text-white text-sm font-semibold">Create</button>
+                            <button type="button" onClick={() => setCreateModal(false)} className="px-4 py-2 rounded-lg border text-sm">{tr('Batal', 'Cancel')}</button>
+                            <button type="submit" className="px-4 py-2 rounded-lg bg-brand-500 text-white text-sm font-semibold">{tr('Buat', 'Create')}</button>
                         </div>
                     </form>
                 </div>

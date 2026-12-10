@@ -3,6 +3,7 @@ import { Head, router } from '@inertiajs/react';
 import AppLayout from '../../layout/AppLayout';
 import DataTable, { DataTableColumn } from '../../components/ui/table/DataTable';
 import CustomSelect, { CustomSelectOption } from '../../components/ui/select/CustomSelect';
+import { useLanguage } from '../../context/LanguageContext';
 
 interface DiscordRole {
     id: string;
@@ -45,6 +46,7 @@ export default function DiscordMembersPage({
     clanMemberDiscordIds,
     discordError,
 }: Props) {
+    const { tr } = useLanguage();
     const isLoadingMembers = members === undefined;
     const memberList = members ?? [];
     const [showBots, setShowBots] = useState(false);
@@ -137,7 +139,7 @@ export default function DiscordMembersPage({
     };
 
     const handleKick = (m: DiscordMember) => {
-        if (!confirm(`Kick ${m.displayName} dari server Discord?`)) return;
+        if (!confirm(tr(`Kick ${m.displayName} dari server Discord?`, `Kick ${m.displayName} from the Discord server?`))) return;
         router.post(
             `/discord/members/${m.id}/kick`,
             { reason: 'Kicked via Admin Panel', ...(activeGuildId ? { guild_id: activeGuildId } : {}) },
@@ -146,7 +148,7 @@ export default function DiscordMembersPage({
     };
 
     const handleBan = (m: DiscordMember) => {
-        if (!confirm(`BAN PERMANEN ${m.displayName} dari server Discord?`)) return;
+        if (!confirm(tr(`BAN PERMANEN ${m.displayName} dari server Discord?`, `PERMANENTLY BAN ${m.displayName} from the Discord server?`))) return;
         router.post(
             `/discord/members/${m.id}/ban`,
             { reason: 'Banned via Admin Panel', ...(activeGuildId ? { guild_id: activeGuildId } : {}) },
@@ -157,7 +159,7 @@ export default function DiscordMembersPage({
     const columns: DataTableColumn<DiscordMember>[] = [
         {
             key: 'displayName',
-            header: 'Discord Member',
+            header: tr('Member Discord', 'Discord Member'),
             sortable: true,
             sortValue: (m) => m.displayName.toLowerCase(),
             render: (m) => (
@@ -195,16 +197,16 @@ export default function DiscordMembersPage({
                 <div className="flex flex-col gap-1 items-start">
                     {clanSet.has(m.id) ? (
                         <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-success-500/15 text-success-600 dark:text-success-400">
-                            ✓ Clan Member
+                            ✓ {tr('Anggota Clan', 'Clan Member')}
                         </span>
                     ) : (
                         <span className="px-2 py-0.5 rounded-md text-xs font-medium bg-gray-100 dark:bg-gray-800 text-gray-500">
-                            Server Guest
+                            {tr('Tamu Server', 'Server Guest')}
                         </span>
                     )}
                     {m.timedOutUntil && (
                         <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-400">
-                            ⏱ Timed Out
+                            ⏱ {tr('Di-Timeout', 'Timed Out')}
                         </span>
                     )}
                 </div>
@@ -212,7 +214,7 @@ export default function DiscordMembersPage({
         },
         {
             key: 'roles',
-            header: 'Discord Roles',
+            header: tr('Role Discord', 'Discord Roles'),
             render: (m) => (
                 <div className="flex flex-wrap items-center gap-1.5">
                     {m.roles.map((r) => (
@@ -227,7 +229,7 @@ export default function DiscordMembersPage({
                                     type="button"
                                     onClick={() => handleRemoveRole(m.id, r.id)}
                                     className="hover:bg-black/20 rounded px-0.5 text-[10px]"
-                                    title="Hapus role"
+                                    title={tr('Hapus role', 'Remove role')}
                                 >
                                     ✕
                                 </button>
@@ -258,7 +260,7 @@ export default function DiscordMembersPage({
         },
         {
             key: 'moderation',
-            header: 'Moderation',
+            header: tr('Moderasi', 'Moderation'),
             align: 'right',
             render: (m) =>
                 !m.isBot ? (
@@ -310,19 +312,22 @@ export default function DiscordMembersPage({
     ];
 
     return (
-        <AppLayout title="Discord Members">
-            <Head title="Discord Members & Moderation" />
+        <AppLayout title={tr('Member Discord', 'Discord Members')}>
+            <Head title={tr('Member Discord & Moderasi', 'Discord Members & Moderation')} />
 
             <div className="space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                     <div>
                         <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
-                            Discord Members &amp; Moderation
+                            {tr('Member Discord & Moderasi', 'Discord Members & Moderation')}
                         </h1>
                         <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
                             {isLoadingMembers
-                                ? 'Memuat daftar member server Discord...'
-                                : `${visibleMembers.length} member server • Kelola role Discord, nickname, timeout, kick & ban langsung dari Laravel.`}
+                                ? tr('Memuat daftar member server Discord...', 'Loading Discord server members...')
+                                : tr(
+                                      `${visibleMembers.length} member server • Kelola role Discord, nickname, timeout, kick & ban langsung dari Laravel.`,
+                                      `${visibleMembers.length} server member(s) • Manage Discord roles, nicknames, timeouts, kicks & bans directly from Laravel.`
+                                  )}
                         </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -332,14 +337,14 @@ export default function DiscordMembersPage({
                             disabled={syncing}
                             className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold disabled:opacity-50"
                         >
-                            {syncing ? '⏳ Syncing...' : '🔄 Sync Server'}
+                            {syncing ? `⏳ ${tr('Menyinkronkan...', 'Syncing...')}` : `🔄 ${tr('Sync Server', 'Sync Server')}`}
                         </button>
                     </div>
                 </div>
 
                 {discordError && (
                     <div className="p-4 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-800 dark:text-amber-300">
-                        <strong>Info Discord API:</strong> {discordError}
+                        <strong>{tr('Info Discord API:', 'Discord API Info:')}</strong> {discordError}
                     </div>
                 )}
 
@@ -355,11 +360,11 @@ export default function DiscordMembersPage({
                     resizableHeight={true}
                     defaultHeight={520}
                     storageKey="dt_discord_members_height"
-                    searchPlaceholder="Cari member, username, role, atau Discord ID..."
+                    searchPlaceholder={tr('Cari member, username, role, atau Discord ID...', 'Search member, username, role, or Discord ID...')}
                     searchableText={(m) =>
                         `${m.displayName} ${m.username} ${m.id} ${m.roles.map((r) => r.name).join(' ')}`
                     }
-                    emptyMessage="Belum ada member server ditemukan."
+                    emptyMessage={tr('Belum ada member server ditemukan.', 'No server members found.')}
                     toolbarLeft={
                         <>
                             {servers.length > 0 && (
@@ -368,7 +373,7 @@ export default function DiscordMembersPage({
                                         options={serverOptions}
                                         value={activeGuildId || servers[0]?.id || ''}
                                         onChange={(val: string) => selectServer(val)}
-                                        placeholder="Pilih Server Discord..."
+                                        placeholder={tr('Pilih Server Discord...', 'Select Discord Server...')}
                                         size="sm"
                                         searchable={servers.length > 4}
                                     />
@@ -393,13 +398,13 @@ export default function DiscordMembersPage({
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
                     <div className="w-full max-w-md rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 shadow-xl">
                         <h2 className="text-lg font-bold text-gray-900 dark:text-white">
-                            Edit Nickname: @{nickModal.username}
+                            {tr('Edit Nickname', 'Edit Nickname')}: @{nickModal.username}
                         </h2>
                         <form onSubmit={handleSaveNickname} className="space-y-4 mt-4">
                             <input
                                 type="text"
                                 maxLength={32}
-                                placeholder="Kosongkan untuk reset nickname"
+                                placeholder={tr('Kosongkan untuk reset nickname', 'Leave blank to reset nickname')}
                                 value={nickname}
                                 onChange={(e) => setNickname(e.target.value)}
                                 className="w-full px-3.5 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
@@ -410,13 +415,13 @@ export default function DiscordMembersPage({
                                     onClick={() => setNickModal(null)}
                                     className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-semibold text-gray-600 dark:text-gray-300"
                                 >
-                                    Batal
+                                    {tr('Batal', 'Cancel')}
                                 </button>
                                 <button
                                     type="submit"
                                     className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold"
                                 >
-                                    Simpan
+                                    {tr('Simpan', 'Save')}
                                 </button>
                             </div>
                         </form>

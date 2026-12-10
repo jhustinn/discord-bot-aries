@@ -277,7 +277,15 @@ export default function RolesIndex({
     };
 
     const deleteRole = (role: RbacRole) => {
-        if (!confirm(`Delete role "${role.role_name}" (and linked Discord role)?`)) return;
+        if (
+            !confirm(
+                tr(
+                    `Hapus role "${role.role_name}" (beserta role Discord yang terhubung)?`,
+                    `Delete role "${role.role_name}" (and linked Discord role)?`
+                )
+            )
+        )
+            return;
         router.delete(`/roles/${role.role_id}`, { preserveScroll: true });
     };
 
@@ -316,7 +324,15 @@ export default function RolesIndex({
     };
 
     const handleRevoke = (assignmentId: string) => {
-        if (!confirm('Revoke this role from user and Discord?')) return;
+        if (
+            !confirm(
+                tr(
+                    'Cabut role ini dari member & Discord?',
+                    'Revoke this role from user and Discord?'
+                )
+            )
+        )
+            return;
         router.delete(`/roles/user-assignments/${assignmentId}`, { preserveScroll: true });
     };
 
@@ -327,7 +343,7 @@ export default function RolesIndex({
     );
 
     return (
-        <AppLayout title="RBAC & Roles">
+        <AppLayout title={tr('Role & Hak Akses', 'Roles & Permissions')}>
             <div className="space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                     <div>
@@ -472,7 +488,7 @@ export default function RolesIndex({
                                     : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
                             }`}
                         >
-                            🛡️ {tr('Roles & Permissions', 'Roles & Permissions')} ({roles.length})
+                            🛡️ {tr('Role & Hak Akses', 'Roles & Permissions')} ({roles.length})
                         </button>
                         <button
                             type="button"
@@ -491,7 +507,11 @@ export default function RolesIndex({
                         type="text"
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
-                        placeholder={activeTab === 'roles' ? 'Search roles...' : 'Search members...'}
+                        placeholder={
+                            activeTab === 'roles'
+                                ? tr('Cari role...', 'Search roles...')
+                                : tr('Cari member...', 'Search members...')
+                        }
                         className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white w-full sm:w-64"
                     />
                 </div>
@@ -518,7 +538,7 @@ export default function RolesIndex({
                                                     {role.role_name}
                                                     {role.is_system && (
                                                         <span className="px-1.5 py-0.5 text-[10px] rounded bg-gray-100 dark:bg-gray-800 text-gray-500 uppercase">
-                                                            System
+                                                            {tr('Sistem', 'System')}
                                                         </span>
                                                     )}
                                                 </h3>
@@ -539,18 +559,18 @@ export default function RolesIndex({
 
                                     <div className="flex flex-wrap gap-2 mt-4 text-xs">
                                         <span className="px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 font-medium">
-                                            🔑 {role.permissions_count} Perms
+                                            🔑 {role.permissions_count} {tr('Izin', 'Perms')}
                                         </span>
                                         <span className="px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 font-medium">
-                                            👥 {role.members_count} Members
+                                            👥 {role.members_count} {tr('Member', 'Members')}
                                         </span>
                                         {role.discord_role_id ? (
                                             <span className="px-2.5 py-1 rounded-lg bg-[#5865F2]/15 text-[#5865F2] font-medium">
-                                                ✓ Discord Linked
+                                                ✓ {tr('Terhubung Discord', 'Discord Linked')}
                                             </span>
                                         ) : (
                                             <span className="px-2.5 py-1 rounded-lg bg-warning-50 text-warning-600 dark:bg-warning-500/15 font-medium">
-                                                Unlinked
+                                                {tr('Belum Terhubung', 'Unlinked')}
                                             </span>
                                         )}
                                     </div>
@@ -561,13 +581,13 @@ export default function RolesIndex({
                                         onClick={() => openPermissions(role)}
                                         className="flex-1 py-2 rounded-lg bg-brand-50 dark:bg-brand-500/15 text-brand-600 dark:text-brand-400 text-xs font-semibold hover:bg-brand-100"
                                     >
-                                        Permissions Matrix
+                                        {tr('Matriks Hak Akses', 'Permissions Matrix')}
                                     </button>
                                     <button
                                         onClick={() => openEditRole(role)}
                                         className="px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800"
                                     >
-                                        Edit
+                                        {tr('Ubah', 'Edit')}
                                     </button>
                                     {!role.is_system && (
                                         <button
@@ -596,11 +616,14 @@ export default function RolesIndex({
                         searchableText={(gm) =>
                             `${gm.displayName} ${gm.username} ${gm.user_id} ${gm.assignments.map((a) => a.role?.role_name || '').join(' ')}`
                         }
-                        emptyMessage='No member role assignments yet. Click "+ Assign Multi-Role" or "Sync Discord Roles".'
+                        emptyMessage={tr(
+                            'Belum ada assignment role member. Klik "+ Assign Multi-Role" atau "Sync Discord Roles".',
+                            'No member role assignments yet. Click "+ Assign Multi-Role" or "Sync Discord Roles".'
+                        )}
                         columns={[
                             {
                                 key: 'member',
-                                header: 'Member',
+                                header: tr('Member', 'Member'),
                                 sortable: true,
                                 sortValue: (gm) => gm.displayName.toLowerCase(),
                                 render: (gm) => (
@@ -621,7 +644,7 @@ export default function RolesIndex({
                             },
                             {
                                 key: 'roles',
-                                header: 'Assigned Roles (Multi-Role)',
+                                header: tr('Role Terpasang (Multi-Role)', 'Assigned Roles (Multi-Role)'),
                                 render: (gm) => (
                                     <div className="flex flex-wrap gap-1.5">
                                         {gm.assignments.map((a) => (
@@ -635,12 +658,12 @@ export default function RolesIndex({
                                                 }}
                                             >
                                                 <span>{a.role?.icon || '🛡️'}</span>
-                                                <span>{a.role?.role_name || 'Unknown'}</span>
+                                                <span>{a.role?.role_name || tr('Tidak diketahui', 'Unknown')}</span>
                                                 <button
                                                     type="button"
                                                     onClick={() => handleRevoke(a.id)}
                                                     className="ml-0.5 hover:opacity-70"
-                                                    title="Revoke role"
+                                                    title={tr('Cabut role', 'Revoke role')}
                                                 >
                                                     ✕
                                                 </button>
@@ -651,7 +674,7 @@ export default function RolesIndex({
                             },
                             {
                                 key: 'action',
-                                header: 'Quick Action',
+                                header: tr('Aksi Cepat', 'Quick Action'),
                                 align: 'right',
                                 render: (gm) => (
                                     <button
@@ -663,7 +686,7 @@ export default function RolesIndex({
                                         }}
                                         className="px-3 py-1.5 rounded-lg bg-brand-50 dark:bg-brand-500/15 text-brand-600 dark:text-brand-400 text-xs font-semibold hover:bg-brand-100"
                                     >
-                                        + Add Roles
+                                        + {tr('Tambah Role', 'Add Roles')}
                                     </button>
                                 ),
                             },
@@ -681,11 +704,15 @@ export default function RolesIndex({
                         className="w-full max-w-lg rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 space-y-4 overflow-visible"
                     >
                         <h3 className="text-lg font-bold text-gray-900 dark:text-white">
-                            {editingRole ? `Edit Role: ${editingRole.role_name}` : 'Create Unified Role'}
+                            {editingRole
+                                ? `${tr('Edit Role', 'Edit Role')}: ${editingRole.role_name}`
+                                : tr('Buat Role Terpadu', 'Create Unified Role')}
                         </h3>
 
                         <div>
-                            <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Role Name</label>
+                            <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+                                {tr('Nama Role', 'Role Name')}
+                            </label>
                             <input
                                 type="text"
                                 required
@@ -696,7 +723,9 @@ export default function RolesIndex({
                         </div>
 
                         <div>
-                            <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Description</label>
+                            <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+                                {tr('Deskripsi', 'Description')}
+                            </label>
                             <textarea
                                 rows={2}
                                 value={roleDesc}
@@ -706,7 +735,9 @@ export default function RolesIndex({
                         </div>
 
                         <div>
-                            <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Color</label>
+                            <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+                                {tr('Warna', 'Color')}
+                            </label>
                             <div className="flex flex-wrap gap-2">
                                 {COLOR_PALETTE.map((c) => (
                                     <button
@@ -721,7 +752,9 @@ export default function RolesIndex({
                         </div>
 
                         <div>
-                            <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Icon</label>
+                            <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+                                {tr('Ikon', 'Icon')}
+                            </label>
                             <div className="flex flex-wrap gap-1.5">
                                 {ICON_PRESETS.map((ic) => (
                                     <button
@@ -742,14 +775,19 @@ export default function RolesIndex({
 
                         <div>
                             <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
-                                Link Existing Discord Role (leave empty to auto-create in Discord)
+                                {tr(
+                                    'Hubungkan ke Role Discord yang Ada (kosongkan untuk otomatis buat baru di Discord)',
+                                    'Link Existing Discord Role (leave empty to auto-create in Discord)'
+                                )}
                             </label>
                             <select
                                 value={roleDiscordId}
                                 onChange={(e) => setRoleDiscordId(e.target.value)}
                                 className="w-full px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                             >
-                                <option value="">— Auto-Create New Discord Role —</option>
+                                <option value="">
+                                    {tr('— Otomatis Buat Role Discord Baru —', '— Auto-Create New Discord Role —')}
+                                </option>
                                 {discordRoles.map((dr) => (
                                     <option key={dr.id} value={dr.id}>
                                         @{dr.name}
@@ -760,10 +798,10 @@ export default function RolesIndex({
 
                         <div className="flex justify-end gap-2 pt-2">
                             <button type="button" onClick={() => setRoleModal(false)} className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 text-sm">
-                                Cancel
+                                {tr('Batal', 'Cancel')}
                             </button>
                             <button type="submit" className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold">
-                                Save Role
+                                {tr('Simpan Role', 'Save Role')}
                             </button>
                         </div>
                     </form>
@@ -779,7 +817,7 @@ export default function RolesIndex({
                     >
                         <div className="flex items-center justify-between pb-4 border-b border-gray-100 dark:border-gray-800">
                             <h3 className="text-lg font-bold text-gray-900 dark:text-white">
-                                {permModalRole.icon} Permissions Matrix — {permModalRole.role_name}
+                                {permModalRole.icon} {tr('Matriks Hak Akses', 'Permissions Matrix')} — {permModalRole.role_name}
                             </h3>
                             <button onClick={() => setPermModalRole(null)} className="text-gray-400">✕</button>
                         </div>
@@ -802,7 +840,7 @@ export default function RolesIndex({
                                             }}
                                             className="text-xs text-brand-500 hover:underline"
                                         >
-                                            Toggle All
+                                            {tr('Pilih / Hapus Semua', 'Toggle All')}
                                         </button>
                                     </div>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -843,10 +881,10 @@ export default function RolesIndex({
 
                         <div className="flex justify-end gap-2 pt-4 border-t border-gray-100 dark:border-gray-800">
                             <button onClick={() => setPermModalRole(null)} className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 text-sm">
-                                Cancel
+                                {tr('Batal', 'Cancel')}
                             </button>
                             <button onClick={savePermissions} className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold">
-                                Save Permissions ({selectedPerms.length})
+                                {tr(`Simpan Hak Akses (${selectedPerms.length})`, `Save Permissions (${selectedPerms.length})`)}
                             </button>
                         </div>
                     </div>
@@ -862,32 +900,34 @@ export default function RolesIndex({
                         className="w-full max-w-lg rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 space-y-5 overflow-visible"
                     >
                         <div className="flex items-center justify-between">
-                            <h3 className="text-lg font-bold text-gray-900 dark:text-white">Assign Multi-Role to Member</h3>
+                            <h3 className="text-lg font-bold text-gray-900 dark:text-white">
+                                {tr('Assign Multi-Role ke Member', 'Assign Multi-Role to Member')}
+                            </h3>
                             <button type="button" onClick={() => setAssignModal(false)} className="text-gray-400">✕</button>
                         </div>
 
                         <div>
                             <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1.5">
-                                Select Discord Member
+                                {tr('Pilih Member Discord', 'Select Discord Member')}
                             </label>
                             <CustomSelect
                                 options={memberOptions}
                                 value={assignUserId}
                                 onChange={(val) => setAssignUserId(val as string)}
-                                placeholder="Choose a Discord server member..."
+                                placeholder={tr('Pilih member server Discord...', 'Choose a Discord server member...')}
                                 searchable
                             />
                         </div>
 
                         <div>
                             <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1.5">
-                                Select Roles (Multiple Allowed • Syncs to Discord)
+                                {tr('Pilih Role (Bisa Lebih dari 1 • Sinkron ke Discord)', 'Select Roles (Multiple Allowed • Syncs to Discord)')}
                             </label>
                             <CustomSelect
                                 options={roleOptions}
                                 value={assignRoleIds}
                                 onChange={(val) => setAssignRoleIds(val as string[])}
-                                placeholder="Select one or more roles..."
+                                placeholder={tr('Pilih satu atau lebih role...', 'Select one or more roles...')}
                                 multiple
                                 searchable
                                 placement="top"
@@ -896,14 +936,14 @@ export default function RolesIndex({
 
                         <div className="flex justify-end gap-2 pt-2">
                             <button type="button" onClick={() => setAssignModal(false)} className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 text-sm">
-                                Cancel
+                                {tr('Batal', 'Cancel')}
                             </button>
                             <button
                                 type="submit"
                                 disabled={!assignUserId || assignRoleIds.length === 0}
                                 className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-white text-sm font-semibold"
                             >
-                                Assign {assignRoleIds.length} Role(s)
+                                {tr(`Assign ${assignRoleIds.length} Role`, `Assign ${assignRoleIds.length} Role(s)`)}
                             </button>
                         </div>
                     </form>

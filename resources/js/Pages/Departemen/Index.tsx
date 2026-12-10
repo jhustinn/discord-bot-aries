@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Head, router, useForm } from '@inertiajs/react';
 import AppLayout from '../../layout/AppLayout';
+import { useLanguage } from '../../context/LanguageContext';
 
 interface DepartemenItem {
     global_departemen_id: string;
@@ -28,6 +29,7 @@ interface Props {
 }
 
 export default function DepartemenIndex({ departemens, activeDepartemenId }: Props) {
+    const { tr } = useLanguage();
     const [showCreate, setShowCreate] = useState(false);
     const [editing, setEditing] = useState<DepartemenItem | null>(null);
 
@@ -81,24 +83,27 @@ export default function DepartemenIndex({ departemens, activeDepartemenId }: Pro
     };
 
     const handleDelete = (dep: DepartemenItem) => {
-        if (!confirm(`Hapus client "${dep.name}" (${dep.code}) beserta seluruh data master-nya?`)) return;
+        if (!confirm(tr(`Hapus client "${dep.name}" (${dep.code}) beserta seluruh data master-nya?`, `Delete client "${dep.name}" (${dep.code}) and all its master data?`))) return;
         router.delete(`/departemen/${dep.global_departemen_id}`, { preserveScroll: true });
     };
 
     const activeDep = departemens.find((d) => d.global_departemen_id === activeDepartemenId);
 
     return (
-        <AppLayout>
-            <Head title="Clients / Departemen" />
+        <AppLayout title={tr('Client / Departemen', 'Clients / Departments')}>
+            <Head title={tr('Client / Departemen', 'Clients / Departments')} />
 
             <div className="space-y-6">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                     <div>
                         <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
-                            Clients &amp; Departemen (`global.global_departemen`)
+                            {tr('Client & Departemen', 'Clients & Departments')} (`global.global_departemen`)
                         </h1>
                         <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                            Kelola multi-client / departemen. Semua data master (Ships, Roles, Permissions, Ranks, Seasons, Teams, Bot Config) terisolasi per{' '}
+                            {tr(
+                                'Kelola multi-client / departemen. Semua data master (Ships, Roles, Permissions, Ranks, Seasons, Teams, Bot Config) terisolasi per ',
+                                'Manage multi-client departments. All master data (Ships, Roles, Permissions, Ranks, Seasons, Teams, Bot Config) is isolated per '
+                            )}
                             <code className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-xs">global_departemen_id</code>.
                         </p>
                     </div>
@@ -106,14 +111,14 @@ export default function DepartemenIndex({ departemens, activeDepartemenId }: Pro
                         onClick={() => setShowCreate(true)}
                         className="px-4 py-2.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold shadow-sm transition-colors"
                     >
-                        + Tambah Client
+                        + {tr('Tambah Client', 'Add Client')}
                     </button>
                 </div>
 
                 {/* Summary Strip */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div className="p-5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
-                        <p className="text-xs font-medium uppercase tracking-wider text-gray-400">Client Aktif</p>
+                        <p className="text-xs font-medium uppercase tracking-wider text-gray-400">{tr('Client Aktif', 'Active Client')}</p>
                         <p className="text-xl font-bold text-brand-500 mt-1">
                             {activeDep ? `${activeDep.name} (${activeDep.code})` : '—'}
                         </p>
@@ -122,17 +127,17 @@ export default function DepartemenIndex({ departemens, activeDepartemenId }: Pro
                         </p>
                     </div>
                     <div className="p-5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
-                        <p className="text-xs font-medium uppercase tracking-wider text-gray-400">Total Clients</p>
+                        <p className="text-xs font-medium uppercase tracking-wider text-gray-400">{tr('Total Client', 'Total Clients')}</p>
                         <p className="text-2xl font-bold text-gray-900 dark:text-white mt-1">{departemens.length}</p>
                         <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                            {departemens.filter((d) => d.is_active).length} aktif
+                            {departemens.filter((d) => d.is_active).length} {tr('aktif', 'active')}
                         </p>
                     </div>
                     <div className="p-5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
-                        <p className="text-xs font-medium uppercase tracking-wider text-gray-400">Isolasi Data Master</p>
-                        <p className="text-lg font-bold text-success-600 dark:text-success-400 mt-1">Scoped by ID Dep</p>
+                        <p className="text-xs font-medium uppercase tracking-wider text-gray-400">{tr('Isolasi Data Master', 'Master Data Isolation')}</p>
+                        <p className="text-lg font-bold text-success-600 dark:text-success-400 mt-1">{tr('Terisolasi per ID Dep', 'Scoped by Dept ID')}</p>
                         <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                            7 Schema PostgreSQL • Auto-Filter Eloquent
+                            {tr('7 Schema PostgreSQL • Auto-Filter Eloquent', '7 PostgreSQL Schemas • Eloquent Auto-Scope')}
                         </p>
                     </div>
                 </div>
@@ -211,11 +216,11 @@ export default function DepartemenIndex({ departemens, activeDepartemenId }: Pro
                                                 onClick={() => handleSwitch(dep.global_departemen_id)}
                                                 className="px-3.5 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition-colors"
                                             >
-                                                Masuk ke Client Ini
+                                                {tr('Masuk ke Client Ini', 'Switch to This Client')}
                                             </button>
                                         ) : (
                                             <span className="text-xs font-medium text-success-600 dark:text-success-400">
-                                                Sedang aktif digunakan
+                                                {tr('Sedang aktif digunakan', 'Currently active')}
                                             </span>
                                         )}
                                     </div>
@@ -231,7 +236,7 @@ export default function DepartemenIndex({ departemens, activeDepartemenId }: Pro
                                                 onClick={() => handleDelete(dep)}
                                                 className="px-3 py-1.5 rounded-lg bg-error-500/10 hover:bg-error-500/20 text-error-600 dark:text-error-400 text-xs font-medium"
                                             >
-                                                Hapus
+                                                {tr('Hapus', 'Delete')}
                                             </button>
                                         )}
                                     </div>
@@ -246,12 +251,12 @@ export default function DepartemenIndex({ departemens, activeDepartemenId }: Pro
             {showCreate && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
                     <div className="w-full max-w-lg rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 shadow-xl">
-                        <h2 className="text-lg font-bold text-gray-900 dark:text-white">Tambah Client / Departemen Baru</h2>
+                        <h2 className="text-lg font-bold text-gray-900 dark:text-white">{tr('Tambah Client / Departemen Baru', 'Add New Client / Department')}</h2>
                         <form onSubmit={submitCreate} className="space-y-4 mt-4">
                             <div className="grid grid-cols-2 gap-3">
                                 <div>
                                     <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">
-                                        Kode Client *
+                                        {tr('Kode Client *', 'Client Code *')}
                                     </label>
                                     <input
                                         type="text"
@@ -280,7 +285,7 @@ export default function DepartemenIndex({ departemens, activeDepartemenId }: Pro
                             </div>
                             <div>
                                 <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">
-                                    Nama Client / Clan *
+                                    {tr('Nama Client / Clan *', 'Client / Clan Name *')}
                                 </label>
                                 <input
                                     type="text"
@@ -293,11 +298,11 @@ export default function DepartemenIndex({ departemens, activeDepartemenId }: Pro
                             </div>
                             <div>
                                 <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">
-                                    Deskripsi
+                                    {tr('Deskripsi', 'Description')}
                                 </label>
                                 <textarea
                                     rows={2}
-                                    placeholder="Keterangan singkat client..."
+                                    placeholder={tr('Keterangan singkat client...', 'Brief client description...')}
                                     value={createForm.data.description}
                                     onChange={(e) => createForm.setData('description', e.target.value)}
                                     className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
@@ -310,7 +315,7 @@ export default function DepartemenIndex({ departemens, activeDepartemenId }: Pro
                                     onChange={(e) => createForm.setData('clone_master_data', e.target.checked)}
                                     className="rounded border-gray-300 text-brand-500"
                                 />
-                                Clone data master awal (Ships, Permissions, Clan Ranks) dari default client (ARIES)
+                                {tr('Clone data master awal (Ships, Permissions, Clan Ranks) dari default client (ARIES)', 'Clone initial master data (Ships, Permissions, Clan Ranks) from default client (ARIES)')}
                             </label>
                             <div className="flex justify-end gap-2 pt-2">
                                 <button
@@ -318,14 +323,14 @@ export default function DepartemenIndex({ departemens, activeDepartemenId }: Pro
                                     onClick={() => setShowCreate(false)}
                                     className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-semibold text-gray-600 dark:text-gray-300"
                                 >
-                                    Batal
+                                    {tr('Batal', 'Cancel')}
                                 </button>
                                 <button
                                     type="submit"
                                     disabled={createForm.processing}
                                     className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold disabled:opacity-50"
                                 >
-                                    {createForm.processing ? 'Menyimpan...' : 'Simpan Client'}
+                                    {createForm.processing ? tr('Menyimpan...', 'Saving...') : tr('Simpan Client', 'Save Client')}
                                 </button>
                             </div>
                         </form>
@@ -338,12 +343,12 @@ export default function DepartemenIndex({ departemens, activeDepartemenId }: Pro
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
                     <div className="w-full max-w-lg rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 shadow-xl">
                         <h2 className="text-lg font-bold text-gray-900 dark:text-white">
-                            Edit Client ({editing.code})
+                            {tr('Edit Client', 'Edit Client')} ({editing.code})
                         </h2>
                         <form onSubmit={submitEdit} className="space-y-4 mt-4">
                             <div>
                                 <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">
-                                    Nama Client *
+                                    {tr('Nama Client *', 'Client Name *')}
                                 </label>
                                 <input
                                     type="text"
@@ -366,7 +371,7 @@ export default function DepartemenIndex({ departemens, activeDepartemenId }: Pro
                             </div>
                             <div>
                                 <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">
-                                    Deskripsi
+                                    {tr('Deskripsi', 'Description')}
                                 </label>
                                 <textarea
                                     rows={2}
@@ -383,7 +388,7 @@ export default function DepartemenIndex({ departemens, activeDepartemenId }: Pro
                                         onChange={(e) => editForm.setData('is_active', e.target.checked)}
                                         className="rounded border-gray-300 text-brand-500"
                                     />
-                                    Client Aktif
+                                    {tr('Client Aktif', 'Active Client')}
                                 </label>
                             )}
                             <div className="flex justify-end gap-2 pt-2">
@@ -392,14 +397,14 @@ export default function DepartemenIndex({ departemens, activeDepartemenId }: Pro
                                     onClick={() => setEditing(null)}
                                     className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-semibold text-gray-600 dark:text-gray-300"
                                 >
-                                    Batal
+                                    {tr('Batal', 'Cancel')}
                                 </button>
                                 <button
                                     type="submit"
                                     disabled={editForm.processing}
                                     className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold disabled:opacity-50"
                                 >
-                                    {editForm.processing ? 'Menyimpan...' : 'Update Client'}
+                                    {editForm.processing ? tr('Menyimpan...', 'Saving...') : tr('Perbarui Client', 'Update Client')}
                                 </button>
                             </div>
                         </form>

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { router } from '@inertiajs/react';
 import AppLayout from '../../layout/AppLayout';
 import DataTable from '../../components/ui/table/DataTable';
+import { useLanguage } from '../../context/LanguageContext';
 
 interface Ship {
     id: string;
@@ -22,6 +23,7 @@ interface ShipClassMeta {
 }
 
 export default function ShipsIndex({ ships, classes }: { ships: Ship[]; classes: ShipClassMeta[] }) {
+    const { tr } = useLanguage();
     const [activeClass, setActiveClass] = useState<string>('ALL');
     const [search, setSearch] = useState('');
     const [modalOpen, setModalOpen] = useState(false);
@@ -88,23 +90,26 @@ export default function ShipsIndex({ ships, classes }: { ships: Ship[]; classes:
     };
 
     const handleDelete = (id: string, name: string) => {
-        if (!confirm(`Delete ship "${name}"?`)) return;
+        if (!confirm(tr(`Hapus kapal "${name}"?`, `Delete ship "${name}"?`))) return;
         router.delete(`/ships/${id}`, { preserveScroll: true });
     };
 
     return (
-        <AppLayout title="Master Ships">
+        <AppLayout title={tr('Master Kapal', 'Master Ships')}>
             <div className="space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                     <div>
-                        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Master Ships Catalog</h1>
+                        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">{tr('Katalog Master Kapal', 'Master Ships Catalog')}</h1>
                         <p className="text-sm text-gray-500 dark:text-gray-400">
-                            {ships.length} Modern Warships vessels used for OCR scoreboard recognition & records
+                            {tr(
+                                `${ships.length} kapal Modern Warships untuk pengenalan OCR scoreboard & rekor damage`,
+                                `${ships.length} Modern Warships vessels used for OCR scoreboard recognition & records`
+                            )}
                         </p>
                     </div>
                     <div className="flex items-center gap-2">
                         <button type="button" onClick={openCreate} className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium">
-                            + Add Ship
+                            + {tr('Tambah Kapal', 'Add Ship')}
                         </button>
                     </div>
                 </div>
@@ -120,7 +125,7 @@ export default function ShipsIndex({ ships, classes }: { ships: Ship[]; classes:
                                 : 'bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300'
                         }`}
                     >
-                        All ({ships.length})
+                        {tr('Semua', 'All')} ({ships.length})
                     </button>
                     {classes.map((c) => (
                         <button
@@ -145,19 +150,19 @@ export default function ShipsIndex({ ships, classes }: { ships: Ship[]; classes:
                     perPageOptions={[10, 25, 50, 100]}
                     searchValue={search}
                     onSearchChange={setSearch}
-                    searchPlaceholder="Search ship name, country, category..."
+                    searchPlaceholder={tr('Cari nama kapal, negara, kategori...', 'Search ship name, country, category...')}
                     searchableText={(s) => `${s.name} ${s.class} ${s.category} ${s.country || ''} ${(s.aliases || []).join(' ')}`}
-                    emptyMessage="No ships found."
+                    emptyMessage={tr('Tidak ada kapal ditemukan.', 'No ships found.')}
                     columns={[
                         {
                             key: 'name',
-                            header: 'Ship Name',
+                            header: tr('Nama Kapal', 'Ship Name'),
                             sortable: true,
                             render: (s) => <span className="font-semibold text-gray-900 dark:text-white">{s.name}</span>,
                         },
                         {
                             key: 'class',
-                            header: 'Class',
+                            header: tr('Kelas', 'Class'),
                             sortable: true,
                             render: (s) => <span className="capitalize text-gray-600 dark:text-gray-300">{s.class.replace(/-/g, ' ')}</span>,
                         },
@@ -174,24 +179,24 @@ export default function ShipsIndex({ ships, classes }: { ships: Ship[]; classes:
                         },
                         {
                             key: 'category',
-                            header: 'Category',
+                            header: tr('Kategori', 'Category'),
                             sortable: true,
                             render: (s) => <span className="text-xs text-gray-600 dark:text-gray-300">{s.category}</span>,
                         },
                         {
                             key: 'country',
-                            header: 'Country',
+                            header: tr('Negara', 'Country'),
                             sortable: true,
                             render: (s) => <span className="text-xs text-gray-500">{s.country || '-'}</span>,
                         },
                         {
                             key: 'actions',
-                            header: 'Actions',
+                            header: tr('Aksi', 'Actions'),
                             align: 'right',
                             render: (s) => (
                                 <div className="inline-flex items-center gap-3 justify-end">
                                     <button type="button" onClick={() => openEdit(s)} className="text-xs text-brand-500 hover:underline font-medium">Edit</button>
-                                    <button type="button" onClick={() => handleDelete(s.id, s.name)} className="text-xs text-error-500 hover:underline font-medium">Delete</button>
+                                    <button type="button" onClick={() => handleDelete(s.id, s.name)} className="text-xs text-error-500 hover:underline font-medium">{tr('Hapus', 'Delete')}</button>
                                 </div>
                             ),
                         },
@@ -207,12 +212,12 @@ export default function ShipsIndex({ ships, classes }: { ships: Ship[]; classes:
                         className="w-full max-w-lg rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 space-y-4"
                     >
                         <h3 className="text-lg font-bold text-gray-900 dark:text-white">
-                            {editing ? `Edit Ship: ${editing.name}` : 'Add Master Ship'}
+                            {editing ? `${tr('Edit Kapal', 'Edit Ship')}: ${editing.name}` : tr('Tambah Master Kapal', 'Add Master Ship')}
                         </h3>
                         <input
                             type="text"
                             required
-                            placeholder="Ship Name (e.g. IT FREMM-EVO)"
+                            placeholder={tr('Nama Kapal (mis. IT FREMM-EVO)', 'Ship Name (e.g. IT FREMM-EVO)')}
                             value={form.name}
                             onChange={(e) => setForm({ ...form, name: e.target.value })}
                             className="w-full px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
@@ -249,21 +254,21 @@ export default function ShipsIndex({ ships, classes }: { ships: Ship[]; classes:
                         </div>
                         <input
                             type="text"
-                            placeholder="Country (e.g. USA, Italy, Russia)"
+                            placeholder={tr('Negara (mis. USA, Italy, Russia)', 'Country (e.g. USA, Italy, Russia)')}
                             value={form.country}
                             onChange={(e) => setForm({ ...form, country: e.target.value })}
                             className="w-full px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
                         />
                         <input
                             type="text"
-                            placeholder="OCR Aliases (comma separated)"
+                            placeholder={tr('Alias OCR (pisahkan dengan koma)', 'OCR Aliases (comma separated)')}
                             value={form.aliases}
                             onChange={(e) => setForm({ ...form, aliases: e.target.value })}
                             className="w-full px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
                         />
                         <div className="flex justify-end gap-2 pt-2">
-                            <button type="button" onClick={() => setModalOpen(false)} className="px-4 py-2 rounded-lg border text-sm">Cancel</button>
-                            <button type="submit" className="px-4 py-2 rounded-lg bg-brand-500 text-white text-sm font-semibold">Save</button>
+                            <button type="button" onClick={() => setModalOpen(false)} className="px-4 py-2 rounded-lg border text-sm">{tr('Batal', 'Cancel')}</button>
+                            <button type="submit" className="px-4 py-2 rounded-lg bg-brand-500 text-white text-sm font-semibold">{tr('Simpan', 'Save')}</button>
                         </div>
                     </form>
                 </div>

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { router } from '@inertiajs/react';
 import AppLayout from '../../layout/AppLayout';
 import DataTable from '../../components/ui/table/DataTable';
+import { useLanguage } from '../../context/LanguageContext';
 
 interface BattleRecord {
     id: string;
@@ -30,6 +31,8 @@ interface Props {
 }
 
 export default function RecordsIndex({ activeClass, shipClasses, leaderboard, records }: Props) {
+    const { tr, locale } = useLanguage();
+    const fmtLocale = locale === 'en' ? 'en-US' : 'id-ID';
     const [mode, setMode] = useState<'leaderboard' | 'history'>('leaderboard');
     const [zoomImg, setZoomImg] = useState<string | null>(null);
 
@@ -38,23 +41,23 @@ export default function RecordsIndex({ activeClass, shipClasses, leaderboard, re
     };
 
     const syncToDiscord = () => {
-        if (!confirm('Post updated leaderboards to all matching Discord ship-class channels?')) return;
+        if (!confirm(tr('Posting pembaruan leaderboard ke semua channel kelas kapal di Discord?', 'Post updated leaderboards to all matching Discord ship-class channels?'))) return;
         router.post('/records/sync-leaderboards', {}, { preserveScroll: true });
     };
 
     const deleteRecord = (id: string) => {
-        if (!confirm('Delete this battle record?')) return;
+        if (!confirm(tr('Hapus rekor pertempuran ini?', 'Delete this battle record?'))) return;
         router.delete(`/records/${id}`, { preserveScroll: true });
     };
 
     return (
-        <AppLayout title="Clan Records">
+        <AppLayout title={tr('Rekor Clan', 'Clan Records')}>
             <div className="space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                     <div>
-                        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Clan Damage Records</h1>
+                        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">{tr('Rekor Damage Clan', 'Clan Damage Records')}</h1>
                         <p className="text-sm text-gray-500 dark:text-gray-400">
-                            Hall of Fame per ship class & battle scoreboard submissions
+                            {tr('Hall of Fame per kelas kapal & pengajuan scoreboard pertempuran', 'Hall of Fame per ship class & battle scoreboard submissions')}
                         </p>
                     </div>
                     <div className="flex gap-2">
@@ -62,13 +65,15 @@ export default function RecordsIndex({ activeClass, shipClasses, leaderboard, re
                             onClick={() => setMode(mode === 'leaderboard' ? 'history' : 'leaderboard')}
                             className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm font-medium"
                         >
-                            {mode === 'leaderboard' ? `📜 View All History (${records.length})` : '🏆 View Class Leaderboard'}
+                            {mode === 'leaderboard'
+                                ? `📜 ${tr(`Lihat Semua Riwayat (${records.length})`, `View All History (${records.length})`)}`
+                                : `🏆 ${tr('Lihat Leaderboard Kelas', 'View Class Leaderboard')}`}
                         </button>
                         <button
                             onClick={syncToDiscord}
                             className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium"
                         >
-                            📢 Sync to Discord
+                            📢 {tr('Sync ke Discord', 'Sync to Discord')}
                         </button>
                     </div>
                 </div>
@@ -143,13 +148,13 @@ export default function RecordsIndex({ activeClass, shipClasses, leaderboard, re
                         rowKey={(r) => r.id}
                         defaultPerPage={10}
                         perPageOptions={[10, 25, 50, 100]}
-                        searchPlaceholder="Search sailor, ship, class, or map..."
+                        searchPlaceholder={tr('Cari player, kapal, kelas, atau peta...', 'Search sailor, ship, class, or map...')}
                         searchableText={(r) => `${r.player_name} ${r.ship_name} ${r.ship_class} ${r.map_name || ''}`}
-                        emptyMessage="No battle records submitted yet."
+                        emptyMessage={tr('Belum ada rekor pertempuran yang dikirim.', 'No battle records submitted yet.')}
                         columns={[
                             {
                                 key: 'proof',
-                                header: 'Proof',
+                                header: tr('Bukti', 'Proof'),
                                 render: (r) =>
                                     r.screenshot_url ? (
                                         <img
@@ -165,13 +170,13 @@ export default function RecordsIndex({ activeClass, shipClasses, leaderboard, re
                             },
                             {
                                 key: 'player_name',
-                                header: 'Sailor',
+                                header: tr('Player', 'Sailor'),
                                 sortable: true,
                                 render: (r) => <span className="font-semibold text-gray-900 dark:text-white">{r.player_name}</span>,
                             },
                             {
                                 key: 'ship_name',
-                                header: 'Ship',
+                                header: tr('Kapal', 'Ship'),
                                 sortable: true,
                                 render: (r) => (
                                     <div>
@@ -187,7 +192,7 @@ export default function RecordsIndex({ activeClass, shipClasses, leaderboard, re
                                 sortValue: (r) => r.damage,
                                 render: (r) => (
                                     <span className="font-mono font-bold text-orange-600 dark:text-orange-400">
-                                        {r.damage.toLocaleString()}
+                                        {r.damage.toLocaleString(fmtLocale)}
                                         {r.is_ship_record && <span className="ml-1.5 text-xs">🏆</span>}
                                     </span>
                                 ),
@@ -201,11 +206,11 @@ export default function RecordsIndex({ activeClass, shipClasses, leaderboard, re
                             },
                             {
                                 key: 'action',
-                                header: 'Action',
+                                header: tr('Aksi', 'Action'),
                                 align: 'right',
                                 render: (r) => (
                                     <button type="button" onClick={() => deleteRecord(r.id)} className="text-xs text-error-500 hover:underline">
-                                        Delete
+                                        {tr('Hapus', 'Delete')}
                                     </button>
                                 ),
                             },

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { router } from '@inertiajs/react';
 import AppLayout from '../../layout/AppLayout';
 import DataTable from '../../components/ui/table/DataTable';
+import { useLanguage } from '../../context/LanguageContext';
 
 interface Season {
     season_id: string;
@@ -37,6 +38,7 @@ export default function SeasonsIndex({
     leaderboard: { id: string; player_id: string; player_name: string; total_points: number; rank: string }[];
     rankSubmissions: RankSubmission[];
 }) {
+    const { tr } = useLanguage();
     const [tab, setTab] = useState<'seasons' | 'ranks'>('ranks');
     const [createModal, setCreateModal] = useState(false);
     const [zoomImg, setZoomImg] = useState<string | null>(null);
@@ -54,22 +56,22 @@ export default function SeasonsIndex({
     };
 
     const deleteRank = (id: string) => {
-        if (!confirm('Delete this rank submission?')) return;
+        if (!confirm(tr('Hapus pengajuan rank ini?', 'Delete this rank submission?'))) return;
         router.delete(`/seasons/ranks/${id}`, { preserveScroll: true });
     };
 
     return (
-        <AppLayout title="Seasons & Ranks">
+        <AppLayout title={tr('Musim & Rank', 'Seasons & Ranks')}>
             <div className="space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                     <div>
-                        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Clan Seasons & Rank Checks</h1>
+                        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">{tr('Musim Clan & Cek Rank', 'Clan Seasons & Rank Checks')}</h1>
                         <p className="text-sm text-gray-500 dark:text-gray-400">
-                            Seasonal progress, OCR rank submissions (`/rank-check`), and clan leaderboard
+                            {tr('Progres musiman, pengajuan rank OCR (`/rank-check`), dan leaderboard clan', 'Seasonal progress, OCR rank submissions (`/rank-check`), and clan leaderboard')}
                         </p>
                     </div>
                     <button onClick={() => setCreateModal(true)} className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium">
-                        + New Season
+                        + {tr('Musim Baru', 'New Season')}
                     </button>
                 </div>
 
@@ -78,13 +80,13 @@ export default function SeasonsIndex({
                         onClick={() => setTab('ranks')}
                         className={`px-4 py-2 rounded-lg text-sm font-semibold ${tab === 'ranks' ? 'bg-brand-500 text-white' : 'text-gray-600 dark:text-gray-400'}`}
                     >
-                        📊 Rank Submissions ({rankSubmissions.length})
+                        📊 {tr('Pengajuan Rank', 'Rank Submissions')} ({rankSubmissions.length})
                     </button>
                     <button
                         onClick={() => setTab('seasons')}
                         className={`px-4 py-2 rounded-lg text-sm font-semibold ${tab === 'seasons' ? 'bg-brand-500 text-white' : 'text-gray-600 dark:text-gray-400'}`}
                     >
-                        🏆 Seasons & Points ({seasons.length})
+                        🏆 {tr('Musim & Poin', 'Seasons & Points')} ({seasons.length})
                     </button>
                 </div>
 
@@ -94,13 +96,13 @@ export default function SeasonsIndex({
                         rowKey={(r) => r.id}
                         defaultPerPage={10}
                         perPageOptions={[10, 25, 50, 100]}
-                        searchPlaceholder="Search player, Discord ID, or rank..."
+                        searchPlaceholder={tr('Cari player, Discord ID, atau rank...', 'Search player, Discord ID, or rank...')}
                         searchableText={(r) => `${r.player_name} ${r.discord_user_id} ${r.current_rank} ${r.best_rank} S${r.season_number}`}
-                        emptyMessage="No rank submissions yet. Members can submit via `/rank-check` in Discord."
+                        emptyMessage={tr('Belum ada pengajuan rank. Member dapat mengirim lewat `/rank-check` di Discord.', 'No rank submissions yet. Members can submit via `/rank-check` in Discord.')}
                         columns={[
                             {
                                 key: 'proof',
-                                header: 'Proof',
+                                header: tr('Bukti', 'Proof'),
                                 render: (r) =>
                                     r.permanent_image_url ? (
                                         <img
@@ -127,36 +129,36 @@ export default function SeasonsIndex({
                             },
                             {
                                 key: 'season_number',
-                                header: 'Season',
+                                header: tr('Musim', 'Season'),
                                 sortable: true,
                                 sortValue: (r) => r.season_number,
                                 render: (r) => <span className="font-semibold">S{r.season_number}</span>,
                             },
                             {
                                 key: 'current_rank',
-                                header: 'Current / Best Rank',
+                                header: tr('Rank Saat Ini / Terbaik', 'Current / Best Rank'),
                                 sortable: true,
                                 render: (r) => (
                                     <div>
                                         <span className="font-semibold text-brand-600 dark:text-brand-400">{r.current_rank}</span>
-                                        <span className="text-xs text-gray-400 ml-1.5">(Best: {r.best_rank})</span>
+                                        <span className="text-xs text-gray-400 ml-1.5">({tr('Terbaik', 'Best')}: {r.best_rank})</span>
                                     </div>
                                 ),
                             },
                             {
                                 key: 'rank_points',
-                                header: 'Points',
+                                header: tr('Poin', 'Points'),
                                 sortable: true,
                                 sortValue: (r) => r.rank_points,
                                 render: (r) => <span className="font-mono font-bold">{r.rank_points} pts</span>,
                             },
                             {
                                 key: 'action',
-                                header: 'Action',
+                                header: tr('Aksi', 'Action'),
                                 align: 'right',
                                 render: (r) => (
                                     <button type="button" onClick={() => deleteRank(r.id)} className="text-xs text-error-500 hover:underline">
-                                        Delete
+                                        {tr('Hapus', 'Delete')}
                                     </button>
                                 ),
                             },
@@ -171,7 +173,7 @@ export default function SeasonsIndex({
                                 <div key={s.season_id} className="p-5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 flex items-center justify-between">
                                     <div>
                                         <h3 className="font-bold text-gray-900 dark:text-white">
-                                            Season {s.season_number} — {s.season_name}
+                                            {tr('Musim', 'Season')} {s.season_number} — {s.season_name}
                                         </h3>
                                         <p className="text-xs text-gray-400 mt-1">
                                             Wars: {s.total_wars} (W: {s.wins} / L: {s.losses})
@@ -184,10 +186,10 @@ export default function SeasonsIndex({
                             ))}
                         </div>
                         <div className="lg:col-span-5 p-5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
-                            <h3 className="font-bold text-gray-900 dark:text-white mb-3">🏆 Clan Points Leaderboard</h3>
+                            <h3 className="font-bold text-gray-900 dark:text-white mb-3">🏆 {tr('Leaderboard Poin Clan', 'Clan Points Leaderboard')}</h3>
                             <div className="divide-y divide-gray-100 dark:divide-gray-800 text-sm">
                                 {leaderboard.length === 0 ? (
-                                    <p className="py-6 text-center text-gray-400">No clan points recorded yet.</p>
+                                    <p className="py-6 text-center text-gray-400">{tr('Belum ada poin clan yang tercatat.', 'No clan points recorded yet.')}</p>
                                 ) : (
                                     leaderboard.map((l, idx) => (
                                         <div key={l.id} className="py-2.5 flex items-center justify-between">
@@ -213,14 +215,16 @@ export default function SeasonsIndex({
                         onClick={(e) => e.stopPropagation()}
                         className="w-full max-w-md rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 space-y-4"
                     >
-                        <h3 className="text-lg font-bold text-gray-900 dark:text-white">Create Clan Season</h3>
+                        <h3 className="text-lg font-bold text-gray-900 dark:text-white">
+                            {tr('Buat Season Clan', 'Create Clan Season')}
+                        </h3>
                         <input
                             type="text"
                             required
-                            placeholder="Season Name (e.g. Iron Tide)"
+                            placeholder={tr('Nama Season (mis. Iron Tide)', 'Season Name (e.g. Iron Tide)')}
                             value={form.season_name}
                             onChange={(e) => setForm({ ...form, season_name: e.target.value })}
-                            className="w-full px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
+                            className="w-full px-3.5 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                         />
                         <div className="grid grid-cols-2 gap-3">
                             <input
@@ -228,21 +232,25 @@ export default function SeasonsIndex({
                                 min={1}
                                 value={form.season_number}
                                 onChange={(e) => setForm({ ...form, season_number: Number(e.target.value) })}
-                                placeholder="Season #"
-                                className="px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
+                                placeholder={tr('Nomor Season #', 'Season #')}
+                                className="px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                             />
                             <input
                                 type="number"
                                 min={1}
                                 value={form.duration_days}
                                 onChange={(e) => setForm({ ...form, duration_days: Number(e.target.value) })}
-                                placeholder="Duration (days)"
-                                className="px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm"
+                                placeholder={tr('Durasi (hari)', 'Duration (days)')}
+                                className="px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
                             />
                         </div>
                         <div className="flex justify-end gap-2">
-                            <button type="button" onClick={() => setCreateModal(false)} className="px-4 py-2 rounded-lg border text-sm">Cancel</button>
-                            <button type="submit" className="px-4 py-2 rounded-lg bg-brand-500 text-white text-sm font-semibold">Create</button>
+                            <button type="button" onClick={() => setCreateModal(false)} className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 text-sm text-gray-700 dark:text-gray-300">
+                                {tr('Batal', 'Cancel')}
+                            </button>
+                            <button type="submit" className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold">
+                                {tr('Buat', 'Create')}
+                            </button>
                         </div>
                     </form>
                 </div>
