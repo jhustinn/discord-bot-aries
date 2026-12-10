@@ -789,33 +789,43 @@ class DiscordRestService
         }
 
         if (!empty($userPatch)) {
-            $res = $this->client()->patch('/users/@me', $userPatch);
-            if ($res->successful()) {
-                $updatedParts[] = 'Profil Bot (Nama/Logo/Banner)';
-                Cache::forget('discord_bot_user');
-            } else {
-                $msg = $res->json('message') ?? "HTTP {$res->status()}";
-                $detail = '';
-                $errObj = $res->json('errors');
-                if (is_array($errObj)) {
-                    $detail = ' — ' . json_encode($errObj);
+            try {
+                $res = $this->client()->timeout(30)->patch('/users/@me', $userPatch);
+                if ($res->successful()) {
+                    $updatedParts[] = 'Profil Bot (Nama/Logo/Banner)';
+                    Cache::forget('discord_bot_user');
+                } else {
+                    $msg = $res->json('message') ?? "HTTP {$res->status()}";
+                    $detail = '';
+                    $errObj = $res->json('errors');
+                    if (is_array($errObj)) {
+                        $detail = ' — ' . json_encode($errObj);
+                    }
+                    $errors[] = "Gagal update profil bot (/users/@me): {$msg}{$detail}";
+                    Log::warning('Discord updateBotProfile /users/@me failed', ['status' => $res->status(), 'body' => $res->body()]);
                 }
-                $errors[] = "Gagal update profil bot (/users/@me): {$msg}{$detail}";
-                Log::warning('Discord updateBotProfile /users/@me failed', ['status' => $res->status(), 'body' => $res->body()]);
+            } catch (\Throwable $e) {
+                $errors[] = 'Gagal menghubungi Discord API (/users/@me): ' . $e->getMessage();
+                Log::error('Discord updateBotProfile /users/@me exception', ['error' => $e->getMessage()]);
             }
         }
 
         // 2. Update Application Description / Bio via PATCH /applications/@me
         if (array_key_exists('description', $payload)) {
-            $appPatch = ['description' => mb_substr((string) ($payload['description'] ?? ''), 0, 400)];
-            $resApp = $this->client()->patch('/applications/@me', $appPatch);
-            if ($resApp->successful()) {
-                $updatedParts[] = 'Deskripsi / Bio Bot';
-                Cache::forget('discord_application_info');
-            } else {
-                $msg = $resApp->json('message') ?? "HTTP {$resApp->status()}";
-                $errors[] = "Gagal update deskripsi (/applications/@me): {$msg}";
-                Log::warning('Discord updateBotProfile /applications/@me failed', ['status' => $resApp->status(), 'body' => $resApp->body()]);
+            try {
+                $appPatch = ['description' => mb_substr((string) ($payload['description'] ?? ''), 0, 400)];
+                $resApp = $this->client()->timeout(20)->patch('/applications/@me', $appPatch);
+                if ($resApp->successful()) {
+                    $updatedParts[] = 'Deskripsi / Bio Bot';
+                    Cache::forget('discord_application_info');
+                } else {
+                    $msg = $resApp->json('message') ?? "HTTP {$resApp->status()}";
+                    $errors[] = "Gagal update deskripsi (/applications/@me): {$msg}";
+                    Log::warning('Discord updateBotProfile /applications/@me failed', ['status' => $resApp->status(), 'body' => $resApp->body()]);
+                }
+            } catch (\Throwable $e) {
+                $errors[] = 'Gagal menghubungi Discord API (/applications/@me): ' . $e->getMessage();
+                Log::error('Discord updateBotProfile /applications/@me exception', ['error' => $e->getMessage()]);
             }
         }
 

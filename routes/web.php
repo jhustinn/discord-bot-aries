@@ -15,11 +15,8 @@ use Illuminate\Support\Facades\Route;
 
 // ─── Public Media Uploads & Legacy Storage Serving ──────────────────────────
 Route::get('/uploads/{path}', function (string $path) {
-    $base = MediaStorageService::baseUploadsDir();
-    $fullPath = realpath($base . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $path));
-    $realBase = realpath($base);
-
-    if ($fullPath && $realBase && str_starts_with($fullPath, $realBase) && is_file($fullPath)) {
+    $fullPath = MediaStorageService::resolveExistingFile($path);
+    if ($fullPath) {
         return response()->file($fullPath);
     }
     abort(404);

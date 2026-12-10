@@ -184,39 +184,100 @@ class BotMonitorController extends Controller
         }
 
         if ($request->hasFile('avatar')) {
-            $file = $request->file('avatar');
-            $binary = file_get_contents($file->getRealPath());
-            $mime = $file->getMimeType() ?: 'image/png';
-            $discordPayload['avatar_data_uri'] = "data:{$mime};base64," . base64_encode($binary);
-            $ext = $file->getClientOriginalExtension() ?: 'png';
-            $dbSave['bot_avatar_url'] = $storage->store($binary, 'bot-profile/avatar-' . time() . ".{$ext}");
+            try {
+                $file = $request->file('avatar');
+                if ($file && $file->isValid()) {
+                    [$binary, $mime, $ext] = $this->prepareDiscordImage($file);
+                    $discordPayload['avatar_data_uri'] = "data:{$mime};base64," . base64_encode($binary);
+                    $storedUrl = $storage->store($binary, 'bot-profile/avatar-' . time() . ".{$ext}");
+                    if ($storedUrl !== '') {
+                        $dbSave['bot_avatar_url'] = $storedUrl;
+                    }
+                }
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::error('Bot avatar upload processing failed', ['error' => $e->getMessage()]);
+                return back()->with('error', 'Gagal memproses file logo/avatar: ' . $e->getMessage());
+            }
         } elseif ($request->boolean('remove_avatar')) {
             $discordPayload['avatar_data_uri'] = null;
             $dbSave['bot_avatar_url'] = '';
         }
 
         if ($request->hasFile('banner')) {
-            $file = $request->file('banner');
-            $binary = file_get_contents($file->getRealPath());
-            $mime = $file->getMimeType() ?: 'image/png';
-            $discordPayload['banner_data_uri'] = "data:{$mime};base64," . base64_encode($binary);
-            $ext = $file->getClientOriginalExtension() ?: 'png';
-            $dbSave['bot_banner_url'] = $storage->store($binary, 'bot-profile/banner-' . time() . ".{$ext}");
+            try {
+                $file = $request->file('banner');
+                if ($file && $file->isValid()) {
+                    [$binary, $mime, $ext] = $this->prepareDiscordImage($file);
+                    $discordPayload['banner_data_uri'] = "data:{$mime};base64," . base64_encode($binary);
+                    $storedUrl = $storage->store($binary, 'bot-profile/banner-' . time() . ".{$ext}");
+                    if ($storedUrl !== '') {
+                        $dbSave['bot_banner_url'] = $storedUrl;
+                    }
+                }
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::error('Bot banner upload processing failed', ['error' => $e->getMessage()]);
+                return back()->with('error', 'Gagal memproses file banner: ' . $e->getMessage());
+            }
         } elseif ($request->boolean('remove_banner')) {
             $discordPayload['banner_data_uri'] = null;
             $dbSave['bot_banner_url'] = '';
         }
 
-        // Always persist locally in discord.discord_bot_settings
-        $botConfig->save($dbSave);
+        try {
+            // Always persist locally in discord.discord_bot_settings
+            $botConfig->save($dbSave);
 
-        // Push live changes to Discord API if token configured
-        if ($discord->isConfigured() && !empty($discordPayload)) {
-            $res = $discord->updateBotProfile($discordPayload);
-            return back()->with($res['ok'] ? 'success' : 'error', $res['message']);
+            // Push live changes to Discord API if token configured
+            if ($discord->isConfigured() && !empty($discordPayload)) {
+                $res = $discord->updateBotProfile($discordPayload);
+                return back()->with($res['ok'] ? 'success' : 'error', $res['message']);
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('Bot updateProfile failed', ['error' => $e->getMessage()]);
+            return back()->with('error', 'Gagal menyimpan profil bot: ' . $e->getMessage());
         }
 
         return back()->with('success', 'Profil & status bot berhasil disimpan.');
+    }
+
+    /**
+     * Read an uploaded image safely and convert WEBP to PNG when GD is available
+     * because Discord PATCH /users/@me only accepts PNG, JPEG, and GIF data URIs.
+     *
+     * @return array{0: string, 1: string, 2: string}
+     */
+    private function prepareDiscordImage(\Illuminate\Http\UploadedFile $file): array
+    {
+        $binary = $file->get();
+        if (!is_string($binary) || $binary === '') {
+            throw new \RuntimeException('File gambar kosong atau tidak dapat dibaca.');
+        }
+
+        $mime = strtolower((string) ($file->getMimeType() ?: $file->getClientMimeType() ?: 'image/png'));
+        $ext = strtolower((string) ($file->getClientOriginalExtension() ?: 'png'));
+
+        if ($mime === 'image/webp' && function_exists('imagecreatefromstring') && function_exists('imagepng')) {
+            $img = @imagecreatefromstring($binary);
+            if ($img !== false) {
+                ob_start();
+                imagepng($img);
+                $converted = ob_get_clean();
+                imagedestroy($img);
+                if (is_string($converted) && $converted !== '') {
+                    return [$converted, 'image/png', 'png'];
+                }
+            }
+        }
+
+        if ($mime === 'image/jpg') {
+            $mime = 'image/jpeg';
+        }
+        if (!in_array($mime, ['image/png', 'image/jpeg', 'image/gif'], true)) {
+            $mime = 'image/png';
+            $ext = 'png';
+        }
+
+        return [$binary, $mime, $ext];
     }
 
     // ─── BOT COMMANDS CRUD (/bot-monitor/commands) ───────────────────────────

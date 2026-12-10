@@ -2,10 +2,12 @@
 
 namespace App\Services;
 
+use Illuminate\Support\Facades\Log;
+
 class MediaStorageService
 {
     /**
-     * Resolve the base uploads directory (supports both mw-api subfolder and root monolith).
+     * Resolve the primary base uploads directory (supports both mw-api subfolder and root monolith).
      */
     public static function baseUploadsDir(): string
     {
@@ -20,28 +22,88 @@ class MediaStorageService
         }
 
         if (!is_dir($localUploads)) {
-            @mkdir($localUploads, 0755, true);
+            @mkdir($localUploads, 0775, true);
         }
 
         return $localUploads;
     }
 
     /**
-     * Save binary content to uploads/ and return its web URL path (/uploads/...).
+     * Always-writable Laravel storage fallback directory for production Linux servers
+     * where base_path('uploads') may not be owned by www-data.
+     */
+    public static function storageUploadsDir(): string
+    {
+        $dir = storage_path('app/public/uploads');
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+
+        return $dir;
+    }
+
+    /**
+     * Resolve an existing uploaded file across both primary uploads/ and storage fallback.
+     */
+    public static function resolveExistingFile(string $relativePath): ?string
+    {
+        $clean = ltrim(str_replace('\\', '/', $relativePath), '/');
+        if ($clean === '' || str_contains($clean, '..')) {
+            return null;
+        }
+
+        $bases = [
+            self::storageUploadsDir(),
+            self::baseUploadsDir(),
+        ];
+
+        foreach ($bases as $base) {
+            $realBase = realpath($base);
+            if (!$realBase) {
+                continue;
+            }
+            $full = realpath($realBase . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $clean));
+            if ($full && str_starts_with($full, $realBase) && is_file($full)) {
+                return $full;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Save binary content to uploads/ (falling back to storage/app/public/uploads if unwritable)
+     * and return its web URL path (/uploads/...).
      */
     public function store(string $binary, string $relativePath): string
     {
         $relativePath = ltrim(str_replace('\\', '/', $relativePath), '/');
-        $target = self::baseUploadsDir() . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relativePath);
-        $dir = dirname($target);
+        $candidates = [
+            self::baseUploadsDir(),
+            self::storageUploadsDir(),
+        ];
 
-        if (!is_dir($dir)) {
-            @mkdir($dir, 0755, true);
+        foreach ($candidates as $base) {
+            $target = $base . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relativePath);
+            $dir = dirname($target);
+
+            if (!is_dir($dir)) {
+                @mkdir($dir, 0775, true);
+            }
+
+            if (is_dir($dir) && is_writable($dir)) {
+                $written = @file_put_contents($target, $binary);
+                if ($written !== false) {
+                    return '/uploads/' . $relativePath;
+                }
+            }
         }
 
-        file_put_contents($target, $binary);
+        Log::warning('MediaStorageService::store could not write file to uploads or storage fallback', [
+            'relative_path' => $relativePath,
+        ]);
 
-        return '/uploads/' . $relativePath;
+        return '';
     }
 
     /**

@@ -443,15 +443,29 @@ class InertiaPagesTest extends TestCase
             'is_builtin' => true,
         ]);
 
-        // 2. Update Bot Profile (name, description/bio, status, activity)
+        // 2. Update Bot Profile (name, description/bio, status, activity + avatar & banner upload)
+        $fakeAvatar = \Illuminate\Http\UploadedFile::fake()->createWithContent(
+            'bot-logo.png',
+            base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==')
+        );
+        $fakeBanner = \Illuminate\Http\UploadedFile::fake()->createWithContent(
+            'bot-banner.png',
+            base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==')
+        );
+
         $profileRes = $this->actingAs($user)->post('/bot-monitor/profile', [
             'username' => 'ARIES Fleet Bot',
             'description' => 'Official Modern Warships Clan Management Bot',
             'status' => 'dnd',
             'activity_type' => 'competing',
             'activity_text' => 'ARIES Clan War',
+            'avatar' => $fakeAvatar,
+            'banner' => $fakeBanner,
+            'remove_avatar' => false,
+            'remove_banner' => false,
         ]);
         $profileRes->assertRedirect();
+        $profileRes->assertSessionHasNoErrors();
         $this->assertDatabaseHas('discord.discord_bot_settings', [
             'bot_name' => 'ARIES Fleet Bot',
             'bot_description' => 'Official Modern Warships Clan Management Bot',
@@ -459,6 +473,21 @@ class InertiaPagesTest extends TestCase
             'bot_activity_type' => 'competing',
             'bot_activity_text' => 'ARIES Clan War',
         ]);
+
+        $savedSetting = \App\Models\BotSetting::first();
+        $this->assertNotEmpty($savedSetting?->bot_avatar_url);
+        $this->assertNotEmpty($savedSetting?->bot_banner_url);
+        $this->get($savedSetting->bot_avatar_url)->assertStatus(200);
+        $this->get($savedSetting->bot_banner_url)->assertStatus(200);
+
+        // Clean up test files
+        foreach ([$savedSetting->bot_avatar_url, $savedSetting->bot_banner_url] as $u) {
+            $rel = ltrim(str_replace('/uploads/', '', (string) $u), '/');
+            $f = \App\Services\MediaStorageService::resolveExistingFile($rel);
+            if ($f && is_file($f)) {
+                @unlink($f);
+            }
+        }
 
         // 3. Create Custom Slash Command
         $createRes = $this->actingAs($user)->post('/bot-monitor/commands', [

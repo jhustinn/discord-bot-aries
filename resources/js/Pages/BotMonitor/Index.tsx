@@ -761,21 +761,30 @@ export default function BotMonitorIndex({
                                         accept="image/png,image/jpeg,image/webp,image/gif"
                                         onChange={(e) => {
                                             const file = e.target.files?.[0] || null;
-                                            profileForm.setData('avatar', file);
-                                            profileForm.setData('remove_avatar', false);
+                                            profileForm.setData((prev) => ({
+                                                ...prev,
+                                                avatar: file,
+                                                remove_avatar: false,
+                                            }));
                                             if (file) {
                                                 setAvatarPreview(URL.createObjectURL(file));
                                             }
                                         }}
                                         className="w-full text-xs text-gray-500 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-brand-500/15 file:text-brand-600 hover:file:bg-brand-500/25"
                                     />
+                                    {profileForm.errors.avatar && (
+                                        <p className="text-xs text-red-500 mt-1">{profileForm.errors.avatar}</p>
+                                    )}
                                     {avatarPreview && (
                                         <button
                                             type="button"
                                             onClick={() => {
                                                 setAvatarPreview('');
-                                                profileForm.setData('avatar', null);
-                                                profileForm.setData('remove_avatar', true);
+                                                profileForm.setData((prev) => ({
+                                                    ...prev,
+                                                    avatar: null,
+                                                    remove_avatar: true,
+                                                }));
                                             }}
                                             className="mt-1.5 text-[11px] text-error-500 hover:underline"
                                         >
@@ -793,21 +802,30 @@ export default function BotMonitorIndex({
                                         accept="image/png,image/jpeg,image/webp,image/gif"
                                         onChange={(e) => {
                                             const file = e.target.files?.[0] || null;
-                                            profileForm.setData('banner', file);
-                                            profileForm.setData('remove_banner', false);
+                                            profileForm.setData((prev) => ({
+                                                ...prev,
+                                                banner: file,
+                                                remove_banner: false,
+                                            }));
                                             if (file) {
                                                 setBannerPreview(URL.createObjectURL(file));
                                             }
                                         }}
                                         className="w-full text-xs text-gray-500 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-brand-500/15 file:text-brand-600 hover:file:bg-brand-500/25"
                                     />
+                                    {profileForm.errors.banner && (
+                                        <p className="text-xs text-red-500 mt-1">{profileForm.errors.banner}</p>
+                                    )}
                                     {bannerPreview && (
                                         <button
                                             type="button"
                                             onClick={() => {
                                                 setBannerPreview('');
-                                                profileForm.setData('banner', null);
-                                                profileForm.setData('remove_banner', true);
+                                                profileForm.setData((prev) => ({
+                                                    ...prev,
+                                                    banner: null,
+                                                    remove_banner: true,
+                                                }));
                                             }}
                                             className="mt-1.5 text-[11px] text-error-500 hover:underline"
                                         >
