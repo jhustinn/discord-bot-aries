@@ -56,16 +56,15 @@ class InertiaPagesTest extends TestCase
             '/departemen' => 'Departemen\/Index',
             '/tickets' => 'Tickets\/Index',
             '/users' => 'Users\/Index',
-            '/discord-users' => 'DiscordUsers\/Index',
             '/ships' => 'Ships\/Index',
             '/records' => 'Records\/Index',
-            '/players' => 'Players\/Index',
+            '/members' => 'Members\/Index',
             '/teams' => 'Teams\/Index',
             '/wars' => 'Wars\/Index',
             '/seasons' => 'Seasons\/Index',
             '/settings' => 'Settings\/Index',
             '/roles' => 'Roles\/Index',
-            '/members' => 'Members\/Index',
+            '/discord/members' => 'Discord\/Members',
             '/channels' => 'Channels\/Index',
             '/bot-monitor' => 'BotMonitor\/Index',
         ];
@@ -363,8 +362,10 @@ class InertiaPagesTest extends TestCase
         $this->assertEquals($nova->global_departemen_id, $novaAdmin->global_departemen_id);
         $this->assertEquals($novaAdminRole->auth_roles_id, $novaAdmin->auth_roles_id);
 
-        // 1. Legacy /admin-users redirects to /users
+        // 1. Legacy redirects work cleanly
         $this->actingAs($superAdmin)->get('/admin-users')->assertRedirect('/users');
+        $this->actingAs($superAdmin)->get('/discord-users')->assertRedirect('/discord/members');
+        $this->actingAs($superAdmin)->get('/players')->assertRedirect('/members');
 
         // 2. Super Admin sees ALL departemen users on /users and can filter by ?departemen=
         $superUsersAll = $this->actingAs($superAdmin)->get('/users');

@@ -10,26 +10,69 @@ use Inertia\Inertia;
 
 class DiscordManagementController extends Controller
 {
-    // ─── MEMBERS ─────────────────────────────────────────────────────────────
+    // ─── DISCORD MEMBERS & MODERATION (/discord/members) ─────────────────────
 
-    public function members(DiscordRestService $discord)
+    public function members(Request $request, DiscordRestService $discord, \App\Services\DepartemenContext $depContext)
     {
-        $members = collect($discord->getAllMembers())
-            ->filter(fn ($m) => empty($m['isBot']))
-            ->values()
-            ->toArray();
+        $depId = $depContext->currentId();
+        $liveMembers = $discord->isConfigured() ? $discord->getAllMembers() : [];
+
+        // Sync live Discord members into discord.discord_users cache table
+        if (!empty($liveMembers)) {
+            $syncKey = 'discord_members_synced:' . ($depId ?: 'all');
+            if (!\Illuminate\Support\Facades\Cache::has($syncKey)) {
+                foreach ($liveMembers as $m) {
+                    if (empty($m['id'])) {
+                        continue;
+                    }
+                    DiscordUser::withoutGlobalScope('departemen')->updateOrCreate(
+                        ['discord_users_id' => (string) $m['id']],
+                        [
+                            'global_departemen_id' => $depId,
+                            'username' => $m['username'] ?? (string) $m['id'],
+                            'global_name' => $m['displayName'] ?? null,
+                            'avatar' => $m['avatar'] ?? null,
+                            'is_bot' => (bool) ($m['isBot'] ?? false),
+                            'joined_at' => !empty($m['joinedAt']) ? $m['joinedAt'] : now(),
+                        ]
+                    );
+                }
+                \Illuminate\Support\Facades\Cache::put($syncKey, true, 300);
+            }
+        }
+
+        // If live list is empty (e.g. bot offline/not configured), fall back to stored discord.discord_users
+        $members = !empty($liveMembers)
+            ? collect($liveMembers)->values()->toArray()
+            : DiscordUser::orderBy('created_at', 'desc')
+                ->get()
+                ->map(fn ($u) => [
+                    'id' => $u->discord_users_id,
+                    'username' => $u->username,
+                    'displayName' => $u->global_name ?: $u->username,
+                    'avatar' => $u->avatar ?: 'https://cdn.discordapp.com/embed/avatars/0.png',
+                    'joinedAt' => $u->joined_at?->toIso8601String() ?? $u->created_at?->toIso8601String(),
+                    'roles' => [],
+                    'isBot' => (bool) $u->is_bot,
+                    'timedOutUntil' => null,
+                ])
+                ->values()
+                ->toArray();
 
         $roles = collect($discord->getRoles())
             ->filter(fn ($r) => ($r['name'] ?? '') !== '@everyone')
             ->values()
             ->toArray();
 
-        $verifiedUserIds = DiscordUser::pluck('discord_users_id')->toArray();
+        $clanMemberDiscordIds = \App\Models\VerifiedPlayer::whereNotNull('discord_users_id')
+            ->pluck('discord_users_id')
+            ->toArray();
 
-        return Inertia::render('Members/Index', [
+        return Inertia::render('Discord/Members', [
             'members' => $members,
             'roles' => $roles,
-            'verifiedUserIds' => $verifiedUserIds,
+            'clanMemberDiscordIds' => $clanMemberDiscordIds,
+            'discordError' => $discord->getLastError(),
         ]);
     }
 

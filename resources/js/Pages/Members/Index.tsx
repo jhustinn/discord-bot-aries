@@ -1,228 +1,509 @@
-import React, { useState } from 'react';
-import { router } from '@inertiajs/react';
+import React, { useMemo, useState } from 'react';
+import { Head, router } from '@inertiajs/react';
 import AppLayout from '../../layout/AppLayout';
+import CustomSelect, { CustomSelectOption } from '../../components/ui/select/CustomSelect';
 
-interface DiscordRole {
+interface DiscordRoleBadge {
     id: string;
     name: string;
     color: string;
 }
 
-interface DiscordMember {
-    id: string;
+interface ClanMember {
+    player_id: string;
+    discord_user_id: string | null;
+    player_name: string;
+    player_level: number;
+    clan_tag: string;
+    region: string;
+    timezone: string;
+    status: string;
+    notes: string | null;
+    verified_at?: string | null;
+    verified_by?: string | null;
+    discord?: {
+        username: string;
+        display_name: string;
+        avatar: string | null;
+        roles: DiscordRoleBadge[];
+    } | null;
+    teams: { team_id: string; team_name: string; team_tier?: string | null; role?: string | null }[];
+    clan_points: number;
+    clan_rank: string;
+}
+
+interface DiscordOption {
+    user_id: string;
     username: string;
-    displayName: string;
-    avatar: string;
-    joinedAt: string | null;
-    roles: DiscordRole[];
-    timedOutUntil: string | null;
+    display_name: string;
+    avatar: string | null;
 }
 
 interface Props {
-    members: DiscordMember[];
-    roles: DiscordRole[];
-    verifiedUserIds: string[];
+    members: ClanMember[];
+    discordUsers: DiscordOption[];
+    defaultClanTag: string;
 }
 
-export default function MembersIndex({ members, roles, verifiedUserIds }: Props) {
+export default function ClanMembersIndex({ members, discordUsers, defaultClanTag }: Props) {
     const [search, setSearch] = useState('');
-    const [nickModal, setNickModal] = useState<DiscordMember | null>(null);
-    const [nickname, setNickname] = useState('');
+    const [statusFilter, setStatusFilter] = useState('ALL');
+    const [modalOpen, setModalOpen] = useState(false);
+    const [editing, setEditing] = useState<ClanMember | null>(null);
+    const [form, setForm] = useState({
+        player_id: '',
+        discord_user_id: '',
+        player_name: '',
+        player_level: 25,
+        clan_tag: defaultClanTag || 'ARIES',
+        region: 'ASIA',
+        timezone: 'UTC+7',
+        status: 'ACTIVE',
+        notes: '',
+    });
 
-    const verifiedSet = new Set(verifiedUserIds);
-
-    const filtered = members.filter(
-        (m) =>
-            m.displayName.toLowerCase().includes(search.toLowerCase()) ||
-            m.username.toLowerCase().includes(search.toLowerCase()) ||
-            m.id.includes(search)
+    const discordSelectOptions = useMemo<CustomSelectOption<string>[]>(
+        () => [
+            { value: '', label: 'Tidak terhubung ke Discord', icon: '—' },
+            ...discordUsers.map((du) => ({
+                value: du.user_id,
+                label: du.display_name || du.username,
+                subtitle: `@${du.username} • ${du.user_id}`,
+                icon: '💬',
+            })),
+        ],
+        [discordUsers]
     );
 
-    const handleAddRole = (userId: string, roleId: string) => {
-        if (!roleId) return;
-        router.post(`/members/${userId}/roles`, { role_id: roleId }, { preserveScroll: true });
-    };
-
-    const handleRemoveRole = (userId: string, roleId: string) => {
-        router.delete(`/members/${userId}/roles/${roleId}`, { preserveScroll: true });
-    };
-
-    const handleSaveNickname = (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!nickModal) return;
-        router.put(`/members/${nickModal.id}/nickname`, { nickname }, {
-            preserveScroll: true,
-            onSuccess: () => setNickModal(null),
+    const filtered = useMemo(() => {
+        const q = search.trim().toLowerCase();
+        return members.filter((m) => {
+            if (statusFilter !== 'ALL' && m.status !== statusFilter) return false;
+            if (!q) return true;
+            return (
+                m.player_name.toLowerCase().includes(q) ||
+                m.player_id.toLowerCase().includes(q) ||
+                (m.discord?.username || '').toLowerCase().includes(q) ||
+                (m.discord?.display_name || '').toLowerCase().includes(q) ||
+                m.teams.some((t) => t.team_name.toLowerCase().includes(q))
+            );
         });
+    }, [members, search, statusFilter]);
+
+    const activeCount = members.filter((m) => m.status === 'ACTIVE').length;
+    const linkedDiscordCount = members.filter((m) => !!m.discord_user_id).length;
+
+    const openCreate = () => {
+        setEditing(null);
+        setForm({
+            player_id: '',
+            discord_user_id: '',
+            player_name: '',
+            player_level: 25,
+            clan_tag: defaultClanTag || 'ARIES',
+            region: 'ASIA',
+            timezone: 'UTC+7',
+            status: 'ACTIVE',
+            notes: '',
+        });
+        setModalOpen(true);
     };
 
-    const handleTimeout = (m: DiscordMember, mins: number) => {
-        router.post(`/members/${m.id}/timeout`, { duration_minutes: mins, reason: 'Admin moderation' }, { preserveScroll: true });
+    const openEdit = (m: ClanMember) => {
+        setEditing(m);
+        setForm({
+            player_id: m.player_id,
+            discord_user_id: m.discord_user_id || '',
+            player_name: m.player_name,
+            player_level: m.player_level || 1,
+            clan_tag: m.clan_tag || defaultClanTag || 'ARIES',
+            region: m.region || 'GLOBAL',
+            timezone: m.timezone || 'UTC',
+            status: m.status || 'ACTIVE',
+            notes: m.notes || '',
+        });
+        setModalOpen(true);
     };
 
-    const handleKick = (m: DiscordMember) => {
-        if (!confirm(`Kick ${m.displayName} from the Discord server?`)) return;
-        router.post(`/members/${m.id}/kick`, { reason: 'Kicked via ARIES Admin' }, { preserveScroll: true });
+    const handleSubmit = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (editing) {
+            router.put(`/members/${editing.player_id}`, form, {
+                preserveScroll: true,
+                onSuccess: () => setModalOpen(false),
+            });
+        } else {
+            router.post('/members', form, {
+                preserveScroll: true,
+                onSuccess: () => setModalOpen(false),
+            });
+        }
     };
 
-    const handleBan = (m: DiscordMember) => {
-        if (!confirm(`PERMANENTLY BAN ${m.displayName} from the Discord server?`)) return;
-        router.post(`/members/${m.id}/ban`, { reason: 'Banned via ARIES Admin' }, { preserveScroll: true });
+    const handleDelete = (playerId: string, name: string) => {
+        if (!confirm(`Hapus clan member "${name}"?`)) return;
+        router.delete(`/members/${playerId}`, { preserveScroll: true });
+    };
+
+    const statusBadgeClass = (status: string) => {
+        switch (status) {
+            case 'ACTIVE':
+                return 'bg-success-500/15 text-success-600 dark:text-success-400';
+            case 'TRIAL':
+                return 'bg-amber-500/15 text-amber-700 dark:text-amber-400';
+            case 'INACTIVE':
+                return 'bg-gray-500/15 text-gray-600 dark:text-gray-400';
+            default:
+                return 'bg-error-500/15 text-error-600 dark:text-error-400';
+        }
     };
 
     return (
-        <AppLayout title="Members">
+        <AppLayout>
+            <Head title="Clan Members" />
+
             <div className="space-y-6">
-                <div className="flex flex-wrap items-center justify-between gap-4">
+                {/* Header */}
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                     <div>
-                        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Discord Server Members</h1>
-                        <p className="text-sm text-gray-500 dark:text-gray-400">
-                            {members.length} human members • Direct Discord moderation from Laravel
+                        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Clan Members</h1>
+                        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                            Daftar anggota resmi clan beserta profil in-game, tautan Discord, squad/tim, dan poin clan.
                         </p>
                     </div>
-                    <div className="flex items-center gap-2">
-                        <input
-                            type="text"
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            placeholder="Search member..."
-                            className="px-4 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
-                        />
-                        <button
-                            onClick={() => router.reload({ only: ['members', 'roles'] })}
-                            className="px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-medium"
-                        >
-                            🔄 Refresh
-                        </button>
+                    <button
+                        onClick={openCreate}
+                        className="px-4 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold shadow-sm transition-colors"
+                    >
+                        + Tambah Clan Member
+                    </button>
+                </div>
+
+                {/* Stats */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="p-5 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
+                        <p className="text-xs font-medium uppercase tracking-wider text-gray-400">Total Clan Members</p>
+                        <p className="text-2xl font-bold text-gray-900 dark:text-white mt-1">{members.length}</p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{activeCount} member aktif</p>
+                    </div>
+                    <div className="p-5 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
+                        <p className="text-xs font-medium uppercase tracking-wider text-gray-400">Terhubung Discord</p>
+                        <p className="text-2xl font-bold text-brand-500 mt-1">{linkedDiscordCount}</p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Sinkron dengan akun server</p>
+                    </div>
+                    <div className="p-5 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
+                        <p className="text-xs font-medium uppercase tracking-wider text-gray-400">Tergabung Squad</p>
+                        <p className="text-2xl font-bold text-success-600 dark:text-success-400 mt-1">
+                            {members.filter((m) => m.teams.length > 0).length}
+                        </p>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Aktif di roster Clan War</p>
                     </div>
                 </div>
 
-                <div className="rounded-2xl bg-white dark:bg-white/[0.03] border border-gray-200 dark:border-gray-800 overflow-hidden">
+                {/* Filters */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-gray-900 p-4 rounded-2xl border border-gray-200 dark:border-gray-800">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                        {['ALL', 'ACTIVE', 'TRIAL', 'INACTIVE', 'KICKED'].map((st) => (
+                            <button
+                                key={st}
+                                onClick={() => setStatusFilter(st)}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                                    statusFilter === st
+                                        ? 'bg-brand-500 text-white'
+                                        : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
+                                }`}
+                            >
+                                {st}
+                            </button>
+                        ))}
+                    </div>
+                    <input
+                        type="text"
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        placeholder="Cari IGN, Player ID, Discord, atau Squad..."
+                        className="px-3.5 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs text-gray-900 dark:text-white w-full sm:w-72"
+                    />
+                </div>
+
+                {/* Table */}
+                <div className="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 overflow-hidden">
                     <div className="overflow-x-auto">
                         <table className="w-full text-sm text-left">
-                            <thead className="bg-gray-50 dark:bg-gray-800/50 text-xs uppercase text-gray-500 dark:text-gray-400">
+                            <thead className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-xs uppercase text-gray-500 dark:text-gray-400">
                                 <tr>
-                                    <th className="px-5 py-3">Member</th>
-                                    <th className="px-5 py-3">Status</th>
-                                    <th className="px-5 py-3">Roles</th>
-                                    <th className="px-5 py-3 text-right">Moderation</th>
+                                    <th className="px-5 py-3.5">Clan Member (IGN)</th>
+                                    <th className="px-5 py-3.5">Discord Account</th>
+                                    <th className="px-5 py-3.5">Squad / Tim</th>
+                                    <th className="px-5 py-3.5">Rank &amp; Poin</th>
+                                    <th className="px-5 py-3.5">Status</th>
+                                    <th className="px-5 py-3.5 text-right">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                                {filtered.map((m) => (
-                                    <tr key={m.id} className="hover:bg-gray-50 dark:hover:bg-white/[0.02]">
-                                        <td className="px-5 py-3.5">
-                                            <div className="flex items-center gap-3">
-                                                <img src={m.avatar} alt={m.displayName} className="w-10 h-10 rounded-full object-cover" />
-                                                <div>
-                                                    <p className="font-semibold text-gray-900 dark:text-white">{m.displayName}</p>
-                                                    <p className="text-xs text-gray-400">@{m.username} • {m.id}</p>
-                                                </div>
-                                            </div>
-                                        </td>
-                                        <td className="px-5 py-3.5">
-                                            {verifiedSet.has(m.id) ? (
-                                                <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-success-50 text-success-700 dark:bg-success-500/15 dark:text-success-400">
-                                                    ✓ Verified
-                                                </span>
-                                            ) : (
-                                                <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400">
-                                                    Unverified
-                                                </span>
-                                            )}
-                                        </td>
-                                        <td className="px-5 py-3.5">
-                                            <div className="flex flex-wrap items-center gap-1.5">
-                                                {m.roles.map((r) => (
-                                                    <span
-                                                        key={r.id}
-                                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border"
-                                                        style={{ borderColor: `${r.color}66`, color: r.color, backgroundColor: `${r.color}15` }}
-                                                    >
-                                                        {r.name}
-                                                        <button onClick={() => handleRemoveRole(m.id, r.id)} className="hover:opacity-60">✕</button>
-                                                    </span>
-                                                ))}
-                                                <select
-                                                    defaultValue=""
-                                                    onChange={(e) => {
-                                                        handleAddRole(m.id, e.target.value);
-                                                        e.target.value = '';
-                                                    }}
-                                                    className="px-2 py-0.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs text-gray-600 dark:text-gray-300"
-                                                >
-                                                    <option value="">+ Role</option>
-                                                    {roles
-                                                        .filter((r) => !m.roles.some((mr) => mr.id === r.id))
-                                                        .map((r) => (
-                                                            <option key={r.id} value={r.id}>{r.name}</option>
-                                                        ))}
-                                                </select>
-                                            </div>
-                                        </td>
-                                        <td className="px-5 py-3.5 text-right">
-                                            <div className="flex justify-end gap-1.5">
-                                                <button
-                                                    onClick={() => {
-                                                        setNickModal(m);
-                                                        setNickname(m.displayName);
-                                                    }}
-                                                    className="px-2.5 py-1 rounded-lg border border-gray-200 dark:border-gray-700 text-xs text-gray-700 dark:text-gray-300"
-                                                >
-                                                    Nick
-                                                </button>
-                                                <button
-                                                    onClick={() => handleTimeout(m, m.timedOutUntil ? 0 : 10)}
-                                                    className="px-2.5 py-1 rounded-lg bg-warning-50 dark:bg-warning-500/15 text-warning-700 dark:text-warning-400 text-xs font-medium"
-                                                >
-                                                    {m.timedOutUntil ? 'Untimeout' : 'Timeout 10m'}
-                                                </button>
-                                                <button
-                                                    onClick={() => handleKick(m)}
-                                                    className="px-2.5 py-1 rounded-lg bg-orange-50 dark:bg-orange-500/15 text-orange-700 dark:text-orange-400 text-xs font-medium"
-                                                >
-                                                    Kick
-                                                </button>
-                                                <button
-                                                    onClick={() => handleBan(m)}
-                                                    className="px-2.5 py-1 rounded-lg bg-error-50 dark:bg-error-500/15 text-error-700 dark:text-error-400 text-xs font-medium"
-                                                >
-                                                    Ban
-                                                </button>
-                                            </div>
+                                {filtered.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={6} className="px-5 py-10 text-center text-sm text-gray-400">
+                                            Belum ada clan member ditemukan.
                                         </td>
                                     </tr>
-                                ))}
+                                ) : (
+                                    filtered.map((m) => (
+                                        <tr key={m.player_id} className="hover:bg-gray-50/70 dark:hover:bg-gray-800/40">
+                                            <td className="px-5 py-4">
+                                                <div className="flex items-center gap-2 flex-wrap">
+                                                    <span className="px-1.5 py-0.5 rounded bg-brand-500/15 text-brand-600 dark:text-brand-400 text-[10px] font-bold">
+                                                        [{m.clan_tag || defaultClanTag}]
+                                                    </span>
+                                                    <span className="font-semibold text-gray-900 dark:text-white">
+                                                        {m.player_name}
+                                                    </span>
+                                                    <span className="text-xs font-semibold text-gray-500 dark:text-gray-400">
+                                                        Lv.{m.player_level}
+                                                    </span>
+                                                </div>
+                                                <p className="text-xs font-mono text-gray-400 mt-0.5">
+                                                    ID: {m.player_id} • {m.region || 'GLOBAL'} ({m.timezone || 'UTC'})
+                                                </p>
+                                            </td>
+                                            <td className="px-5 py-4">
+                                                {m.discord ? (
+                                                    <div className="space-y-1">
+                                                        <div className="flex items-center gap-2">
+                                                            {m.discord.avatar ? (
+                                                                <img
+                                                                    src={m.discord.avatar}
+                                                                    alt={m.discord.username}
+                                                                    className="w-6 h-6 rounded-full object-cover"
+                                                                />
+                                                            ) : (
+                                                                <div className="w-6 h-6 rounded-full bg-indigo-500/15 text-indigo-600 text-[10px] font-bold flex items-center justify-center">
+                                                                    {(m.discord.username || '?')[0].toUpperCase()}
+                                                                </div>
+                                                            )}
+                                                            <span className="text-xs font-semibold text-gray-800 dark:text-gray-200">
+                                                                @{m.discord.username}
+                                                            </span>
+                                                        </div>
+                                                        {m.discord.roles.length > 0 && (
+                                                            <div className="flex flex-wrap gap-1">
+                                                                {m.discord.roles.slice(0, 3).map((r) => (
+                                                                    <span
+                                                                        key={r.id}
+                                                                        className="px-1.5 py-0.5 rounded text-[10px] font-semibold text-white"
+                                                                        style={{ backgroundColor: r.color || '#4F46E5' }}
+                                                                    >
+                                                                        {r.name}
+                                                                    </span>
+                                                                ))}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                ) : (
+                                                    <span className="text-xs text-gray-400">Belum terhubung</span>
+                                                )}
+                                            </td>
+                                            <td className="px-5 py-4">
+                                                {m.teams.length > 0 ? (
+                                                    <div className="flex flex-wrap gap-1">
+                                                        {m.teams.map((t) => (
+                                                            <span
+                                                                key={t.team_id}
+                                                                className="px-2 py-0.5 rounded-md bg-gray-100 dark:bg-gray-800 text-xs font-medium text-gray-700 dark:text-gray-200"
+                                                            >
+                                                                {t.team_name}
+                                                                {t.role ? ` (${t.role})` : ''}
+                                                            </span>
+                                                        ))}
+                                                    </div>
+                                                ) : (
+                                                    <span className="text-xs text-gray-400">—</span>
+                                                )}
+                                            </td>
+                                            <td className="px-5 py-4">
+                                                <p className="text-xs font-semibold text-gray-900 dark:text-white">
+                                                    {m.clan_points.toLocaleString()} pts
+                                                </p>
+                                                <p className="text-[11px] text-gray-400">{m.clan_rank}</p>
+                                            </td>
+                                            <td className="px-5 py-4">
+                                                <span
+                                                    className={`inline-flex px-2 py-0.5 rounded-md text-xs font-semibold ${statusBadgeClass(
+                                                        m.status
+                                                    )}`}
+                                                >
+                                                    {m.status}
+                                                </span>
+                                            </td>
+                                            <td className="px-5 py-4 text-right space-x-2">
+                                                <button
+                                                    onClick={() => openEdit(m)}
+                                                    className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
+                                                >
+                                                    Edit
+                                                </button>
+                                                <button
+                                                    onClick={() => handleDelete(m.player_id, m.player_name)}
+                                                    className="px-3 py-1.5 rounded-lg bg-error-500/10 hover:bg-error-500/20 text-error-600 dark:text-error-400 text-xs font-medium"
+                                                >
+                                                    Hapus
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
                             </tbody>
                         </table>
                     </div>
                 </div>
             </div>
 
-            {nickModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setNickModal(null)}>
-                    <form
-                        onSubmit={handleSaveNickname}
-                        onClick={(e) => e.stopPropagation()}
-                        className="w-full max-w-md rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 space-y-4"
-                    >
-                        <h3 className="text-lg font-bold text-gray-900 dark:text-white">Edit Nickname: @{nickModal.username}</h3>
-                        <input
-                            type="text"
-                            value={nickname}
-                            onChange={(e) => setNickname(e.target.value)}
-                            placeholder="Leave empty to reset"
-                            className="w-full px-3.5 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
-                        />
-                        <div className="flex justify-end gap-2">
-                            <button type="button" onClick={() => setNickModal(null)} className="px-4 py-2 rounded-xl border border-gray-200 dark:border-gray-700 text-sm">
-                                Cancel
-                            </button>
-                            <button type="submit" className="px-4 py-2 rounded-xl bg-brand-500 text-white text-sm font-semibold">
-                                Save
-                            </button>
-                        </div>
-                    </form>
+            {/* Create / Edit Clan Member Modal */}
+            {modalOpen && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
+                    <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 shadow-xl my-8">
+                        <h2 className="text-lg font-bold text-gray-900 dark:text-white">
+                            {editing ? `Edit Clan Member: ${editing.player_name}` : 'Tambah Clan Member'}
+                        </h2>
+                        <form onSubmit={handleSubmit} className="space-y-4 mt-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">
+                                        Player ID (In-Game) *
+                                    </label>
+                                    <input
+                                        type="text"
+                                        required
+                                        disabled={!!editing}
+                                        placeholder="MW123456"
+                                        value={form.player_id}
+                                        onChange={(e) => setForm({ ...form, player_id: e.target.value })}
+                                        className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white disabled:opacity-60"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">
+                                        In-Game Name (IGN) *
+                                    </label>
+                                    <input
+                                        type="text"
+                                        required
+                                        placeholder="AdmiralAries"
+                                        value={form.player_name}
+                                        onChange={(e) => setForm({ ...form, player_name: e.target.value })}
+                                        className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                    />
+                                </div>
+                            </div>
+
+                            {!editing && (
+                                <CustomSelect
+                                    label="Tautkan Akun Discord (Opsional)"
+                                    options={discordSelectOptions}
+                                    value={form.discord_user_id}
+                                    onChange={(val: string) => setForm({ ...form, discord_user_id: val })}
+                                    placeholder="Pilih Discord Member..."
+                                    searchable
+                                    size="md"
+                                />
+                            )}
+
+                            <div className="grid grid-cols-3 gap-3">
+                                <div>
+                                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">
+                                        Level
+                                    </label>
+                                    <input
+                                        type="number"
+                                        min={1}
+                                        max={100}
+                                        value={form.player_level}
+                                        onChange={(e) => setForm({ ...form, player_level: Number(e.target.value) })}
+                                        className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">
+                                        Clan Tag
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={form.clan_tag}
+                                        onChange={(e) => setForm({ ...form, clan_tag: e.target.value })}
+                                        className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">
+                                        Status
+                                    </label>
+                                    <select
+                                        value={form.status}
+                                        onChange={(e) => setForm({ ...form, status: e.target.value })}
+                                        className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                    >
+                                        <option value="ACTIVE">ACTIVE</option>
+                                        <option value="TRIAL">TRIAL</option>
+                                        <option value="INACTIVE">INACTIVE</option>
+                                        <option value="KICKED">KICKED</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">
+                                        Region
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={form.region}
+                                        onChange={(e) => setForm({ ...form, region: e.target.value })}
+                                        className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">
+                                        Timezone
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={form.timezone}
+                                        onChange={(e) => setForm({ ...form, timezone: e.target.value })}
+                                        className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                    />
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">
+                                    Catatan
+                                </label>
+                                <textarea
+                                    rows={2}
+                                    value={form.notes}
+                                    onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                                    className="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
+                                />
+                            </div>
+
+                            <div className="flex justify-end gap-2 pt-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setModalOpen(false)}
+                                    className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-semibold text-gray-600 dark:text-gray-300"
+                                >
+                                    Batal
+                                </button>
+                                <button
+                                    type="submit"
+                                    className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold"
+                                >
+                                    {editing ? 'Simpan Perubahan' : 'Simpan Member'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
                 </div>
             )}
         </AppLayout>

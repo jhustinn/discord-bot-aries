@@ -24,16 +24,15 @@ class User extends Authenticatable
     /** Menus available inside a departemen for Admin Departemen (configurable per account) */
     public const DEPARTEMEN_MENUS = [
         'dashboard',
-        'bot-monitor',
-        'channels',
+        'users',
         'roles',
         'tickets',
+        'bot-monitor',
+        'discord-members',
+        'channels',
         'members',
-        'users',
-        'discord-users',
         'ships',
         'records',
-        'players',
         'teams',
         'wars',
         'seasons',
@@ -42,17 +41,15 @@ class User extends Authenticatable
 
     public const MENU_CATALOG = [
         'dashboard' => ['label' => 'Dashboard Overview', 'group' => 'Dashboard'],
-        'bot-monitor' => ['label' => 'Bot Monitor', 'group' => 'Dashboard'],
-        'channels' => ['label' => 'Channels & Chat', 'group' => 'Dashboard'],
-        'roles' => ['label' => 'RBAC & Discord Roles', 'group' => 'Dashboard'],
-        'tickets' => ['label' => 'Tickets & Logs', 'group' => 'Dashboard'],
-        'members' => ['label' => 'Members Moderation', 'group' => 'Dashboard'],
         'users' => ['label' => 'Users Management', 'group' => 'Dashboard'],
-        'discord-users' => ['label' => 'Discord Users', 'group' => 'Dashboard'],
-        'discord-users' => ['label' => 'Discord Users', 'group' => 'Dashboard'],
+        'roles' => ['label' => 'RBAC & Roles', 'group' => 'Dashboard'],
+        'tickets' => ['label' => 'Tickets & Logs', 'group' => 'Dashboard'],
+        'bot-monitor' => ['label' => 'Bot Monitor', 'group' => 'Discord'],
+        'discord-members' => ['label' => 'Discord Members & Moderation', 'group' => 'Discord'],
+        'channels' => ['label' => 'Channels & Chat', 'group' => 'Discord'],
+        'members' => ['label' => 'Clan Members', 'group' => 'Clan Operations'],
         'ships' => ['label' => 'Master Ships', 'group' => 'Clan Operations'],
         'records' => ['label' => 'Clan Records', 'group' => 'Clan Operations'],
-        'players' => ['label' => 'Verified Players', 'group' => 'Clan Operations'],
         'teams' => ['label' => 'Clan Teams', 'group' => 'Clan Operations'],
         'wars' => ['label' => 'Clan Wars', 'group' => 'Clan Operations'],
         'seasons' => ['label' => 'Seasons & Ranks', 'group' => 'Clan Operations'],
@@ -145,7 +142,14 @@ class User extends Authenticatable
         }
 
         if (is_array($this->allowed_menus) && count($this->allowed_menus) > 0) {
-            return array_values(array_intersect($this->allowed_menus, self::DEPARTEMEN_MENUS));
+            // Backward-compatible mapping for renamed menu slugs
+            $mapped = array_map(fn ($m) => match ($m) {
+                'players' => 'members',
+                'discord-users' => 'discord-members',
+                default => $m,
+            }, $this->allowed_menus);
+
+            return array_values(array_unique(array_intersect($mapped, self::DEPARTEMEN_MENUS)));
         }
 
         return self::DEPARTEMEN_MENUS;

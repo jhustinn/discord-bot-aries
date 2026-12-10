@@ -39,22 +39,27 @@ const navItems: NavItem[] = [
         name: 'Dashboard',
         subItems: [
             { name: 'Overview', path: '/', menuKey: 'dashboard' },
-            { name: 'Bot Monitor', path: '/bot-monitor', menuKey: 'bot-monitor', badge: 'live' },
-            { name: 'Channels & Chat', path: '/channels', menuKey: 'channels' },
-            { name: 'RBAC & Roles', path: '/roles', menuKey: 'roles', badge: '1:1' },
             { name: 'Users', path: '/users', menuKey: 'users' },
+            { name: 'RBAC & Roles', path: '/roles', menuKey: 'roles', badge: '1:1' },
             { name: 'Tickets & Logs', path: '/tickets', menuKey: 'tickets' },
-            { name: 'Members', path: '/members', menuKey: 'members' },
-            { name: 'Discord Users', path: '/discord-users', menuKey: 'discord-users' },
+        ],
+    },
+    {
+        icon: <PlugInIcon />,
+        name: 'Discord',
+        subItems: [
+            { name: 'Bot Monitor', path: '/bot-monitor', menuKey: 'bot-monitor', badge: 'live' },
+            { name: 'Discord Members', path: '/discord/members', menuKey: 'discord-members' },
+            { name: 'Channels & Chat', path: '/channels', menuKey: 'channels' },
         ],
     },
     {
         icon: <UserCircleIcon />,
         name: 'Clan Operations',
         subItems: [
+            { name: 'Clan Members', path: '/members', menuKey: 'members' },
             { name: 'Master Ships', path: '/ships', menuKey: 'ships' },
             { name: 'Clan Records', path: '/records', menuKey: 'records' },
-            { name: 'Players', path: '/players', menuKey: 'players' },
             { name: 'Teams', path: '/teams', menuKey: 'teams' },
             { name: 'Clan Wars', path: '/wars', menuKey: 'wars' },
             { name: 'Seasons & Ranks', path: '/seasons', menuKey: 'seasons' },
@@ -91,6 +96,7 @@ const AppSidebar: React.FC = () => {
     const [openMenus, setOpenMenus] = useState<Record<string, boolean>>({
         'Global Control': true,
         Dashboard: true,
+        Discord: true,
         'Clan Operations': true,
     });
 

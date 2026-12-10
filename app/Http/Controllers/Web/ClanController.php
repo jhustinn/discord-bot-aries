@@ -166,39 +166,99 @@ class ClanController extends Controller
         return back()->with('success', 'Battle record deleted.');
     }
 
-    // ─── PLAYERS ─────────────────────────────────────────────────────────────
+    // ─── CLAN MEMBERS (/members) ─────────────────────────────────────────────
 
-    public function players()
+    public function members(DiscordRestService $discord)
     {
-        $players = VerifiedPlayer::orderBy('created_at', 'desc')
+        $teamsByPlayer = TeamMember::with('team')
             ->get()
-            ->map(fn ($p) => [
-                'player_id' => $p->verification_players_id,
-                'discord_user_id' => $p->discord_users_id,
-                'player_name' => $p->player_name,
-                'player_level' => $p->player_level,
-                'clan_tag' => $p->clan_tag,
-                'region' => $p->region,
-                'timezone' => $p->timezone,
-                'status' => $p->status,
-                'notes' => $p->notes,
-                'verified_at' => $p->verified_at?->toIso8601String(),
-                'verified_by' => $p->verified_by,
-                'ticket_id' => $p->verification_tickets_id,
-                'created_at' => $p->created_at?->toIso8601String(),
-            ]);
+            ->groupBy('verification_players_id');
 
-        $discordUsers = DiscordUser::orderBy('username')
-            ->get(['discord_users_id', 'username'])
-            ->map(fn ($u) => [
-                'user_id' => $u->discord_users_id,
-                'username' => $u->username,
-            ]);
+        $pointsByPlayer = ClanPoint::orderBy('total_points', 'desc')
+            ->get()
+            ->keyBy('verification_players_id');
 
-        return Inertia::render('Players/Index', [
-            'players' => $players,
-            'discordUsers' => $discordUsers,
+        $discordUsersById = DiscordUser::withoutGlobalScope('departemen')
+            ->get()
+            ->keyBy('discord_users_id');
+
+        $liveDiscordById = collect($discord->isConfigured() ? $discord->getAllMembers() : [])
+            ->keyBy('id');
+
+        $members = VerifiedPlayer::orderBy('created_at', 'desc')
+            ->get()
+            ->map(function ($p) use ($teamsByPlayer, $pointsByPlayer, $discordUsersById, $liveDiscordById) {
+                $du = $p->discord_users_id ? $discordUsersById->get($p->discord_users_id) : null;
+                $live = $p->discord_users_id ? $liveDiscordById->get($p->discord_users_id) : null;
+                $pt = $pointsByPlayer->get($p->verification_players_id);
+                $teamLinks = $teamsByPlayer->get($p->verification_players_id, collect());
+
+                return [
+                    'player_id' => $p->verification_players_id,
+                    'discord_user_id' => $p->discord_users_id,
+                    'player_name' => $p->player_name,
+                    'player_level' => (int) ($p->player_level ?? 1),
+                    'clan_tag' => $p->clan_tag,
+                    'region' => $p->region,
+                    'timezone' => $p->timezone,
+                    'status' => $p->status ?: 'ACTIVE',
+                    'notes' => $p->notes,
+                    'verified_at' => $p->verified_at?->toIso8601String(),
+                    'verified_by' => $p->verified_by,
+                    'ticket_id' => $p->verification_tickets_id,
+                    'created_at' => $p->created_at?->toIso8601String(),
+                    'discord' => ($live || $du) ? [
+                        'username' => $live['username'] ?? $du?->username,
+                        'display_name' => $live['displayName'] ?? $du?->global_name ?? $du?->username,
+                        'avatar' => $live['avatar'] ?? $du?->avatar,
+                        'roles' => $live['roles'] ?? [],
+                    ] : null,
+                    'teams' => $teamLinks->map(fn ($tm) => [
+                        'team_id' => $tm->clan_teams_id,
+                        'team_name' => $tm->team?->team_name ?? 'Team',
+                        'team_tier' => $tm->team?->team_tier,
+                        'role' => $tm->role,
+                    ])->values()->toArray(),
+                    'clan_points' => (int) ($pt?->total_points ?? 0),
+                    'clan_rank' => $pt?->rank ?? 'Unranked',
+                ];
+            })
+            ->values();
+
+        // Build selectable Discord member list (live + DB) for linking a clan member to Discord
+        $discordOptions = collect($liveDiscordById->values())
+            ->filter(fn ($m) => empty($m['isBot']))
+            ->map(fn ($m) => [
+                'user_id' => $m['id'],
+                'username' => $m['username'],
+                'display_name' => $m['displayName'] ?? $m['username'],
+                'avatar' => $m['avatar'] ?? null,
+            ])
+            ->keyBy('user_id');
+
+        foreach ($discordUsersById as $du) {
+            if (!$discordOptions->has($du->discord_users_id) && !$du->is_bot) {
+                $discordOptions->put($du->discord_users_id, [
+                    'user_id' => $du->discord_users_id,
+                    'username' => $du->username,
+                    'display_name' => $du->global_name ?: $du->username,
+                    'avatar' => $du->avatar,
+                ]);
+            }
+        }
+
+        $defaultClanTag = app(\App\Services\DepartemenContext::class)->current()?->clan_tag ?: 'ARIES';
+
+        return Inertia::render('Members/Index', [
+            'members' => $members,
+            'discordUsers' => $discordOptions->values()->toArray(),
+            'defaultClanTag' => $defaultClanTag,
         ]);
+    }
+
+    public function players(DiscordRestService $discord)
+    {
+        return $this->members($discord);
     }
 
     public function storePlayer(Request $request)
