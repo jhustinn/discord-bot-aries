@@ -1,4 +1,4 @@
-import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useLanguage } from '../../../context/LanguageContext';
 
 export interface DataTableColumn<T> {
@@ -51,6 +51,16 @@ export interface DataTableProps<T> {
     rowClassName?: (row: T) => string;
     className?: string;
     compact?: boolean;
+    /** Enable internal table scrolling with sticky header and draggable bottom resize handle (default: true) */
+    resizableHeight?: boolean;
+    /** Initial scrollable height in px when resizableHeight is true (default: 480) */
+    defaultHeight?: number;
+    /** Minimum height in px when dragging (default: 200) */
+    minHeight?: number;
+    /** Maximum height in px when dragging (default: 900) */
+    maxHeight?: number;
+    /** Optional localStorage key to remember the user's dragged height */
+    storageKey?: string;
 }
 
 export function DataTable<T>({
@@ -79,6 +89,11 @@ export function DataTable<T>({
     rowClassName,
     className = '',
     compact = false,
+    resizableHeight = true,
+    defaultHeight = 480,
+    minHeight = 200,
+    maxHeight = 900,
+    storageKey,
 }: DataTableProps<T>) {
     const { tr, locale } = useLanguage();
     const isControlledSearch = searchValue !== undefined;
@@ -90,6 +105,84 @@ export function DataTable<T>({
     const [currentPage, setCurrentPage] = useState<number>(1);
     const [sortKey, setSortKey] = useState<string | null>(null);
     const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+
+    // Draggable vertical scroll height state
+    const [tableHeight, setTableHeight] = useState<number>(() => {
+        if (storageKey && typeof window !== 'undefined') {
+            const saved = Number(window.localStorage.getItem(storageKey));
+            if (Number.isFinite(saved) && saved >= minHeight && saved <= maxHeight) {
+                return saved;
+            }
+        }
+        return defaultHeight;
+    });
+    const [isResizing, setIsResizing] = useState(false);
+    const dragRef = useRef<{ startY: number; startHeight: number } | null>(null);
+
+    useEffect(() => {
+        if (!isResizing) return;
+
+        const prevCursor = document.body.style.cursor;
+        const prevUserSelect = document.body.style.userSelect;
+        document.body.style.cursor = 'ns-resize';
+        document.body.style.userSelect = 'none';
+
+        const updateHeight = (clientY: number) => {
+            if (!dragRef.current) return;
+            const delta = clientY - dragRef.current.startY;
+            const next = Math.min(maxHeight, Math.max(minHeight, Math.round(dragRef.current.startHeight + delta)));
+            setTableHeight(next);
+        };
+
+        const onMouseMove = (e: MouseEvent) => updateHeight(e.clientY);
+        const onTouchMove = (e: TouchEvent) => {
+            if (e.touches[0]) updateHeight(e.touches[0].clientY);
+        };
+        const onEnd = () => {
+            setIsResizing(false);
+            dragRef.current = null;
+        };
+
+        window.addEventListener('mousemove', onMouseMove);
+        window.addEventListener('mouseup', onEnd);
+        window.addEventListener('touchmove', onTouchMove, { passive: true });
+        window.addEventListener('touchend', onEnd);
+
+        return () => {
+            document.body.style.cursor = prevCursor;
+            document.body.style.userSelect = prevUserSelect;
+            window.removeEventListener('mousemove', onMouseMove);
+            window.removeEventListener('mouseup', onEnd);
+            window.removeEventListener('touchmove', onTouchMove);
+            window.removeEventListener('touchend', onEnd);
+        };
+    }, [isResizing, minHeight, maxHeight]);
+
+    useEffect(() => {
+        if (storageKey && typeof window !== 'undefined') {
+            try {
+                window.localStorage.setItem(storageKey, String(tableHeight));
+            } catch {
+                // Ignore storage quota errors
+            }
+        }
+    }, [storageKey, tableHeight]);
+
+    const startResizeMouse = (e: React.MouseEvent) => {
+        e.preventDefault();
+        dragRef.current = { startY: e.clientY, startHeight: tableHeight };
+        setIsResizing(true);
+    };
+
+    const startResizeTouch = (e: React.TouchEvent) => {
+        if (!e.touches[0]) return;
+        dragRef.current = { startY: e.touches[0].clientY, startHeight: tableHeight };
+        setIsResizing(true);
+    };
+
+    const resetHeight = () => {
+        setTableHeight(defaultHeight);
+    };
 
     const isLoading = loading || data === undefined;
     const rows = data ?? [];
@@ -336,16 +429,23 @@ export function DataTable<T>({
                 </div>
             )}
 
-            {/* Table Body */}
-            <div className="overflow-x-auto">
-                <table className="w-full text-sm text-left">
-                    <thead className="bg-gray-50 dark:bg-gray-800/80 border-b border-gray-200 dark:border-gray-800">
+            {/* Table Body (scrolls internally when resizableHeight is enabled) */}
+            <div
+                className={resizableHeight ? 'overflow-auto custom-scrollbar relative' : 'overflow-x-auto'}
+                style={resizableHeight ? { height: `${tableHeight}px` } : undefined}
+            >
+                <table className="w-full text-sm text-left border-separate border-spacing-0">
+                    <thead
+                        className={`bg-gray-50 dark:bg-gray-800 ${
+                            resizableHeight ? 'sticky top-0 z-10' : ''
+                        }`}
+                    >
                         <tr>
                             {columns.map((col) => (
                                 <th
                                     key={col.key}
                                     onClick={() => handleSort(col)}
-                                    className={`${cellPadding} text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider whitespace-nowrap ${alignClass(col.align)} ${
+                                    className={`${cellPadding} border-b border-gray-200 dark:border-gray-800 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider whitespace-nowrap ${alignClass(col.align)} ${
                                         col.sortable
                                             ? 'cursor-pointer select-none hover:text-gray-900 dark:hover:text-white transition-colors'
                                             : ''
@@ -364,12 +464,12 @@ export function DataTable<T>({
                         </tr>
                     </thead>
 
-                    <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
+                    <tbody>
                         {isLoading ? (
                             Array.from({ length: skeletonRows }).map((_, rIdx) => (
                                 <tr key={`sk-${rIdx}`} className="animate-pulse">
                                     {columns.map((col, cIdx) => (
-                                        <td key={col.key} className={cellPadding}>
+                                        <td key={col.key} className={`${cellPadding} border-b border-gray-100 dark:border-gray-800`}>
                                             <div
                                                 className={`h-4 rounded bg-gray-200 dark:bg-gray-800 ${
                                                     cIdx === 0
@@ -420,7 +520,7 @@ export function DataTable<T>({
                                         {columns.map((col) => (
                                             <td
                                                 key={col.key}
-                                                className={`${cellPadding} ${alignClass(col.align)} ${col.cellClassName ?? ''}`}
+                                                className={`${cellPadding} border-b border-gray-100 dark:border-gray-800 ${alignClass(col.align)} ${col.cellClassName ?? ''}`}
                                             >
                                                 {col.render(row, globalIdx)}
                                             </td>
@@ -432,6 +532,40 @@ export function DataTable<T>({
                     </tbody>
                 </table>
             </div>
+
+            {/* Draggable Height Resize Handle */}
+            {resizableHeight && (
+                <div
+                    role="separator"
+                    aria-orientation="horizontal"
+                    aria-label={tr('Tarik untuk mengubah tinggi tabel', 'Drag to resize table height')}
+                    onMouseDown={startResizeMouse}
+                    onTouchStart={startResizeTouch}
+                    onDoubleClick={resetHeight}
+                    title={tr(
+                        'Tarik ke atas/bawah untuk ubah tinggi tabel (klik 2x untuk reset)',
+                        'Drag up/down to resize table height (double-click to reset)'
+                    )}
+                    className={`group relative h-3 flex items-center justify-center cursor-ns-resize select-none border-t transition-colors ${
+                        isResizing
+                            ? 'bg-[#435ebe]/15 border-[#435ebe]'
+                            : 'bg-gray-50/80 dark:bg-gray-900 border-gray-200 dark:border-gray-800 hover:bg-[#435ebe]/10 hover:border-[#435ebe]/50'
+                    }`}
+                >
+                    <span
+                        className={`w-12 h-1 rounded-full transition-all ${
+                            isResizing
+                                ? 'bg-[#435ebe] w-16'
+                                : 'bg-gray-300 dark:bg-gray-700 group-hover:bg-[#435ebe] group-hover:w-16'
+                        }`}
+                    />
+                    {isResizing && (
+                        <span className="absolute right-3 px-1.5 py-0.5 rounded bg-[#435ebe] text-white text-[10px] font-mono font-semibold shadow-sm pointer-events-none">
+                            {tableHeight}px
+                        </span>
+                    )}
+                </div>
+            )}
 
             {/* Pagination Footer */}
             {showPagination && !isLoading && (

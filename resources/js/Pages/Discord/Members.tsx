@@ -332,8 +332,11 @@ export default function DiscordMembersPage({
                     loading={isLoadingMembers}
                     refreshing={syncing || switchingServer}
                     skeletonRows={8}
-                    defaultPerPage={10}
+                    defaultPerPage={25}
                     perPageOptions={[10, 25, 50, 100]}
+                    resizableHeight={true}
+                    defaultHeight={520}
+                    storageKey="dt_discord_members_height"
                     searchPlaceholder="Cari member, username, role, atau Discord ID..."
                     searchableText={(m) =>
                         `${m.displayName} ${m.username} ${m.id} ${m.roles.map((r) => r.name).join(' ')}`
