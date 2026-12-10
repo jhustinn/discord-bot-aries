@@ -96,18 +96,18 @@ class DiscordRestService
     public function getGuildId(): ?string
     {
         $configured = $this->botConfig->get('guild_id');
-        if (!empty($configured)) {
-            return (string) $configured;
+        if (BotConfigService::isValidSnowflake($configured)) {
+            return trim((string) $configured);
         }
 
         $cached = Cache::get('discord_default_guild_id');
-        if (!empty($cached)) {
-            return (string) $cached;
+        if (BotConfigService::isValidSnowflake($cached)) {
+            return trim((string) $cached);
         }
 
         $guilds = $this->getBotGuilds();
-        if (!empty($guilds[0]['id'])) {
-            $id = (string) $guilds[0]['id'];
+        if (!empty($guilds[0]['id']) && BotConfigService::isValidSnowflake($guilds[0]['id'])) {
+            $id = trim((string) $guilds[0]['id']);
             Cache::put('discord_default_guild_id', $id, 300);
             return $id;
         }

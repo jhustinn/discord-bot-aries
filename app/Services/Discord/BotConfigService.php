@@ -10,6 +10,40 @@ class BotConfigService
 {
     private const CACHE_KEY = 'bot_settings_record';
 
+    private const SNOWFLAKE_FIELDS = [
+        'guild_id',
+        'welcome_channel_id',
+        'ticket_category_id',
+        'closed_category_id',
+        'verified_role_id',
+    ];
+
+    public static function isValidSnowflake(mixed $value): bool
+    {
+        if (!is_scalar($value)) {
+            return false;
+        }
+        $clean = trim((string) $value);
+        return $clean !== '' && preg_match('/^\d{15,22}$/', $clean) === 1;
+    }
+
+    public static function isPlaceholderSecret(mixed $value): bool
+    {
+        if (!is_scalar($value)) {
+            return true;
+        }
+        $clean = strtolower(trim((string) $value));
+        if ($clean === '') {
+            return true;
+        }
+        foreach (['your_', '_here', 'changeme', 'replace_me', 'placeholder'] as $needle) {
+            if (str_contains($clean, $needle)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public function current(): ?BotSetting
     {
         try {
@@ -25,14 +59,37 @@ class BotConfigService
         $dep = app(DepartemenContext::class)->current();
         $allowEnvFallback = !$dep || (bool) $dep->is_default;
 
+        if (in_array($key, self::SNOWFLAKE_FIELDS, true)) {
+            $dbVal = $record?->{$key};
+            if (self::isValidSnowflake($dbVal)) {
+                return trim((string) $dbVal);
+            }
+            if ($allowEnvFallback) {
+                $envVal = config("services.discord.{$key}");
+                if (self::isValidSnowflake($envVal)) {
+                    return trim((string) $envVal);
+                }
+            }
+            return $default;
+        }
+
+        if ($key === 'discord_token') {
+            if (!self::isPlaceholderSecret($record?->discord_token)) {
+                return trim((string) $record->discord_token);
+            }
+            $envToken = $allowEnvFallback ? config('services.discord.token') : null;
+            return !self::isPlaceholderSecret($envToken) ? trim((string) $envToken) : $default;
+        }
+
+        if ($key === 'gemini_api_key') {
+            if (!self::isPlaceholderSecret($record?->gemini_api_key)) {
+                return trim((string) $record->gemini_api_key);
+            }
+            $envGemini = $allowEnvFallback ? config('services.ocr.gemini_api_key') : null;
+            return !self::isPlaceholderSecret($envGemini) ? trim((string) $envGemini) : $default;
+        }
+
         $val = match ($key) {
-            'discord_token' => $record?->discord_token ?: ($allowEnvFallback ? config('services.discord.token') : null),
-            'guild_id' => $record?->guild_id ?: ($allowEnvFallback ? config('services.discord.guild_id') : null),
-            'welcome_channel_id' => $record?->welcome_channel_id ?: ($allowEnvFallback ? config('services.discord.welcome_channel_id') : null),
-            'ticket_category_id' => $record?->ticket_category_id ?: ($allowEnvFallback ? config('services.discord.ticket_category_id') : null),
-            'closed_category_id' => $record?->closed_category_id ?: ($allowEnvFallback ? config('services.discord.closed_category_id') : null),
-            'verified_role_id' => $record?->verified_role_id ?: ($allowEnvFallback ? config('services.discord.verified_role_id') : null),
-            'gemini_api_key' => $record?->gemini_api_key ?: ($allowEnvFallback ? config('services.ocr.gemini_api_key') : null),
             'ocr_api_key' => $record?->ocr_api_key ?: config('services.ocr.ocr_space_key', 'helloworld'),
             'auto_reconnect' => $record ? (bool) $record->auto_reconnect : true,
             default => $default,
@@ -45,20 +102,22 @@ class BotConfigService
     {
         $record = BotSetting::first() ?? new BotSetting();
 
-        // Only update secrets if non-empty new value provided
-        if (!empty($data['discord_token'])) {
+        // Only update secrets if non-empty real value provided
+        if (!empty($data['discord_token']) && !self::isPlaceholderSecret($data['discord_token'])) {
             $record->discord_token = trim((string) $data['discord_token']);
         }
-        if (!empty($data['gemini_api_key'])) {
+        if (!empty($data['gemini_api_key']) && !self::isPlaceholderSecret($data['gemini_api_key'])) {
             $record->gemini_api_key = trim((string) $data['gemini_api_key']);
         }
 
+        foreach (self::SNOWFLAKE_FIELDS as $field) {
+            if (array_key_exists($field, $data)) {
+                $val = trim((string) ($data[$field] ?? ''));
+                $record->{$field} = self::isValidSnowflake($val) ? $val : null;
+            }
+        }
+
         foreach ([
-            'guild_id',
-            'welcome_channel_id',
-            'ticket_category_id',
-            'closed_category_id',
-            'verified_role_id',
             'ocr_api_key',
             'bot_name',
             'bot_description',
