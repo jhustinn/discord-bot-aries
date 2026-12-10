@@ -80,20 +80,45 @@ class DiscordManagementController extends Controller
 
     public function channels(Request $request, DiscordRestService $discord)
     {
-        $channels = $discord->getChannels();
-        $activeChannelId = $request->query('channel');
+        if ($request->boolean('refresh')) {
+            \Illuminate\Support\Facades\Cache::forget('discord_bot_guilds');
+            \Illuminate\Support\Facades\Cache::forget('discord_default_guild_id');
+        }
 
+        $guilds = $discord->getBotGuilds();
+        $requestedGuild = $request->query('guild');
+        $activeGuildId = $requestedGuild ?: $discord->getGuildId();
+
+        // If configured guild_id isn't in bot's guild list, auto-fallback to first actual guild
+        $guildWarning = null;
+        if (!empty($guilds)) {
+            $guildIds = collect($guilds)->pluck('id')->all();
+            if (!$activeGuildId || !in_array((string) $activeGuildId, $guildIds, true)) {
+                if ($activeGuildId) {
+                    $guildWarning = "Configured Guild ID ({$activeGuildId}) tidak ditemukan di daftar server bot. Otomatis menampilkan server: {$guilds[0]['name']}.";
+                }
+                $activeGuildId = (string) $guilds[0]['id'];
+            }
+        }
+
+        $channels = $activeGuildId ? $discord->getChannels($activeGuildId) : [];
+        $discordError = $discord->getLastError() ?: $guildWarning;
+
+        $activeChannelId = $request->query('channel');
         if (!$activeChannelId) {
-            $firstText = collect($channels)->first(fn ($c) => $c['type'] === 0);
-            $activeChannelId = $firstText['id'] ?? null;
+            $firstMessageable = collect($channels)->first(fn ($c) => in_array((int) $c['type'], [0, 5], true));
+            $activeChannelId = $firstMessageable['id'] ?? null;
         }
 
         $messages = $activeChannelId ? $discord->getChannelMessages($activeChannelId, 50) : [];
 
         return Inertia::render('Channels/Index', [
+            'guilds' => $guilds,
+            'activeGuildId' => $activeGuildId,
             'channels' => $channels,
             'activeChannelId' => $activeChannelId,
             'messages' => $messages,
+            'discordError' => $discordError,
         ]);
     }
 
@@ -103,6 +128,7 @@ class DiscordManagementController extends Controller
             'name' => ['required', 'string', 'max:100'],
             'type' => ['nullable', 'integer'],
             'parent_id' => ['nullable', 'string'],
+            'guild_id' => ['nullable', 'string'],
             'topic' => ['nullable', 'string', 'max:1024'],
         ]);
 
@@ -111,7 +137,7 @@ class DiscordManagementController extends Controller
             'type' => $validated['type'] ?? 0,
             'parentId' => $validated['parent_id'] ?? null,
             'topic' => $validated['topic'] ?? '',
-        ]);
+        ], $validated['guild_id'] ?? null);
 
         return back()->with($created ? 'success' : 'error', $created ? "Channel #{$validated['name']} created." : 'Failed to create channel.');
     }

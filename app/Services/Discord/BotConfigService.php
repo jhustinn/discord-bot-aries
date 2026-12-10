@@ -77,6 +77,7 @@ class BotConfigService
         // Clear cached Discord bot user & guild lookups when settings change
         Cache::forget('discord_bot_user');
         Cache::forget('discord_default_guild_id');
+        Cache::forget('discord_bot_guilds');
         Cache::forget(self::CACHE_KEY);
 
         return $record;

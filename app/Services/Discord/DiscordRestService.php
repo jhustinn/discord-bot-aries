@@ -11,9 +11,20 @@ use App\Models\VerifiedPlayer;
 class DiscordRestService
 {
     private const API_BASE = 'https://discord.com/api/v10';
+    private ?string $lastError = null;
 
     public function __construct(private BotConfigService $botConfig)
     {
+    }
+
+    public function getLastError(): ?string
+    {
+        return $this->lastError;
+    }
+
+    private function setError(?string $error): void
+    {
+        $this->lastError = $error;
     }
 
     private function token(): string
@@ -36,6 +47,52 @@ class DiscordRestService
         return !empty($this->token());
     }
 
+    /**
+     * Fetch all guilds the bot currently belongs to (never caches empty/error responses).
+     */
+    public function getBotGuilds(): array
+    {
+        if (!$this->isConfigured()) {
+            $this->setError('Discord Bot Token belum dikonfigurasi. Atur token di halaman Bot Monitor.');
+            return [];
+        }
+
+        $cached = Cache::get('discord_bot_guilds');
+        if (is_array($cached) && count($cached) > 0) {
+            return $cached;
+        }
+
+        try {
+            $res = $this->client()->get('/users/@me/guilds');
+            if (!$res->successful()) {
+                $msg = $res->json('message') ?? "HTTP {$res->status()}";
+                $this->setError("Discord API gagal mengambil daftar server (/users/@me/guilds): {$msg}");
+                Log::warning('Discord getBotGuilds failed', ['status' => $res->status(), 'body' => $res->body()]);
+                return [];
+            }
+
+            $guilds = collect($res->json())->map(fn ($g) => [
+                'id' => (string) ($g['id'] ?? ''),
+                'name' => (string) ($g['name'] ?? 'Unknown Server'),
+                'icon' => !empty($g['icon'])
+                    ? "https://cdn.discordapp.com/icons/{$g['id']}/{$g['icon']}.png?size=128"
+                    : null,
+            ])->filter(fn ($g) => $g['id'] !== '')->values()->toArray();
+
+            if (count($guilds) > 0) {
+                Cache::put('discord_bot_guilds', $guilds, 120);
+            } else {
+                $this->setError('Bot berhasil login, tetapi belum berada di server Discord mana pun. Invite bot ke server Anda terlebih dahulu.');
+            }
+
+            return $guilds;
+        } catch (\Throwable $e) {
+            $this->setError('Gagal menghubungi Discord API: ' . $e->getMessage());
+            Log::warning('Discord getBotGuilds exception', ['error' => $e->getMessage()]);
+            return [];
+        }
+    }
+
     public function getGuildId(): ?string
     {
         $configured = $this->botConfig->get('guild_id');
@@ -43,19 +100,19 @@ class DiscordRestService
             return (string) $configured;
         }
 
-        return Cache::remember('discord_default_guild_id', 300, function () {
-            if (!$this->isConfigured()) {
-                return null;
-            }
-            $res = $this->client()->get('/users/@me/guilds');
-            if ($res->successful()) {
-                $guilds = $res->json();
-                if (is_array($guilds) && !empty($guilds[0]['id'])) {
-                    return (string) $guilds[0]['id'];
-                }
-            }
-            return null;
-        });
+        $cached = Cache::get('discord_default_guild_id');
+        if (!empty($cached)) {
+            return (string) $cached;
+        }
+
+        $guilds = $this->getBotGuilds();
+        if (!empty($guilds[0]['id'])) {
+            $id = (string) $guilds[0]['id'];
+            Cache::put('discord_default_guild_id', $id, 300);
+            return $id;
+        }
+
+        return null;
     }
 
     public function getBotUser(): ?array
@@ -64,10 +121,27 @@ class DiscordRestService
             return null;
         }
 
-        return Cache::remember('discord_bot_user', 120, function () {
+        $cached = Cache::get('discord_bot_user');
+        if (is_array($cached) && !empty($cached['id'])) {
+            return $cached;
+        }
+
+        try {
             $res = $this->client()->get('/users/@me');
-            return $res->successful() ? $res->json() : null;
-        });
+            if ($res->successful()) {
+                $data = $res->json();
+                if (is_array($data) && !empty($data['id'])) {
+                    Cache::put('discord_bot_user', $data, 120);
+                    return $data;
+                }
+            } else {
+                $this->setError("Discord Token ditolak (HTTP {$res->status()}): " . ($res->json('message') ?? 'Unauthorized'));
+            }
+        } catch (\Throwable $e) {
+            $this->setError('Gagal menghubungi Discord API: ' . $e->getMessage());
+        }
+
+        return null;
     }
 
     public function getGuild(?string $guildId = null): ?array
@@ -350,32 +424,53 @@ class DiscordRestService
     public function getChannels(?string $guildId = null): array
     {
         $guildId = $guildId ?: $this->getGuildId();
-        if (!$guildId || !$this->isConfigured()) {
+        if (!$this->isConfigured()) {
+            $this->setError('Discord Bot Token belum dikonfigurasi.');
+            return [];
+        }
+        if (!$guildId) {
+            if (!$this->lastError) {
+                $this->setError('Server Discord (Guild ID) belum terdeteksi. Pastikan bot sudah di-invite ke server Discord Anda.');
+            }
             return [];
         }
 
-        $res = $this->client()->get("/guilds/{$guildId}/channels");
-        if (!$res->successful()) {
+        try {
+            $res = $this->client()->get("/guilds/{$guildId}/channels");
+            if (!$res->successful()) {
+                $msg = $res->json('message') ?? "HTTP {$res->status()}";
+                $code = $res->json('code');
+                $this->setError("Gagal memuat channel untuk Guild ID {$guildId} (HTTP {$res->status()}" . ($code ? " / Code {$code}" : '') . "): {$msg}");
+                Log::warning('Discord getChannels failed', [
+                    'guild_id' => $guildId,
+                    'status' => $res->status(),
+                    'body' => $res->body(),
+                ]);
+                return [];
+            }
+
+            $raw = collect($res->json());
+            $parents = $raw->where('type', 4)->keyBy('id');
+
+            return $raw->sortBy('position')->values()->map(function ($c) use ($parents) {
+                $parentId = $c['parent_id'] ?? null;
+                return [
+                    'id' => (string) $c['id'],
+                    'name' => $c['name'] ?? '',
+                    'type' => (int) ($c['type'] ?? 0),
+                    'parentId' => $parentId ? (string) $parentId : null,
+                    'parent' => $parentId && $parents->has($parentId) ? $parents->get($parentId)['name'] : null,
+                    'position' => (int) ($c['position'] ?? 0),
+                    'topic' => $c['topic'] ?? '',
+                    'rateLimitPerUser' => (int) ($c['rate_limit_per_user'] ?? 0),
+                    'permissionOverwrites' => $c['permission_overwrites'] ?? [],
+                ];
+            })->toArray();
+        } catch (\Throwable $e) {
+            $this->setError('Koneksi ke Discord API gagal saat memuat channel: ' . $e->getMessage());
+            Log::warning('Discord getChannels exception', ['guild_id' => $guildId, 'error' => $e->getMessage()]);
             return [];
         }
-
-        $raw = collect($res->json());
-        $parents = $raw->where('type', 4)->keyBy('id');
-
-        return $raw->sortBy('position')->values()->map(function ($c) use ($parents) {
-            $parentId = $c['parent_id'] ?? null;
-            return [
-                'id' => (string) $c['id'],
-                'name' => $c['name'] ?? '',
-                'type' => (int) ($c['type'] ?? 0),
-                'parentId' => $parentId ? (string) $parentId : null,
-                'parent' => $parentId && $parents->has($parentId) ? $parents->get($parentId)['name'] : null,
-                'position' => (int) ($c['position'] ?? 0),
-                'topic' => $c['topic'] ?? '',
-                'rateLimitPerUser' => (int) ($c['rate_limit_per_user'] ?? 0),
-                'permissionOverwrites' => $c['permission_overwrites'] ?? [],
-            ];
-        })->toArray();
     }
 
     public function createChannel(array $data, ?string $guildId = null): ?array
