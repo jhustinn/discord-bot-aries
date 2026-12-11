@@ -44,6 +44,7 @@ class RunDiscordBot extends Command
     /** @var array<string, string> Map of userId => channelId for open tickets */
     private array $activeTickets = [];
     private int $startedAt = 0;
+    private string $bootCodeVersion = '';
     private ?BotConfigService $botConfig = null;
 
     public function handle(
@@ -63,8 +64,9 @@ class RunDiscordBot extends Command
         }
 
         $this->startedAt = time();
+        $this->bootCodeVersion = DiscordHookDispatcher::currentCodeVersion();
         Cache::forget('discord_bot_stop_requested');
-        $this->info('Initializing Full Laravel Discord Bot (DiscordPHP)...');
+        $this->info("Initializing Full Laravel Discord Bot (DiscordPHP) [build: {$this->bootCodeVersion}]...");
 
         try {
             $discord = new Discord([
@@ -242,9 +244,11 @@ class RunDiscordBot extends Command
                     }
 
                     // 5. Dynamic Keyword Auto-Reply / Outgoing Webhook Hooks
-                    if ($content !== '' && $dep) {
+                    if ($content === '' && $message->attachments->count() === 0) {
+                        $this->warn("⚠ Received empty message content from {$message->author?->username} in #{$channelName}. Pastikan 'MESSAGE CONTENT INTENT' aktif di Discord Developer Portal → Bot!");
+                    } elseif ($content !== '' && $dep) {
                         $author = $message->author;
-                        $hookDispatcher->dispatch('message_keyword', [
+                        $hookResults = $hookDispatcher->dispatch('message_keyword', [
                             'user_id' => (string) ($author?->id ?? ''),
                             'username' => (string) ($author?->username ?? 'Member'),
                             'display_name' => (string) ($message->member?->nick ?: ($author?->global_name ?? $author?->username ?? 'Member')),
@@ -256,6 +260,10 @@ class RunDiscordBot extends Command
                             'channel_name' => (string) ($message->channel?->name ?? 'general'),
                             'message' => $content,
                         ], $dep->global_departemen_id, $guildId);
+
+                        foreach ($hookResults as $hr) {
+                            $this->line("⚡ [Hook:message_keyword] {$hr['status']} ({$hr['duration_ms']}ms): {$hr['summary']}");
+                        }
                     }
                 } catch (\Throwable $e) {
                     $this->error("Message handler error: {$e->getMessage()}");
@@ -397,6 +405,8 @@ class RunDiscordBot extends Command
             'memory_mb' => round(memory_get_usage(true) / 1048576, 1),
             'latency_ms' => 35,
             'active_tickets' => count($this->activeTickets),
+            'code_version' => $this->bootCodeVersion,
+            'supports_hooks' => true,
         ], 120);
     }
 

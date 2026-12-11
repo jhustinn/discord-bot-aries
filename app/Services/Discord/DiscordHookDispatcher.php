@@ -83,7 +83,7 @@ class DiscordHookDispatcher
         $guildId = $hook->discord_guilds_id ?: $this->discordRest->getGuildId();
 
         $sample = array_merge([
-            'user_id' => $sampleOverrides['user_id'] ?? '000000000000000001',
+            'user_id' => $sampleOverrides['user_id'] ?? '',
             'username' => $sampleOverrides['username'] ?? 'CommanderDemo',
             'display_name' => $sampleOverrides['display_name'] ?? 'Commander Demo',
             'avatar_url' => $sampleOverrides['avatar_url'] ?? 'https://cdn.discordapp.com/embed/avatars/0.png',
@@ -104,6 +104,19 @@ class DiscordHookDispatcher
         ], $sampleOverrides);
 
         return $this->executeHook($hook, $sample, true);
+    }
+
+    public static function currentCodeVersion(): string
+    {
+        $files = [
+            app_path('Console/Commands/RunDiscordBot.php'),
+            app_path('Services/Discord/DiscordHookDispatcher.php'),
+        ];
+        $parts = [];
+        foreach ($files as $f) {
+            $parts[] = is_file($f) ? (string) filemtime($f) . ':' . (string) filesize($f) : '0';
+        }
+        return substr(md5(implode('|', $parts)), 0, 12);
     }
 
     /**
@@ -157,8 +170,13 @@ class DiscordHookDispatcher
                     }
 
                     $payload = ['embed' => $embed];
-                    if (!empty($embedCfg['mention_user']) && !empty($ctx['user_id'])) {
-                        $payload['content'] = "<@{$ctx['user_id']}>";
+                    if (!empty($embedCfg['mention_user'])) {
+                        $uid = trim((string) ($ctx['user_id'] ?? ''));
+                        if ($uid !== '' && preg_match('/^\d{15,22}$/', $uid)) {
+                            $payload['content'] = "<@{$uid}>";
+                        } elseif ($isTest) {
+                            $payload['content'] = '**@' . ($ctx['display_name'] ?? 'CommanderDemo') . '** *(Test Preview)*';
+                        }
                     }
                     $loggedPayload = $payload;
 
@@ -420,10 +438,10 @@ class DiscordHookDispatcher
         $displayName = (string) ($ctx['display_name'] ?? $username);
 
         $replacements = [
-            '{user}' => $userId ? "<@{$userId}>" : $displayName,
+            '{user}' => ($userId !== '' && preg_match('/^\d{15,22}$/', $userId)) ? "<@{$userId}>" : "**@{$displayName}**",
             '{username}' => $username,
             '{display_name}' => $displayName,
-            '{user_id}' => $userId,
+            '{user_id}' => $userId ?: 'TEST-USER',
             '{server}' => (string) ($ctx['server_name'] ?? 'Discord Server'),
             '{member_count}' => (string) ($ctx['member_count'] ?? '0'),
             '{clan}' => (string) ($ctx['clan'] ?? 'ARIES'),
@@ -439,10 +457,14 @@ class DiscordHookDispatcher
 
     private function tablesReady(): bool
     {
-        static $ready = null;
-        if ($ready === null) {
-            $ready = Schema::hasTable('discord.discord_event_hooks');
+        static $ready = false;
+        if ($ready) {
+            return true;
         }
-        return $ready;
+        if (Schema::hasTable('discord.discord_event_hooks')) {
+            $ready = true;
+            return true;
+        }
+        return false;
     }
 }

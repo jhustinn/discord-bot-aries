@@ -164,6 +164,7 @@ Route::middleware('auth')->group(function () {
         Route::put('/discord/hooks/{id}', [DiscordHookController::class, 'update'])->name('discord.hooks.update');
         Route::post('/discord/hooks/{id}/toggle', [DiscordHookController::class, 'toggle'])->name('discord.hooks.toggle');
         Route::post('/discord/hooks/{id}/test', [DiscordHookController::class, 'test'])->name('discord.hooks.test');
+        Route::post('/discord/hooks/restart-bot', [DiscordHookController::class, 'restartBot'])->name('discord.hooks.restart-bot');
         Route::delete('/discord/hooks/logs/clear', [DiscordHookController::class, 'clearLogs'])->name('discord.hooks.logs.clear');
         Route::delete('/discord/hooks/{id}', [DiscordHookController::class, 'destroy'])->name('discord.hooks.destroy');
     });

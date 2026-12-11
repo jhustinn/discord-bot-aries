@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\BotSetting;
+use App\Models\DiscordBotServer;
 use App\Models\DiscordGuild;
 use App\Models\GlobalDepartemen;
 use Illuminate\Support\Facades\Auth;
@@ -134,6 +135,17 @@ class DepartemenContext
     {
         if ($guildId) {
             try {
+                $botServer = DiscordBotServer::withoutGlobalScope('departemen')
+                    ->where('discord_guilds_id', $guildId)
+                    ->where('is_active', true)
+                    ->first();
+                if ($botServer && $botServer->global_departemen_id) {
+                    $dep = GlobalDepartemen::find($botServer->global_departemen_id);
+                    if ($dep) {
+                        return $dep;
+                    }
+                }
+
                 $guild = DiscordGuild::withoutGlobalScope('departemen')->find($guildId);
                 if ($guild && $guild->global_departemen_id) {
                     $dep = GlobalDepartemen::find($guild->global_departemen_id);

@@ -7,10 +7,12 @@ use App\Models\DiscordBotServer;
 use App\Models\DiscordEventHook;
 use App\Models\DiscordEventHookLog;
 use App\Services\Discord\BotConfigService;
+use App\Services\Discord\BotProcessManager;
 use App\Services\Discord\DiscordHookDispatcher;
 use App\Services\Discord\DiscordRestService;
 use App\Services\Subscription\SubscriptionGateService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 
 class DiscordHookController extends Controller
@@ -82,6 +84,13 @@ class DiscordHookController extends Controller
 
         $hasFeature = $gate->hasFeature('welcome_hooks', null, $request->user());
 
+        $heartbeat = Cache::get('discord_bot_heartbeat');
+        $daemonRunning = is_array($heartbeat) && (time() - (int) ($heartbeat['timestamp'] ?? 0)) < 60;
+        $currentCodeVer = DiscordHookDispatcher::currentCodeVersion();
+        $runningCodeVer = is_array($heartbeat) ? ($heartbeat['code_version'] ?? null) : null;
+        $supportsHooks = is_array($heartbeat) && !empty($heartbeat['supports_hooks']);
+        $needsRestart = $daemonRunning && (!$supportsHooks || $runningCodeVer !== $currentCodeVer);
+
         return Inertia::render('Discord/Hooks', [
             'hooks' => $hooks,
             'logs' => $logs,
@@ -91,6 +100,12 @@ class DiscordHookController extends Controller
             'actionCatalog' => DiscordEventHook::ACTION_CATALOG,
             'hasFeature' => $hasFeature,
             'discordConfigured' => $discord->isConfigured(),
+            'botDaemonState' => [
+                'running' => $daemonRunning,
+                'needs_restart' => $needsRestart,
+                'supports_hooks' => $supportsHooks,
+                'pid' => $daemonRunning ? ($heartbeat['pid'] ?? null) : null,
+            ],
             'channels' => Inertia::defer(function () use ($discord, $activeGuildId) {
                 if (!$discord->isConfigured() || !$activeGuildId) {
                     return [];
@@ -203,6 +218,17 @@ class DiscordHookController extends Controller
         DiscordEventHookLog::query()->delete();
 
         return back()->with('success', 'Seluruh riwayat log eksekusi Event Hook berhasil dibersihkan.');
+    }
+
+    public function restartBot(BotProcessManager $processManager)
+    {
+        $res = $processManager->restart();
+
+        if (!empty($res['ok'])) {
+            return back()->with('success', '🔄 Bot Discord sedang di-restart dengan kode Event Hooks terbaru! Tunggu ~5 detik lalu tes kirim pesan di Discord.');
+        }
+
+        return back()->with('error', $res['message'] ?? 'Gagal me-restart bot daemon.');
     }
 
     /**

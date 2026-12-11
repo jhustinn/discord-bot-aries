@@ -89,6 +89,12 @@ interface Props {
     actionCatalog: Record<string, CatalogMeta>;
     hasFeature: boolean;
     discordConfigured: boolean;
+    botDaemonState?: {
+        running: boolean;
+        needs_restart: boolean;
+        supports_hooks: boolean;
+        pid?: number | null;
+    };
 }
 
 const TEMPLATE_VARS = [
@@ -115,13 +121,26 @@ export default function DiscordHooks({
     eventCatalog,
     actionCatalog,
     hasFeature,
+    botDaemonState,
 }: Props) {
     const { tr, locale } = useLanguage();
     const [activeTab, setActiveTab] = useState<'hooks' | 'logs'>('hooks');
     const [modalOpen, setModalOpen] = useState(false);
     const [editing, setEditing] = useState<HookItem | null>(null);
     const [testingId, setTestingId] = useState<string | null>(null);
+    const [restartingBot, setRestartingBot] = useState(false);
     const [keywordsInput, setKeywordsInput] = useState('');
+
+    const handleRestartBot = () => {
+        setRestartingBot(true);
+        router.post('/discord/hooks/restart-bot', {}, {
+            preserveScroll: true,
+            onFinish: () => {
+                setRestartingBot(false);
+                setTimeout(() => router.reload({ only: ['botDaemonState'] }), 4500);
+            },
+        });
+    };
 
     const form = useForm({
         name: '',
@@ -527,6 +546,42 @@ export default function DiscordHooks({
                         )}
                     </div>
                 </div>
+
+                {/* Bot Daemon Status / Stale Code Warning Banner */}
+                {botDaemonState && (!botDaemonState.running || botDaemonState.needs_restart) && (
+                    <div className="p-4 rounded-lg bg-amber-50 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-700 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200">
+                        <div className="space-y-0.5">
+                            <p className="font-bold">
+                                ⚠️{' '}
+                                {!botDaemonState.running
+                                    ? tr(
+                                          'Bot Daemon sedang OFFLINE — Event Hooks real-time belum mendengarkan server Discord!',
+                                          'Bot Daemon is OFFLINE — Real-time Event Hooks are not listening yet!'
+                                      )
+                                    : tr(
+                                          `Bot Daemon (PID ${botDaemonState.pid || '-'}) masih menjalankan versi kode lama sebelum update Event Hooks!`,
+                                          `Bot Daemon (PID ${botDaemonState.pid || '-'}) is running an older code build before Event Hooks!`
+                                      )}
+                            </p>
+                            <p className="text-[11px] opacity-90">
+                                {tr(
+                                    'Klik tombol "Restart Bot Sekarang" di samping agar bot langsung memuat listener Event Hooks real-time (dan pastikan "Message Content Intent" & "Server Members Intent" aktif di Discord Developer Portal).',
+                                    'Click "Restart Bot Now" so the bot reloads with live Event Hook listeners (and ensure "Message Content Intent" & "Server Members Intent" are enabled in Discord Developer Portal).'
+                                )}
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            disabled={restartingBot}
+                            onClick={handleRestartBot}
+                            className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold shrink-0 disabled:opacity-50 shadow-sm"
+                        >
+                            {restartingBot
+                                ? `⏳ ${tr('Me-restart Bot...', 'Restarting Bot...')}`
+                                : `🔄 ${tr('Restart Bot Sekarang', 'Restart Bot Now')}`}
+                        </button>
+                    </div>
+                )}
 
                 {/* Feature Lock Notice */}
                 {!hasFeature && (
