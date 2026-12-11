@@ -727,6 +727,20 @@ export default function DiscordHooks({
                                                     {srv ? `🏰 ${srv.name}` : `🌐 ${tr('Semua Server', 'All Servers')}`}
                                                 </span>
                                             </p>
+                                            {h.event_type === 'message_keyword' && (
+                                                <p className="text-[11px] text-sky-600 dark:text-sky-400 mt-0.5">
+                                                    🔑 {tr('Kata kunci', 'Keywords')}:{' '}
+                                                    {h.filter_config?.keywords && h.filter_config.keywords.length > 0 ? (
+                                                        <span className="font-mono">
+                                                            {h.filter_config.keywords.join(', ')} ({h.filter_config.match_mode || 'contains'})
+                                                        </span>
+                                                    ) : (
+                                                        <span className="text-red-500 font-semibold">
+                                                            {tr('KOSONG — isi kata kunci agar hook bisa terpicu!', 'EMPTY — add keywords so this hook can trigger!')}
+                                                        </span>
+                                                    )}
+                                                </p>
+                                            )}
                                             {h.last_error && (
                                                 <p className="text-[11px] text-red-500 mt-0.5 truncate max-w-md" title={h.last_error}>
                                                     ⚠ {h.last_error}

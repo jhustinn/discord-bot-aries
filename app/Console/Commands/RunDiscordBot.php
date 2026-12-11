@@ -147,7 +147,7 @@ class RunDiscordBot extends Command
                     $this->applyBotPresence($discord);
                 });
 
-                $discord->getLoop()->addPeriodicTimer(5, function () use ($discord) {
+                $discord->getLoop()->addPeriodicTimer(2, function () use ($discord) {
                     if (Cache::get('discord_bot_stop_requested')) {
                         $this->warn('Stop requested from Admin Panel. Disconnecting gracefully...');
                         Cache::forget('discord_bot_stop_requested');
@@ -245,9 +245,12 @@ class RunDiscordBot extends Command
 
                     // 5. Dynamic Keyword Auto-Reply / Outgoing Webhook Hooks
                     if ($content === '' && $message->attachments->count() === 0) {
-                        $this->warn("⚠ Received empty message content from {$message->author?->username} in #{$channelName}. Pastikan 'MESSAGE CONTENT INTENT' aktif di Discord Developer Portal → Bot!");
+                        $this->warn("⚠ [MSG] Empty content from {$message->author?->username} in #{$channelName} (guild: {$guildId}). Pastikan 'MESSAGE CONTENT INTENT' aktif di Discord Developer Portal → Bot!");
                     } elseif ($content !== '' && $dep) {
                         $author = $message->author;
+                        $preview = mb_substr($content, 0, 80);
+                        $this->line("💬 [MSG] @{$author?->username} in #{$channelName} (guild: {$guildId}, client: {$dep->code}): \"{$preview}\"");
+
                         $hookResults = $hookDispatcher->dispatch('message_keyword', [
                             'user_id' => (string) ($author?->id ?? ''),
                             'username' => (string) ($author?->username ?? 'Member'),
@@ -261,12 +264,24 @@ class RunDiscordBot extends Command
                             'message' => $content,
                         ], $dep->global_departemen_id, $guildId);
 
-                        foreach ($hookResults as $hr) {
-                            $this->line("⚡ [Hook:message_keyword] {$hr['status']} ({$hr['duration_ms']}ms): {$hr['summary']}");
+                        if (count($hookResults) === 0) {
+                            $this->line("   ↳ No matching message_keyword hook triggered for guild {$guildId} (client {$dep->code}).");
+                        } else {
+                            foreach ($hookResults as $hr) {
+                                $this->line("   ⚡ [Hook:message_keyword] {$hr['status']} ({$hr['duration_ms']}ms): {$hr['summary']}");
+                            }
                         }
                     }
                 } catch (\Throwable $e) {
                     $this->error("Message handler error: {$e->getMessage()}");
+                    if (str_contains(strtolower($e->getMessage()), 'server closed') || str_contains(strtolower($e->getMessage()), 'gone away') || str_contains(strtolower($e->getMessage()), 'connection')) {
+                        try {
+                            \Illuminate\Support\Facades\DB::reconnect();
+                            $this->warn('🔄 Reconnected database after idle connection drop.');
+                        } catch (\Throwable) {
+                            // Ignore reconnect error
+                        }
+                    }
                 }
             });
 

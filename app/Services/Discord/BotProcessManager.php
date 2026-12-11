@@ -177,17 +177,37 @@ class BotProcessManager
         // 1. Signal graceful shutdown to any running RunDiscordBot instance
         Cache::put('discord_bot_stop_requested', true, 120);
 
-        $pid = $this->getPid();
-        if ($pid && $this->isPidAlive($pid)) {
-            if (PHP_OS_FAMILY === 'Windows') {
-                @shell_exec("taskkill /F /PID {$pid} 2>NUL");
-            } else {
-                if (function_exists('posix_kill')) {
-                    @posix_kill($pid, 15); // SIGTERM
+        $pidsToKill = [];
+        if ($filePid = $this->getPid()) {
+            $pidsToKill[] = $filePid;
+        }
+        $heartbeat = Cache::get('discord_bot_heartbeat');
+        if (is_array($heartbeat) && !empty($heartbeat['pid'])) {
+            $pidsToKill[] = (int) $heartbeat['pid'];
+        }
+        $pidsToKill = array_values(array_unique(array_filter($pidsToKill, fn ($p) => $p > 0)));
+
+        foreach ($pidsToKill as $pid) {
+            if ($this->isPidAlive($pid)) {
+                if (PHP_OS_FAMILY === 'Windows') {
+                    @shell_exec("taskkill /F /PID {$pid} 2>NUL");
                 } else {
-                    @shell_exec("kill {$pid} 2>/dev/null");
+                    if (function_exists('posix_kill')) {
+                        @posix_kill($pid, 15); // SIGTERM
+                        usleep(300000);
+                        if ($this->isPidAlive($pid)) {
+                            @posix_kill($pid, 9); // SIGKILL fallback
+                        }
+                    } else {
+                        @shell_exec("kill -15 {$pid} 2>/dev/null; sleep 0.3; kill -9 {$pid} 2>/dev/null");
+                    }
                 }
             }
+        }
+
+        // Extra Linux safety: terminate any stray `artisan discord:run` process started outside PID file
+        if (PHP_OS_FAMILY !== 'Windows') {
+            @shell_exec('pkill -f "artisan discord:run" 2>/dev/null');
         }
 
         if (is_file($this->pidFile())) {
@@ -212,7 +232,7 @@ class BotProcessManager
     public function restart(): array
     {
         $this->stop();
-        usleep(800000); // 0.8s
+        usleep(1200000); // 1.2s to let old socket close cleanly
         return $this->start();
     }
 

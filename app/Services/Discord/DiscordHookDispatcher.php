@@ -46,7 +46,12 @@ class DiscordHookDispatcher
             });
         }
 
-        $hooks = $query->orderBy('created_at')->get();
+        try {
+            $hooks = $query->orderBy('created_at')->get();
+        } catch (\Illuminate\Database\QueryException) {
+            \Illuminate\Support\Facades\DB::reconnect();
+            $hooks = $query->orderBy('created_at')->get();
+        }
         if ($hooks->isEmpty()) {
             return [];
         }
