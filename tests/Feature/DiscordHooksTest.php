@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\DiscordCustomEvent;
 use App\Models\DiscordEventHook;
 use App\Models\DiscordEventHookLog;
 use App\Models\GlobalDepartemen;
@@ -176,5 +177,85 @@ class DiscordHooksTest extends TestCase
 
         // Starter plan does not include discord-hooks menu -> redirected to /billing
         $this->actingAs($admin)->get('/discord/hooks')->assertRedirect('/billing');
+    }
+
+    public function test_custom_event_creation_incoming_webhook_and_new_discord_event_filters(): void
+    {
+        Http::fake([
+            'https://custom.example.test/*' => Http::response(['ok' => true], 200),
+            'https://react.example.test/*' => Http::response(['ok' => true], 200),
+        ]);
+
+        $dep = GlobalDepartemen::where('is_default', true)->firstOrFail();
+        $super = $this->createSuperAdmin($dep);
+
+        // 1. Create a Custom Event (incoming webhook mode)
+        $this->actingAs($super)
+            ->post('/discord/hooks/custom-events', [
+                'name' => 'Clan War Mulai',
+                'event_key' => 'clan_war_mulai',
+                'icon' => '⚔️',
+                'trigger_mode' => 'webhook',
+                'default_message' => 'Siap tempur!',
+                'is_enabled' => true,
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $ce = DiscordCustomEvent::withoutGlobalScope('departemen')
+            ->where('event_key', 'clan_war_mulai')
+            ->firstOrFail();
+
+        // 2. Attach an Event Hook to the custom event
+        $this->actingAs($super)
+            ->post('/discord/hooks', [
+                'name' => 'Broadcast Clan War',
+                'event_type' => 'custom:clan_war_mulai',
+                'action_type' => 'http_webhook',
+                'webhook_url' => 'https://custom.example.test/war',
+                'message_template' => '{event_name}: {message}',
+                'is_enabled' => true,
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        // 3. Fire the public incoming webhook URL (CSRF-exempt)
+        $this->postJson('/webhooks/events/' . $ce->webhook_token, [
+            'message' => 'Match dimulai jam 20:00 WIB!',
+        ])
+            ->assertOk()
+            ->assertJson([
+                'ok' => true,
+                'event' => 'custom:clan_war_mulai',
+                'hooks_triggered' => 1,
+            ]);
+
+        $ce->refresh();
+        $this->assertSame(1, $ce->trigger_count);
+
+        // 4. Test new Discord event filter: message_reaction_add with emoji filter
+        DiscordEventHook::withoutGlobalScope('departemen')->create([
+            'global_departemen_id' => $dep->global_departemen_id,
+            'name' => 'Reaction Checkmark Hook',
+            'event_type' => 'message_reaction_add',
+            'action_type' => 'http_webhook',
+            'webhook_url' => 'https://react.example.test/check',
+            'filter_config' => ['emoji' => '✅'],
+            'message_template' => '{username} reacted {emoji}',
+            'is_enabled' => true,
+        ]);
+
+        $dispatcher = app(DiscordHookDispatcher::class);
+        $this->assertCount(0, $dispatcher->dispatch('message_reaction_add', [
+            'username' => 'pilot',
+            'emoji' => '🔥',
+        ], $dep->global_departemen_id));
+
+        $res = $dispatcher->dispatch('message_reaction_add', [
+            'username' => 'pilot',
+            'emoji' => '✅',
+        ], $dep->global_departemen_id);
+        $this->assertCount(1, $res);
+        $this->assertTrue($res[0]['ok']);
     }
 }

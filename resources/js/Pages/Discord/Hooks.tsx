@@ -4,7 +4,8 @@ import AppLayout from '../../layout/AppLayout';
 import { useLanguage } from '../../context/LanguageContext';
 import DataTable from '../../components/ui/table/DataTable';
 import CustomSelect, { CustomSelectOption } from '../../components/ui/select/CustomSelect';
-import HookFormModal from '../../components/discord/HookFormModal';
+import HookFormModal, { HookFormData } from '../../components/discord/HookFormModal';
+import CustomEventModal, { CustomEventItem } from '../../components/discord/CustomEventModal';
 
 interface ServerItem {
     id: string;
@@ -77,14 +78,19 @@ interface CatalogMeta {
     label_en: string;
     desc_id: string;
     desc_en: string;
+    is_custom?: boolean;
+    trigger_mode?: 'webhook' | 'schedule' | 'manual';
+    custom_event_id?: string;
 }
 
 interface Props {
     hooks: HookItem[];
     logs: HookLogItem[];
+    customEvents?: CustomEventItem[];
     servers: ServerItem[];
     activeGuildId?: string | null;
     channels?: ChannelItem[];
+    voiceChannels?: ChannelItem[];
     roles?: RoleItem[];
     eventCatalog: Record<string, CatalogMeta>;
     actionCatalog: Record<string, CatalogMeta>;
@@ -101,9 +107,11 @@ interface Props {
 export default function DiscordHooks({
     hooks,
     logs,
+    customEvents = [],
     servers,
     activeGuildId,
     channels,
+    voiceChannels,
     roles,
     eventCatalog,
     actionCatalog,
@@ -111,9 +119,13 @@ export default function DiscordHooks({
     botDaemonState,
 }: Props) {
     const { tr, locale } = useLanguage();
-    const [activeTab, setActiveTab] = useState<'hooks' | 'logs'>('hooks');
+    const [activeTab, setActiveTab] = useState<'hooks' | 'custom_events' | 'logs'>('hooks');
     const [modalOpen, setModalOpen] = useState(false);
     const [editing, setEditing] = useState<HookItem | null>(null);
+    const [customEventModalOpen, setCustomEventModalOpen] = useState(false);
+    const [editingCustomEvent, setEditingCustomEvent] = useState<CustomEventItem | null>(null);
+    const [copiedUrlId, setCopiedUrlId] = useState<string | null>(null);
+    const [triggeringCustomId, setTriggeringCustomId] = useState<string | null>(null);
     const [testingId, setTestingId] = useState<string | null>(null);
     const [restartingBot, setRestartingBot] = useState(false);
 
@@ -128,7 +140,7 @@ export default function DiscordHooks({
         });
     };
 
-    const form = useForm({
+    const form = useForm<HookFormData>({
         name: '',
         discord_guilds_id: activeGuildId || '',
         event_type: 'member_join',
@@ -142,6 +154,12 @@ export default function DiscordHooks({
         filter_config: {
             keywords: [] as string[],
             match_mode: 'contains' as 'contains' | 'exact' | 'starts_with',
+            source_channel_id: '',
+            emoji: '',
+            message_id: '',
+            voice_channel_id: '',
+            trigger_role_id: '',
+            attachment_type: 'any' as 'any' | 'image',
         },
         embed_config: {
             title: '',
@@ -331,6 +349,12 @@ export default function DiscordHooks({
             filter_config: {
                 keywords: kws,
                 match_mode: h.filter_config?.match_mode || 'contains',
+                source_channel_id: (h.filter_config as any)?.source_channel_id || '',
+                emoji: (h.filter_config as any)?.emoji || '',
+                message_id: (h.filter_config as any)?.message_id || '',
+                voice_channel_id: (h.filter_config as any)?.voice_channel_id || '',
+                trigger_role_id: (h.filter_config as any)?.trigger_role_id || '',
+                attachment_type: (h.filter_config as any)?.attachment_type || 'any',
             },
             embed_config: {
                 title: h.embed_config?.title || '',
@@ -395,6 +419,68 @@ export default function DiscordHooks({
         router.delete('/discord/hooks/logs/clear', { preserveScroll: true });
     };
 
+    const openHookForCustomEvent = (ce: CustomEventItem) => {
+        setEditing(null);
+        const defaultChannel = channels?.[0]?.id || '';
+        form.setData({
+            name: `${ce.name} → Discord`,
+            discord_guilds_id: activeGuildId || '',
+            event_type: ce.full_event_type,
+            action_type: 'send_embed',
+            channel_id: defaultChannel,
+            role_id: '',
+            webhook_url: '',
+            webhook_secret: '',
+            clear_webhook_secret: false,
+            message_template: '{message}',
+            filter_config: {
+                keywords: [],
+                match_mode: 'contains',
+                source_channel_id: '',
+                emoji: '',
+                message_id: '',
+                voice_channel_id: '',
+                trigger_role_id: '',
+                attachment_type: 'any',
+            },
+            embed_config: {
+                title: `${ce.icon || '⚡'} ${ce.name}`,
+                color: '#435ebe',
+                footer: '{server} • {timestamp}',
+                image_url: '',
+                thumbnail_mode: 'server_icon',
+                thumbnail_url: '',
+                mention_user: false,
+            },
+            is_enabled: true,
+        });
+        form.clearErrors();
+        setModalOpen(true);
+    };
+
+    const handleCopyTriggerUrl = (ce: CustomEventItem) => {
+        navigator.clipboard?.writeText(ce.trigger_url);
+        setCopiedUrlId(ce.id);
+        setTimeout(() => setCopiedUrlId(null), 2000);
+    };
+
+    const handleTriggerCustomEvent = (ce: CustomEventItem) => {
+        setTriggeringCustomId(ce.id);
+        router.post(
+            `/discord/hooks/custom-events/${ce.id}/trigger`,
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setTriggeringCustomId(null),
+            }
+        );
+    };
+
+    const handleDeleteCustomEvent = (ce: CustomEventItem) => {
+        if (!confirm(tr(`Hapus Custom Event "${ce.name}"?`, `Delete Custom Event "${ce.name}"?`))) return;
+        router.delete(`/discord/hooks/custom-events/${ce.id}`, { preserveScroll: true });
+    };
+
     const activeHooksCount = hooks.filter((h) => h.is_enabled).length;
     const totalTriggers = hooks.reduce((acc, h) => acc + h.trigger_count, 0);
     const failedLogsCount = logs.filter((l) => l.status === 'failed').length;
@@ -429,13 +515,25 @@ export default function DiscordHooks({
                             </div>
                         )}
                         {hasFeature ? (
-                            <button
-                                type="button"
-                                onClick={() => openFromPreset('welcome')}
-                                className="px-4 py-2 rounded-lg bg-[#435ebe] hover:bg-[#3a51a8] text-white text-sm font-semibold shadow-sm"
-                            >
-                                + {tr('Buat Event Hook', 'Create Event Hook')}
-                            </button>
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setEditingCustomEvent(null);
+                                        setCustomEventModalOpen(true);
+                                    }}
+                                    className="px-3.5 py-2 rounded-lg border border-[#435ebe]/40 bg-[#435ebe]/10 hover:bg-[#435ebe]/20 text-[#435ebe] dark:text-indigo-300 text-sm font-semibold"
+                                >
+                                    ✨ {tr('Buat Event Sendiri', 'Create Custom Event')}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => openFromPreset('welcome')}
+                                    className="px-4 py-2 rounded-lg bg-[#435ebe] hover:bg-[#3a51a8] text-white text-sm font-semibold shadow-sm"
+                                >
+                                    + {tr('Buat Event Hook', 'Create Event Hook')}
+                                </button>
+                            </>
                         ) : (
                             <Link
                                 href="/billing"
@@ -568,7 +666,7 @@ export default function DiscordHooks({
                 </div>
 
                 {/* Tabs */}
-                <div className="inline-flex gap-1 bg-gray-100 dark:bg-gray-800 p-1 rounded-lg">
+                <div className="inline-flex flex-wrap gap-1 bg-gray-100 dark:bg-gray-800 p-1 rounded-lg">
                     <button
                         type="button"
                         onClick={() => setActiveTab('hooks')}
@@ -582,6 +680,17 @@ export default function DiscordHooks({
                     </button>
                     <button
                         type="button"
+                        onClick={() => setActiveTab('custom_events')}
+                        className={`px-4 py-2 rounded-md text-xs font-medium transition-colors ${
+                            activeTab === 'custom_events'
+                                ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-sm font-semibold'
+                                : 'text-gray-500 dark:text-gray-400'
+                        }`}
+                    >
+                        ✨ {tr('Event Buatan Sendiri', 'Custom Events')} ({customEvents.length})
+                    </button>
+                    <button
+                        type="button"
                         onClick={() => setActiveTab('logs')}
                         className={`px-4 py-2 rounded-md text-xs font-medium transition-colors ${
                             activeTab === 'logs'
@@ -592,6 +701,138 @@ export default function DiscordHooks({
                         📜 {tr('Riwayat Eksekusi & Delivery Log', 'Execution & Delivery Logs')} ({logs.length})
                     </button>
                 </div>
+
+                {/* TAB: CUSTOM EVENTS */}
+                {activeTab === 'custom_events' && (
+                    <div className="space-y-4">
+                        <div className="p-4 rounded-xl bg-gradient-to-r from-[#435ebe]/10 via-indigo-500/5 to-purple-500/10 border border-[#435ebe]/20 flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <p className="text-sm font-bold text-gray-900 dark:text-white">
+                                    ✨ {tr('Event Pemicu Buatan Sendiri (Webhook, Jadwal Cron & Manual)', 'Custom Trigger Events (Webhook, Scheduled Cron & Manual)')}
+                                </p>
+                                <p className="text-xs text-gray-600 dark:text-gray-400 mt-0.5">
+                                    {tr(
+                                        'Buat event sesukamu — bisa dipicu lewat HTTP POST URL (n8n, Zapier, website, game), berjalan otomatis sesuai jadwal, atau 1-klik tombol Trigger.',
+                                        'Create your own events — fire via HTTP POST URL (n8n, Zapier, web, game), run automatically on a cron schedule, or trigger with 1 click.'
+                                    )}
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setEditingCustomEvent(null);
+                                    setCustomEventModalOpen(true);
+                                }}
+                                className="px-4 py-2 rounded-lg bg-[#435ebe] hover:bg-[#3a51a8] text-white text-xs font-semibold shadow-sm"
+                            >
+                                + {tr('Buat Event Sendiri', 'Create Custom Event')}
+                            </button>
+                        </div>
+
+                        {customEvents.length === 0 ? (
+                            <div className="p-10 rounded-xl bg-white dark:bg-gray-900 border border-dashed border-gray-300 dark:border-gray-700 text-center space-y-2">
+                                <div className="text-3xl">✨</div>
+                                <p className="text-sm font-bold text-gray-800 dark:text-white">
+                                    {tr('Belum ada Custom Event', 'No Custom Events yet')}
+                                </p>
+                                <p className="text-xs text-gray-500 dark:text-gray-400 max-w-md mx-auto">
+                                    {tr(
+                                        'Contoh: buat jadwal "Pengingat Clan War Setiap Sabtu 20:00" atau incoming webhook "Donasi Masuk / YouTube Live".',
+                                        'Example: create a "Saturday 20:00 Clan War Reminder" schedule or an incoming "YouTube Live / Donation" webhook.'
+                                    )}
+                                </p>
+                            </div>
+                        ) : (
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                {customEvents.map((ce) => (
+                                    <div
+                                        key={ce.id}
+                                        className="p-4 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 space-y-3 shadow-2xs"
+                                    >
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div className="flex items-start gap-2.5 min-w-0">
+                                                <span className="w-10 h-10 rounded-xl bg-[#435ebe]/10 flex items-center justify-center text-lg shrink-0">
+                                                    {ce.icon || '⚡'}
+                                                </span>
+                                                <div className="min-w-0">
+                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                        <p className="text-sm font-bold text-gray-900 dark:text-white truncate">{ce.name}</p>
+                                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300">
+                                                            {ce.trigger_mode === 'schedule'
+                                                                ? `⏰ ${ce.schedule_cron}`
+                                                                : ce.trigger_mode === 'manual'
+                                                                ? '🖱️ MANUAL'
+                                                                : '🔗 WEBHOOK'}
+                                                        </span>
+                                                    </div>
+                                                    <p className="text-[11px] font-mono text-gray-400 mt-0.5">{ce.full_event_type}</p>
+                                                    {ce.description && (
+                                                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{ce.description}</p>
+                                                    )}
+                                                </div>
+                                            </div>
+                                            <span className="text-xs font-mono text-gray-400 shrink-0">{ce.trigger_count}×</span>
+                                        </div>
+
+                                        {ce.trigger_mode === 'webhook' && (
+                                            <div className="p-2.5 rounded-lg bg-gray-50 dark:bg-gray-800/80 border border-gray-200 dark:border-gray-700 flex items-center justify-between gap-2">
+                                                <code className="text-[11px] font-mono text-gray-700 dark:text-gray-300 truncate">
+                                                    POST {ce.trigger_url}
+                                                </code>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleCopyTriggerUrl(ce)}
+                                                    className="px-2.5 py-1 rounded-md bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-[11px] font-semibold text-[#435ebe] hover:bg-[#435ebe] hover:text-white transition-colors shrink-0"
+                                                >
+                                                    {copiedUrlId === ce.id ? '✓ Copied' : tr('Salin URL', 'Copy URL')}
+                                                </button>
+                                            </div>
+                                        )}
+
+                                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100 dark:border-gray-800">
+                                            <div className="flex items-center gap-1.5">
+                                                <button
+                                                    type="button"
+                                                    disabled={triggeringCustomId === ce.id}
+                                                    onClick={() => handleTriggerCustomEvent(ce)}
+                                                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50"
+                                                >
+                                                    {triggeringCustomId === ce.id ? '⏳' : '▶'} {tr('Trigger Sekarang', 'Trigger Now')}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => openHookForCustomEvent(ce)}
+                                                    className="px-3 py-1.5 rounded-lg bg-[#435ebe]/10 hover:bg-[#435ebe]/20 text-[#435ebe] dark:text-indigo-300 text-xs font-semibold"
+                                                >
+                                                    ⚡ {tr('Pasang ke Hook', 'Attach Hook')}
+                                                </button>
+                                            </div>
+                                            <div className="flex items-center gap-1.5">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setEditingCustomEvent(ce);
+                                                        setCustomEventModalOpen(true);
+                                                    }}
+                                                    className="px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-xs text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800"
+                                                >
+                                                    ✏️
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleDeleteCustomEvent(ce)}
+                                                    className="px-2.5 py-1.5 rounded-lg border border-red-200 dark:border-red-900/40 text-xs text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
+                                                >
+                                                    🗑️
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                )}
 
                 {/* TAB 1: HOOKS TABLE */}
                 {activeTab === 'hooks' && (
@@ -864,9 +1105,21 @@ export default function DiscordHooks({
                 servers={servers}
                 activeGuildId={activeGuildId}
                 channels={channels}
+                voiceChannels={voiceChannels}
                 roles={roles}
                 eventCatalog={eventCatalog}
                 actionCatalog={actionCatalog}
+                onCreateCustomEvent={() => {
+                    setEditingCustomEvent(null);
+                    setCustomEventModalOpen(true);
+                }}
+            />
+
+            {/* ═════════ CREATE / EDIT CUSTOM EVENT MODAL ═════════ */}
+            <CustomEventModal
+                open={customEventModalOpen}
+                onClose={() => setCustomEventModalOpen(false)}
+                editing={editingCustomEvent}
             />
         </AppLayout>
     );

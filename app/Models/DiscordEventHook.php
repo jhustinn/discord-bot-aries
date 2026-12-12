@@ -75,6 +75,48 @@ class DiscordEventHook extends Model
             'desc_id' => 'Terpicu saat skor / battle record baru tersimpan oleh bot.',
             'desc_en' => 'Triggered when a new battle record is saved by the bot.',
         ],
+        'message_reaction_add' => [
+            'icon' => '❤️',
+            'label_id' => 'Member Klik Emoji (Reaction)',
+            'label_en' => 'Member Added Reaction (Emoji)',
+            'desc_id' => 'Terpicu saat member klik emoji tertentu pada pesan (cocok untuk Reaction Role!).',
+            'desc_en' => 'Triggered when a member reacts with an emoji on a message (great for Reaction Roles!).',
+        ],
+        'voice_join' => [
+            'icon' => '🎙️',
+            'label_id' => 'Member Masuk Voice Channel',
+            'label_en' => 'Member Joined Voice Channel',
+            'desc_id' => 'Terpicu saat member masuk ke voice channel tertentu di Discord.',
+            'desc_en' => 'Triggered when a member joins a Discord voice channel.',
+        ],
+        'voice_leave' => [
+            'icon' => '🔇',
+            'label_id' => 'Member Keluar Voice Channel',
+            'label_en' => 'Member Left Voice Channel',
+            'desc_id' => 'Terpicu saat member keluar dari voice channel Discord.',
+            'desc_en' => 'Triggered when a member leaves a Discord voice channel.',
+        ],
+        'member_role_add' => [
+            'icon' => '🎖️',
+            'label_id' => 'Role Member Ditambahkan',
+            'label_en' => 'Member Role Added',
+            'desc_id' => 'Terpicu saat member menerima role Discord tertentu.',
+            'desc_en' => 'Triggered when a Discord role is assigned to a member.',
+        ],
+        'member_role_remove' => [
+            'icon' => '📤',
+            'label_id' => 'Role Member Dicabut',
+            'label_en' => 'Member Role Removed',
+            'desc_id' => 'Terpicu saat role Discord dicabut dari member.',
+            'desc_en' => 'Triggered when a Discord role is removed from a member.',
+        ],
+        'message_attachment' => [
+            'icon' => '📎',
+            'label_id' => 'Pesan dengan Lampiran / Gambar',
+            'label_en' => 'Message with Attachment / Image',
+            'desc_id' => 'Terpicu saat member mengirim gambar atau file di channel tertentu.',
+            'desc_en' => 'Triggered when a member posts an image or file attachment in a channel.',
+        ],
     ];
 
     public const ACTION_CATALOG = [

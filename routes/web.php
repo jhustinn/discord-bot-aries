@@ -13,6 +13,7 @@ use App\Http\Controllers\Web\RoleController;
 use App\Http\Controllers\Web\SubscriptionPlanController;
 use App\Http\Controllers\Web\TicketController;
 use App\Http\Controllers\Web\UserController;
+use App\Http\Controllers\Webhook\CustomEventWebhookController;
 use App\Http\Controllers\Webhook\PaymentWebhookController;
 use App\Services\MediaStorageService;
 use Illuminate\Support\Facades\Route;
@@ -52,6 +53,10 @@ Route::post('/webhooks/payment/lemonsqueezy', [PaymentWebhookController::class, 
     ->name('webhooks.payment.lemonsqueezy');
 Route::post('/webhooks/payment/midtrans', [PaymentWebhookController::class, 'midtrans'])
     ->name('webhooks.payment.midtrans');
+
+// ─── Custom Event Incoming Webhook Trigger (CSRF-Exempt, Token-Authenticated) ─
+Route::post('/webhooks/events/{token}', [CustomEventWebhookController::class, 'trigger'])
+    ->name('webhooks.events.trigger');
 
 // ─── Public Routes (Auth & Ticket Transcript) ───────────────────────────────
 Route::middleware('guest')->group(function () {
@@ -167,6 +172,12 @@ Route::middleware('auth')->group(function () {
         Route::post('/discord/hooks/restart-bot', [DiscordHookController::class, 'restartBot'])->name('discord.hooks.restart-bot');
         Route::delete('/discord/hooks/logs/clear', [DiscordHookController::class, 'clearLogs'])->name('discord.hooks.logs.clear');
         Route::delete('/discord/hooks/{id}', [DiscordHookController::class, 'destroy'])->name('discord.hooks.destroy');
+
+        // Custom Events (Incoming Webhook / Scheduled Cron / Manual Trigger)
+        Route::post('/discord/hooks/custom-events', [DiscordHookController::class, 'storeCustomEvent'])->name('discord.hooks.custom-events.store');
+        Route::put('/discord/hooks/custom-events/{id}', [DiscordHookController::class, 'updateCustomEvent'])->name('discord.hooks.custom-events.update');
+        Route::post('/discord/hooks/custom-events/{id}/trigger', [DiscordHookController::class, 'triggerCustomEvent'])->name('discord.hooks.custom-events.trigger');
+        Route::delete('/discord/hooks/custom-events/{id}', [DiscordHookController::class, 'destroyCustomEvent'])->name('discord.hooks.custom-events.destroy');
     });
 
     Route::middleware('rbac:menu,discord-members')->group(function () {

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Models\DiscordBotServer;
+use App\Models\DiscordCustomEvent;
 use App\Models\DiscordEventHook;
 use App\Models\DiscordEventHookLog;
 use App\Services\Discord\BotConfigService;
@@ -11,8 +12,11 @@ use App\Services\Discord\BotProcessManager;
 use App\Services\Discord\DiscordHookDispatcher;
 use App\Services\Discord\DiscordRestService;
 use App\Services\Subscription\SubscriptionGateService;
+use Cron\CronExpression;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 
 class DiscordHookController extends Controller
@@ -91,12 +95,39 @@ class DiscordHookController extends Controller
         $supportsHooks = is_array($heartbeat) && !empty($heartbeat['supports_hooks']);
         $needsRestart = $daemonRunning && (!$supportsHooks || $runningCodeVer !== $currentCodeVer);
 
+        $customEventsRaw = Schema::hasTable('discord.discord_custom_events')
+            ? DiscordCustomEvent::orderByDesc('created_at')->get()
+            : collect();
+
+        $customEvents = $customEventsRaw->map(fn (DiscordCustomEvent $ce) => [
+            'id' => $ce->discord_custom_events_id,
+            'event_key' => $ce->event_key,
+            'full_event_type' => $ce->fullEventType(),
+            'name' => $ce->name,
+            'description' => $ce->description ?? '',
+            'icon' => $ce->icon ?: '⚡',
+            'trigger_mode' => $ce->trigger_mode,
+            'trigger_url' => $ce->triggerUrl(),
+            'schedule_cron' => $ce->schedule_cron ?? '',
+            'schedule_timezone' => $ce->schedule_timezone ?: 'Asia/Jakarta',
+            'default_payload' => $ce->default_payload ?? [],
+            'is_enabled' => (bool) $ce->is_enabled,
+            'trigger_count' => (int) $ce->trigger_count,
+            'last_triggered_at' => $ce->last_triggered_at?->toIso8601String(),
+        ])->values();
+
+        $mergedEventCatalog = DiscordEventHook::EVENT_CATALOG;
+        foreach ($customEventsRaw as $ce) {
+            $mergedEventCatalog[$ce->fullEventType()] = $ce->toCatalogEntry();
+        }
+
         return Inertia::render('Discord/Hooks', [
             'hooks' => $hooks,
             'logs' => $logs,
+            'customEvents' => $customEvents,
             'servers' => $servers,
             'activeGuildId' => $activeGuildId,
-            'eventCatalog' => DiscordEventHook::EVENT_CATALOG,
+            'eventCatalog' => $mergedEventCatalog,
             'actionCatalog' => DiscordEventHook::ACTION_CATALOG,
             'hasFeature' => $hasFeature,
             'discordConfigured' => $discord->isConfigured(),
@@ -112,6 +143,20 @@ class DiscordHookController extends Controller
                 }
                 return collect($discord->getChannels($activeGuildId))
                     ->filter(fn ($c) => in_array((int) ($c['type'] ?? 0), [0, 5], true))
+                    ->map(fn ($c) => [
+                        'id' => (string) $c['id'],
+                        'name' => (string) $c['name'],
+                        'type' => (int) ($c['type'] ?? 0),
+                    ])
+                    ->values()
+                    ->all();
+            }),
+            'voiceChannels' => Inertia::defer(function () use ($discord, $activeGuildId) {
+                if (!$discord->isConfigured() || !$activeGuildId) {
+                    return [];
+                }
+                return collect($discord->getChannels($activeGuildId))
+                    ->filter(fn ($c) => in_array((int) ($c['type'] ?? 0), [2, 13], true))
                     ->map(fn ($c) => [
                         'id' => (string) $c['id'],
                         'name' => (string) $c['name'],
@@ -231,12 +276,141 @@ class DiscordHookController extends Controller
         return back()->with('error', $res['message'] ?? 'Gagal me-restart bot daemon.');
     }
 
+    public function storeCustomEvent(Request $request, SubscriptionGateService $gate)
+    {
+        if (!$gate->hasFeature('welcome_hooks', null, $request->user())) {
+            return back()->with('error', 'Fitur Custom Events tersedia mulai paket Pro.');
+        }
+
+        $data = $this->validateCustomEvent($request);
+
+        if (DiscordCustomEvent::where('event_key', $data['event_key'])->exists()) {
+            return back()->withErrors(['event_key' => "Event key '{$data['event_key']}' sudah digunakan."]);
+        }
+
+        $ce = DiscordCustomEvent::create($data);
+
+        return back()->with('success', "✨ Custom Event '{$ce->name}' ({$ce->fullEventType()}) berhasil dibuat!");
+    }
+
+    public function updateCustomEvent(Request $request, string $id, SubscriptionGateService $gate)
+    {
+        if (!$gate->hasFeature('welcome_hooks', null, $request->user())) {
+            return back()->with('error', 'Fitur Custom Events tersedia mulai paket Pro.');
+        }
+
+        $ce = DiscordCustomEvent::findOrFail($id);
+        $data = $this->validateCustomEvent($request, $ce);
+
+        if ($data['event_key'] !== $ce->event_key && DiscordCustomEvent::where('event_key', $data['event_key'])->exists()) {
+            return back()->withErrors(['event_key' => "Event key '{$data['event_key']}' sudah digunakan."]);
+        }
+
+        $oldType = $ce->fullEventType();
+        $ce->update($data);
+        $newType = $ce->fullEventType();
+
+        // Keep linked hooks in sync if event_key changed
+        if ($oldType !== $newType) {
+            DiscordEventHook::where('event_type', $oldType)->update(['event_type' => $newType]);
+        }
+
+        return back()->with('success', "Custom Event '{$ce->name}' berhasil diperbarui.");
+    }
+
+    public function triggerCustomEvent(Request $request, string $id, DiscordHookDispatcher $dispatcher)
+    {
+        $ce = DiscordCustomEvent::findOrFail($id);
+        $defaults = is_array($ce->default_payload) ? $ce->default_payload : [];
+
+        $context = array_merge([
+            'event_name' => $ce->name,
+            'event_key' => $ce->event_key,
+            'trigger_source' => 'manual_dashboard',
+            'username' => $request->user()?->username ?? 'Admin',
+            'display_name' => $request->user()?->name ?? 'Admin Dashboard',
+            'message' => (string) ($request->input('message') ?: ($defaults['message'] ?? "Custom event '{$ce->name}' dijalankan manual.")),
+        ], $defaults);
+
+        $results = $dispatcher->dispatch($ce->fullEventType(), $context, $ce->global_departemen_id);
+        $ce->increment('trigger_count');
+        $ce->forceFill(['last_triggered_at' => now()])->save();
+
+        if (count($results) === 0) {
+            return back()->with('warning', "Custom Event '{$ce->name}' berhasil dipicu, tetapi belum ada Event Hook aktif yang mendengarkan event ini.");
+        }
+
+        $okCount = collect($results)->where('ok', true)->count();
+        return back()->with('success', "🚀 Custom Event '{$ce->name}' berhasil memicu {$okCount}/" . count($results) . ' hook aktif!');
+    }
+
+    public function destroyCustomEvent(string $id)
+    {
+        $ce = DiscordCustomEvent::findOrFail($id);
+        $name = $ce->name;
+        $ce->delete();
+
+        return back()->with('success', "Custom Event '{$name}' berhasil dihapus.");
+    }
+
+    private function validateCustomEvent(Request $request, ?DiscordCustomEvent $existing = null): array
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'event_key' => ['nullable', 'string', 'max:70'],
+            'description' => ['nullable', 'string', 'max:500'],
+            'icon' => ['nullable', 'string', 'max:16'],
+            'trigger_mode' => ['required', 'in:webhook,schedule,manual'],
+            'schedule_cron' => ['nullable', 'string', 'max:64'],
+            'schedule_timezone' => ['nullable', 'string', 'max:64'],
+            'default_message' => ['nullable', 'string', 'max:1000'],
+            'is_enabled' => ['nullable', 'boolean'],
+        ]);
+
+        $rawKey = trim((string) ($validated['event_key'] ?? ''));
+        $slug = Str::slug($rawKey !== '' ? $rawKey : $validated['name'], '_');
+        if ($slug === '') {
+            $slug = 'custom_event_' . Str::lower(Str::random(5));
+        }
+
+        $cron = trim((string) ($validated['schedule_cron'] ?? ''));
+        if ($validated['trigger_mode'] === 'schedule') {
+            if ($cron === '' || !CronExpression::isValidExpression($cron)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'schedule_cron' => 'Format jadwal cron tidak valid (contoh: 0 20 * * * untuk setiap hari jam 20:00).',
+                ]);
+            }
+        }
+
+        $payload = is_array($existing?->default_payload) ? $existing->default_payload : [];
+        if (array_key_exists('default_message', $validated)) {
+            $payload['message'] = (string) ($validated['default_message'] ?? '');
+        }
+
+        return [
+            'name' => trim($validated['name']),
+            'event_key' => substr($slug, 0, 70),
+            'description' => trim((string) ($validated['description'] ?? '')) ?: null,
+            'icon' => trim((string) ($validated['icon'] ?? '')) ?: '⚡',
+            'trigger_mode' => $validated['trigger_mode'],
+            'schedule_cron' => $validated['trigger_mode'] === 'schedule' ? $cron : null,
+            'schedule_timezone' => trim((string) ($validated['schedule_timezone'] ?? '')) ?: 'Asia/Jakarta',
+            'default_payload' => $payload,
+            'is_enabled' => array_key_exists('is_enabled', $validated) ? (bool) $validated['is_enabled'] : true,
+        ];
+    }
+
     /**
      * @return array{attributes:array<string,mixed>,webhook_secret:?string}
      */
     private function validateHook(Request $request): array
     {
         $validEvents = array_keys(DiscordEventHook::EVENT_CATALOG);
+        if (Schema::hasTable('discord.discord_custom_events')) {
+            foreach (DiscordCustomEvent::pluck('event_key') as $key) {
+                $validEvents[] = 'custom:' . $key;
+            }
+        }
         $validActions = array_keys(DiscordEventHook::ACTION_CATALOG);
 
         $validated = $request->validate([

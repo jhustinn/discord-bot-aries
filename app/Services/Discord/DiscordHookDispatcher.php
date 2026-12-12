@@ -383,9 +383,55 @@ class DiscordHookDispatcher
     {
         $filter = $hook->filter_config ?? [];
 
+        if (!empty($filter['source_channel_id'])) {
+            $incomingChannel = (string) ($ctx['channel_id'] ?? '');
+            if ($incomingChannel !== '' && $incomingChannel !== (string) $filter['source_channel_id']) {
+                return false;
+            }
+        }
+
         if (!empty($filter['channel_ids']) && is_array($filter['channel_ids'])) {
             $incomingChannel = (string) ($ctx['channel_id'] ?? '');
             if ($incomingChannel !== '' && !in_array($incomingChannel, $filter['channel_ids'], true)) {
+                return false;
+            }
+        }
+
+        if ($hook->event_type === 'message_reaction_add') {
+            if (!empty($filter['message_id']) && (string) ($ctx['message_id'] ?? '') !== trim((string) $filter['message_id'])) {
+                return false;
+            }
+            if (!empty($filter['emoji'])) {
+                $targetEmoji = trim((string) $filter['emoji']);
+                $incomingEmoji = trim((string) ($ctx['emoji'] ?? ''));
+                $incomingEmojiId = trim((string) ($ctx['emoji_id'] ?? ''));
+                if ($incomingEmoji !== $targetEmoji && $incomingEmojiId !== $targetEmoji && mb_strtolower($incomingEmoji) !== mb_strtolower($targetEmoji)) {
+                    return false;
+                }
+            }
+        }
+
+        if (in_array($hook->event_type, ['voice_join', 'voice_leave'], true)) {
+            if (!empty($filter['voice_channel_id'])) {
+                $incomingVoice = (string) ($ctx['voice_channel_id'] ?? $ctx['channel_id'] ?? '');
+                if ($incomingVoice !== (string) $filter['voice_channel_id']) {
+                    return false;
+                }
+            }
+        }
+
+        if (in_array($hook->event_type, ['member_role_add', 'member_role_remove'], true)) {
+            if (!empty($filter['trigger_role_id'])) {
+                $incomingRole = (string) ($ctx['role_id'] ?? '');
+                if ($incomingRole !== (string) $filter['trigger_role_id']) {
+                    return false;
+                }
+            }
+        }
+
+        if ($hook->event_type === 'message_attachment') {
+            $attType = (string) ($filter['attachment_type'] ?? 'any');
+            if ($attType === 'image' && empty($ctx['has_image'])) {
                 return false;
             }
         }
@@ -454,8 +500,20 @@ class DiscordHookDispatcher
             '{message}' => (string) ($ctx['message'] ?? ''),
             '{ticket_id}' => (string) ($ctx['ticket_id'] ?? ''),
             '{player_name}' => (string) ($ctx['player_name'] ?? ''),
+            '{emoji}' => (string) ($ctx['emoji'] ?? ''),
+            '{role_name}' => (string) ($ctx['role_name'] ?? ''),
+            '{voice_channel}' => (string) ($ctx['voice_channel_name'] ?? $ctx['channel_name'] ?? ''),
+            '{attachment_url}' => (string) ($ctx['attachment_url'] ?? ''),
+            '{event_name}' => (string) ($ctx['event_name'] ?? ''),
             '{timestamp}' => (string) ($ctx['timestamp'] ?? now()->format('Y-m-d H:i:s')),
         ];
+
+        // Allow arbitrary custom event payload keys like {tournament}, {amount}, {streamer}
+        foreach ($ctx as $k => $v) {
+            if (is_scalar($v) && !isset($replacements['{' . $k . '}'])) {
+                $replacements['{' . $k . '}'] = (string) $v;
+            }
+        }
 
         return strtr($template, $replacements);
     }

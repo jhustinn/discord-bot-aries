@@ -261,7 +261,36 @@ class RunDiscordBot extends Command
                         return;
                     }
 
-                    // 5. Dynamic Keyword Auto-Reply / Outgoing Webhook Hooks
+                    // 5. Attachment / Image Message Hook
+                    if ($message->attachments->count() > 0 && $dep) {
+                        $author = $message->author;
+                        $firstAttachment = $message->attachments->first();
+                        $hasImage = false;
+                        foreach ($message->attachments as $att) {
+                            $ct = strtolower((string) ($att->content_type ?? ''));
+                            $fn = strtolower((string) ($att->filename ?? ''));
+                            if (str_starts_with($ct, 'image/') || preg_match('/\.(png|jpe?g|gif|webp)$/i', $fn)) {
+                                $hasImage = true;
+                                break;
+                            }
+                        }
+                        $hookDispatcher->dispatch('message_attachment', [
+                            'user_id' => (string) ($author?->id ?? ''),
+                            'username' => (string) ($author?->username ?? 'Member'),
+                            'display_name' => (string) ($message->member?->nick ?: ($author?->global_name ?? $author?->username ?? 'Member')),
+                            'avatar_url' => $author?->avatar ? (string) $author->avatar : null,
+                            'guild_id' => $guildId,
+                            'server_name' => (string) ($message->guild?->name ?? 'Discord Server'),
+                            'member_count' => (int) ($message->guild?->member_count ?? 0),
+                            'channel_id' => (string) ($message->channel_id ?? ''),
+                            'channel_name' => (string) ($message->channel?->name ?? 'general'),
+                            'message' => $content,
+                            'attachment_url' => (string) ($firstAttachment?->url ?? ''),
+                            'has_image' => $hasImage,
+                        ], $dep->global_departemen_id, $guildId);
+                    }
+
+                    // 6. Dynamic Keyword Auto-Reply / Outgoing Webhook Hooks
                     if ($content === '' && $message->attachments->count() === 0) {
                         $this->warn("⚠ [MSG] Empty content from {$message->author?->username} in #{$channelName} (guild: {$guildId}). Pastikan 'MESSAGE CONTENT INTENT' aktif di Discord Developer Portal → Bot!");
                     } elseif ($content !== '' && $dep) {
@@ -390,6 +419,136 @@ class RunDiscordBot extends Command
                         'server_name' => (string) ($member->guild?->name ?? 'Discord Server'),
                         'member_count' => (int) ($member->guild?->member_count ?? 0),
                     ], $dep->global_departemen_id, $guildId);
+                }
+
+                // Detect Role Added / Removed
+                if ($oldMember) {
+                    $guildId = (string) ($member->guild_id ?? '');
+                    $oldRoleIds = array_map('strval', array_keys($oldMember->roles->toArray()));
+                    $newRoleIds = array_map('strval', array_keys($member->roles->toArray()));
+
+                    $addedRoles = array_diff($newRoleIds, $oldRoleIds);
+                    $removedRoles = array_diff($oldRoleIds, $newRoleIds);
+
+                    foreach ($addedRoles as $roleId) {
+                        $roleObj = $member->guild?->roles?->get('id', $roleId);
+                        $hookDispatcher->dispatch('member_role_add', [
+                            'user_id' => (string) $member->user->id,
+                            'username' => (string) ($member->user->username ?? $member->user->id),
+                            'display_name' => (string) ($member->nick ?: ($member->user->global_name ?? $member->user->username ?? 'Member')),
+                            'avatar_url' => $member->user->avatar ? (string) $member->user->avatar : null,
+                            'guild_id' => $guildId,
+                            'server_name' => (string) ($member->guild?->name ?? 'Discord Server'),
+                            'member_count' => (int) ($member->guild?->member_count ?? 0),
+                            'role_id' => $roleId,
+                            'role_name' => (string) ($roleObj?->name ?? $roleId),
+                        ], $dep->global_departemen_id, $guildId);
+                    }
+
+                    foreach ($removedRoles as $roleId) {
+                        $roleObj = $member->guild?->roles?->get('id', $roleId);
+                        $hookDispatcher->dispatch('member_role_remove', [
+                            'user_id' => (string) $member->user->id,
+                            'username' => (string) ($member->user->username ?? $member->user->id),
+                            'display_name' => (string) ($member->nick ?: ($member->user->global_name ?? $member->user->username ?? 'Member')),
+                            'avatar_url' => $member->user->avatar ? (string) $member->user->avatar : null,
+                            'guild_id' => $guildId,
+                            'server_name' => (string) ($member->guild?->name ?? 'Discord Server'),
+                            'member_count' => (int) ($member->guild?->member_count ?? 0),
+                            'role_id' => $roleId,
+                            'role_name' => (string) ($roleObj?->name ?? $roleId),
+                        ], $dep->global_departemen_id, $guildId);
+                    }
+                }
+            });
+
+            // ─── Message Reaction Added Hook (Reaction Role / Interactive) ───
+            $discord->on(Event::MESSAGE_REACTION_ADD, function ($reaction) use ($departemenContext, $hookDispatcher) {
+                try {
+                    if ($reaction->user && $reaction->user->bot) {
+                        return;
+                    }
+                    $guildId = (string) ($reaction->guild_id ?? '');
+                    if ($guildId === '') {
+                        return;
+                    }
+                    $dep = $departemenContext->setCurrentByGuild($guildId);
+                    if (!$dep) {
+                        return;
+                    }
+                    $user = $reaction->member?->user ?? $reaction->user;
+                    $emojiName = (string) ($reaction->emoji?->name ?? '');
+                    $emojiId = (string) ($reaction->emoji?->id ?? '');
+
+                    $hookDispatcher->dispatch('message_reaction_add', [
+                        'user_id' => (string) ($reaction->user_id ?? $user?->id ?? ''),
+                        'username' => (string) ($user?->username ?? 'Member'),
+                        'display_name' => (string) ($reaction->member?->nick ?: ($user?->global_name ?? $user?->username ?? 'Member')),
+                        'avatar_url' => $user?->avatar ? (string) $user->avatar : null,
+                        'guild_id' => $guildId,
+                        'server_name' => (string) ($reaction->guild?->name ?? 'Discord Server'),
+                        'channel_id' => (string) ($reaction->channel_id ?? ''),
+                        'channel_name' => (string) ($reaction->channel?->name ?? 'channel'),
+                        'message_id' => (string) ($reaction->message_id ?? ''),
+                        'emoji' => $emojiName,
+                        'emoji_id' => $emojiId,
+                    ], $dep->global_departemen_id, $guildId);
+                } catch (\Throwable $e) {
+                    $this->error("Reaction hook error: {$e->getMessage()}");
+                }
+            });
+
+            // ─── Voice Channel Join / Leave Hooks ────────────────────────────
+            $discord->on(Event::VOICE_STATE_UPDATE, function ($state, Discord $discord, $oldState = null) use ($departemenContext, $hookDispatcher) {
+                try {
+                    $member = $state->member;
+                    if ($member?->user?->bot) {
+                        return;
+                    }
+                    $guildId = (string) ($state->guild_id ?? '');
+                    if ($guildId === '') {
+                        return;
+                    }
+                    $oldChannelId = (string) ($oldState?->channel_id ?? '');
+                    $newChannelId = (string) ($state->channel_id ?? '');
+                    if ($oldChannelId === $newChannelId) {
+                        return;
+                    }
+
+                    $dep = $departemenContext->setCurrentByGuild($guildId);
+                    if (!$dep) {
+                        return;
+                    }
+
+                    $guild = $state->guild;
+                    $baseCtx = [
+                        'user_id' => (string) ($state->user_id ?? $member?->user?->id ?? ''),
+                        'username' => (string) ($member?->user?->username ?? 'Member'),
+                        'display_name' => (string) ($member?->nick ?: ($member?->user?->global_name ?? $member?->user?->username ?? 'Member')),
+                        'avatar_url' => $member?->user?->avatar ? (string) $member->user->avatar : null,
+                        'guild_id' => $guildId,
+                        'server_name' => (string) ($guild?->name ?? 'Discord Server'),
+                    ];
+
+                    if ($oldChannelId !== '' && $newChannelId === '') {
+                        $vc = $guild?->channels?->get('id', $oldChannelId);
+                        $hookDispatcher->dispatch('voice_leave', array_merge($baseCtx, [
+                            'voice_channel_id' => $oldChannelId,
+                            'voice_channel_name' => (string) ($vc?->name ?? 'Voice'),
+                            'channel_id' => $oldChannelId,
+                            'channel_name' => (string) ($vc?->name ?? 'Voice'),
+                        ]), $dep->global_departemen_id, $guildId);
+                    } elseif ($newChannelId !== '') {
+                        $vc = $guild?->channels?->get('id', $newChannelId);
+                        $hookDispatcher->dispatch('voice_join', array_merge($baseCtx, [
+                            'voice_channel_id' => $newChannelId,
+                            'voice_channel_name' => (string) ($vc?->name ?? 'Voice'),
+                            'channel_id' => $newChannelId,
+                            'channel_name' => (string) ($vc?->name ?? 'Voice'),
+                        ]), $dep->global_departemen_id, $guildId);
+                    }
+                } catch (\Throwable $e) {
+                    $this->error("Voice hook error: {$e->getMessage()}");
                 }
             });
 

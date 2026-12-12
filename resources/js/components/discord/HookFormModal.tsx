@@ -27,6 +27,9 @@ export interface HookCatalogMeta {
     label_en: string;
     desc_id: string;
     desc_en: string;
+    is_custom?: boolean;
+    trigger_mode?: 'webhook' | 'schedule' | 'manual';
+    custom_event_id?: string;
 }
 
 export interface HookFormData {
@@ -43,6 +46,12 @@ export interface HookFormData {
     filter_config: {
         keywords: string[];
         match_mode: 'contains' | 'exact' | 'starts_with';
+        source_channel_id?: string;
+        emoji?: string;
+        message_id?: string;
+        voice_channel_id?: string;
+        trigger_role_id?: string;
+        attachment_type?: 'any' | 'image';
     };
     embed_config: {
         title: string;
@@ -76,9 +85,11 @@ interface HookFormModalProps {
     servers: HookServerItem[];
     activeGuildId?: string | null;
     channels?: HookChannelItem[];
+    voiceChannels?: HookChannelItem[];
     roles?: HookRoleItem[];
     eventCatalog: Record<string, HookCatalogMeta>;
     actionCatalog: Record<string, HookCatalogMeta>;
+    onCreateCustomEvent?: () => void;
 }
 
 const COLOR_SWATCHES = [
@@ -104,6 +115,11 @@ const EXTRA_VARS = [
     { token: '{username}', labelId: 'Username', labelEn: 'Username' },
     { token: '{channel}', labelId: 'Nama Channel', labelEn: 'Channel Name' },
     { token: '{message}', labelId: 'Isi Pesan', labelEn: 'Message Content' },
+    { token: '{emoji}', labelId: 'Emoji', labelEn: 'Emoji' },
+    { token: '{role_name}', labelId: 'Nama Role', labelEn: 'Role Name' },
+    { token: '{voice_channel}', labelId: 'Voice Channel', labelEn: 'Voice Channel' },
+    { token: '{attachment_url}', labelId: 'URL Lampiran', labelEn: 'Attachment URL' },
+    { token: '{event_name}', labelId: 'Nama Event', labelEn: 'Event Name' },
     { token: '{ticket_id}', labelId: 'ID Tiket', labelEn: 'Ticket ID' },
     { token: '{player_name}', labelId: 'Nama Player', labelEn: 'Player Name' },
     { token: '{timestamp}', labelId: 'Waktu', labelEn: 'Timestamp' },
@@ -122,9 +138,11 @@ export default function HookFormModal({
     servers,
     activeGuildId,
     channels,
+    voiceChannels,
     roles,
     eventCatalog,
     actionCatalog,
+    onCreateCustomEvent,
 }: HookFormModalProps) {
     const { tr, locale } = useLanguage();
     const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -194,6 +212,17 @@ export default function HookFormModal({
                 icon: c.type === 5 ? '📢' : '💬',
             })),
         [channels]
+    );
+
+    const voiceChannelOptions = useMemo<CustomSelectOption<string>[]>(
+        () =>
+            (voiceChannels || []).map((c) => ({
+                value: c.id,
+                label: `🔊 ${c.name}`,
+                subtitle: c.id,
+                icon: '🎙️',
+            })),
+        [voiceChannels]
     );
 
     const roleOptions = useMemo<CustomSelectOption<string>[]>(
@@ -530,9 +559,16 @@ export default function HookFormModal({
                                                         <span className="text-lg leading-none mt-0.5 shrink-0">{meta.icon}</span>
                                                         <div className="min-w-0 flex-1">
                                                             <div className="flex items-center justify-between gap-1">
-                                                                <p className="text-xs font-bold text-gray-900 dark:text-white truncate">
-                                                                    {locale === 'en' ? meta.label_en : meta.label_id}
-                                                                </p>
+                                                                <div className="flex items-center gap-1.5 min-w-0">
+                                                                    <p className="text-xs font-bold text-gray-900 dark:text-white truncate">
+                                                                        {locale === 'en' ? meta.label_en : meta.label_id}
+                                                                    </p>
+                                                                    {meta.is_custom && (
+                                                                        <span className="px-1.5 py-0.2 rounded bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300 text-[9px] font-bold uppercase shrink-0">
+                                                                            {meta.trigger_mode === 'schedule' ? '⏰ CRON' : 'CUSTOM'}
+                                                                        </span>
+                                                                    )}
+                                                                </div>
                                                                 {selected && (
                                                                     <span className="text-[10px] font-bold text-[#435ebe] dark:text-indigo-300 shrink-0">
                                                                         ✓
@@ -546,6 +582,27 @@ export default function HookFormModal({
                                                     </button>
                                                 );
                                             })}
+
+                                            {/* + Create Own Custom Event Card */}
+                                            {onCreateCustomEvent && (
+                                                <button
+                                                    type="button"
+                                                    onClick={onCreateCustomEvent}
+                                                    className="p-3 rounded-xl border-2 border-dashed border-[#435ebe]/40 hover:border-[#435ebe] bg-[#435ebe]/5 hover:bg-[#435ebe]/10 text-left transition-all flex items-center gap-2.5"
+                                                >
+                                                    <span className="w-8 h-8 rounded-lg bg-[#435ebe]/15 text-[#435ebe] dark:text-indigo-300 flex items-center justify-center text-base font-bold shrink-0">
+                                                        +
+                                                    </span>
+                                                    <div className="min-w-0">
+                                                        <p className="text-xs font-bold text-[#435ebe] dark:text-indigo-300">
+                                                            {tr('Buat Event Sendiri', 'Create Custom Event')}
+                                                        </p>
+                                                        <p className="text-[11px] text-gray-500 dark:text-slate-400 leading-snug">
+                                                            {tr('Webhook URL, Jadwal Cron, atau Manual', 'Webhook URL, Schedule, or Manual')}
+                                                        </p>
+                                                    </div>
+                                                </button>
+                                            )}
                                         </div>
                                     </div>
 
@@ -660,6 +717,149 @@ export default function HookFormModal({
                                                         );
                                                     })}
                                                 </div>
+                                            </div>
+
+                                            {/* Optional Channel Restriction for message_keyword */}
+                                            <div>
+                                                <CustomSelect
+                                                    label={tr('Batasi di Channel Tertentu (Opsional)', 'Restrict to Specific Channel (Optional)')}
+                                                    options={channelOptions}
+                                                    value={data.filter_config.source_channel_id || ''}
+                                                    onChange={(val: string) =>
+                                                        setData('filter_config', {
+                                                            ...data.filter_config,
+                                                            source_channel_id: val,
+                                                        })
+                                                    }
+                                                    placeholder={tr('Semua channel teks', 'Any text channel')}
+                                                    searchable
+                                                    clearable
+                                                />
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* Reaction Filter (for message_reaction_add) */}
+                                    {data.event_type === 'message_reaction_add' && (
+                                        <div className="p-4 rounded-xl bg-rose-50/70 dark:bg-rose-950/20 border border-rose-200/80 dark:border-rose-800/50 space-y-3">
+                                            <p className="text-xs font-bold text-rose-900 dark:text-rose-200">
+                                                ❤️ {tr('Kondisi Filter Reaction (Opsional)', 'Reaction Filter Conditions (Optional)')}
+                                            </p>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                <div>
+                                                    <label className="block text-[11px] font-semibold text-rose-900 dark:text-rose-200 mb-1">
+                                                        {tr('Emoji Pemicu (kosong = emoji apapun)', 'Trigger Emoji (empty = any emoji)')}
+                                                    </label>
+                                                    <input
+                                                        type="text"
+                                                        value={data.filter_config.emoji || ''}
+                                                        onChange={(e) =>
+                                                            setData('filter_config', { ...data.filter_config, emoji: e.target.value })
+                                                        }
+                                                        placeholder="✅"
+                                                        className="w-full px-3 py-2 rounded-lg border border-rose-200 dark:border-rose-800 bg-white dark:bg-slate-900 text-xs text-gray-900 dark:text-white"
+                                                    />
+                                                    <div className="flex flex-wrap gap-1 mt-1.5">
+                                                        {['✅', '❤️', '🔥', '⭐', '🎮', '👍'].map((em) => (
+                                                            <button
+                                                                key={em}
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    setData('filter_config', { ...data.filter_config, emoji: em })
+                                                                }
+                                                                className="px-2 py-0.5 rounded bg-white dark:bg-slate-800 border border-rose-200 dark:border-rose-800 text-xs hover:scale-110 transition-transform"
+                                                            >
+                                                                {em}
+                                                            </button>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                                <div>
+                                                    <label className="block text-[11px] font-semibold text-rose-900 dark:text-rose-200 mb-1">
+                                                        {tr('Message ID Tertentu (Opsional)', 'Specific Message ID (Optional)')}
+                                                    </label>
+                                                    <input
+                                                        type="text"
+                                                        value={data.filter_config.message_id || ''}
+                                                        onChange={(e) =>
+                                                            setData('filter_config', { ...data.filter_config, message_id: e.target.value })
+                                                        }
+                                                        placeholder="1234567890123456789"
+                                                        className="w-full px-3 py-2 rounded-lg border border-rose-200 dark:border-rose-800 bg-white dark:bg-slate-900 text-xs font-mono text-gray-900 dark:text-white"
+                                                    />
+                                                    <p className="text-[10px] text-rose-700/80 dark:text-rose-300/80 mt-1">
+                                                        {tr('Cocok untuk Reaction Role pada pesan Rules tertentu.', 'Ideal for Reaction Roles on a specific Rules message.')}
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* Voice Channel Filter (for voice_join / voice_leave) */}
+                                    {(data.event_type === 'voice_join' || data.event_type === 'voice_leave') && (
+                                        <div className="p-4 rounded-xl bg-violet-50/70 dark:bg-violet-950/20 border border-violet-200/80 dark:border-violet-800/50 space-y-2">
+                                            <CustomSelect
+                                                label={`🎙️ ${tr('Filter Voice Channel Tertentu (Opsional)', 'Filter Specific Voice Channel (Optional)')}`}
+                                                options={voiceChannelOptions}
+                                                value={data.filter_config.voice_channel_id || ''}
+                                                onChange={(val: string) =>
+                                                    setData('filter_config', { ...data.filter_config, voice_channel_id: val })
+                                                }
+                                                placeholder={tr('Semua Voice Channel', 'Any Voice Channel')}
+                                                searchable
+                                                clearable
+                                            />
+                                        </div>
+                                    )}
+
+                                    {/* Role Trigger Filter (for member_role_add / member_role_remove) */}
+                                    {(data.event_type === 'member_role_add' || data.event_type === 'member_role_remove') && (
+                                        <div className="p-4 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-800/50 space-y-2">
+                                            <CustomSelect
+                                                label={`🎖️ ${tr('Filter Role Tertentu (Opsional)', 'Filter Specific Role (Optional)')}`}
+                                                options={roleOptions}
+                                                value={data.filter_config.trigger_role_id || ''}
+                                                onChange={(val: string) =>
+                                                    setData('filter_config', { ...data.filter_config, trigger_role_id: val })
+                                                }
+                                                placeholder={tr('Role Discord apapun', 'Any Discord role')}
+                                                searchable
+                                                clearable
+                                            />
+                                        </div>
+                                    )}
+
+                                    {/* Attachment Filter (for message_attachment) */}
+                                    {data.event_type === 'message_attachment' && (
+                                        <div className="p-4 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-800/50 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                            <CustomSelect
+                                                label={`📎 ${tr('Filter Channel (Opsional)', 'Filter Channel (Optional)')}`}
+                                                options={channelOptions}
+                                                value={data.filter_config.source_channel_id || ''}
+                                                onChange={(val: string) =>
+                                                    setData('filter_config', { ...data.filter_config, source_channel_id: val })
+                                                }
+                                                placeholder={tr('Semua channel teks', 'Any text channel')}
+                                                searchable
+                                                clearable
+                                            />
+                                            <div>
+                                                <label className="block text-xs font-bold text-amber-900 dark:text-amber-200 mb-1.5">
+                                                    {tr('Tipe Lampiran', 'Attachment Type')}
+                                                </label>
+                                                <select
+                                                    value={data.filter_config.attachment_type || 'any'}
+                                                    onChange={(e) =>
+                                                        setData('filter_config', {
+                                                            ...data.filter_config,
+                                                            attachment_type: e.target.value as 'any' | 'image',
+                                                        })
+                                                    }
+                                                    className="w-full px-3 py-2.5 rounded-xl border border-amber-200 dark:border-amber-800 bg-white dark:bg-slate-900 text-xs text-gray-900 dark:text-white"
+                                                >
+                                                    <option value="any">{tr('Semua file & gambar', 'All files & images')}</option>
+                                                    <option value="image">{tr('Hanya gambar (PNG/JPG/WEBP)', 'Images only (PNG/JPG/WEBP)')}</option>
+                                                </select>
                                             </div>
                                         </div>
                                     )}
