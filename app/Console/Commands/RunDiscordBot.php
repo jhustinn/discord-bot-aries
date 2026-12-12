@@ -63,10 +63,12 @@ class RunDiscordBot extends Command
             return 1;
         }
 
+        @set_time_limit(0);
+        @ini_set('max_execution_time', '0');
+
         $this->startedAt = time();
         $this->bootCodeVersion = DiscordHookDispatcher::currentCodeVersion();
-        Cache::forget('discord_bot_stop_requested');
-        $this->info("Initializing Full Laravel Discord Bot (DiscordPHP) [build: {$this->bootCodeVersion}]...");
+        $this->info("Initializing Full Laravel Discord Bot (DiscordPHP) [PID: " . getmypid() . ", build: {$this->bootCodeVersion}]...");
 
         try {
             $discord = new Discord([
@@ -138,21 +140,37 @@ class RunDiscordBot extends Command
                     return;
                 }
 
-                // Periodic heartbeat every 15s + live presence refresh every 30s + graceful stop check every 5s
+                // Periodic heartbeat every 15s + live presence refresh every 30s + graceful stop check every 3s
                 $discord->getLoop()->addPeriodicTimer(15, function () {
-                    $this->writeHeartbeat();
+                    try {
+                        $this->writeHeartbeat();
+                    } catch (\Throwable $e) {
+                        $this->warn("Heartbeat warning: {$e->getMessage()}");
+                        try {
+                            \Illuminate\Support\Facades\DB::reconnect();
+                        } catch (\Throwable) {
+                        }
+                    }
                 });
 
                 $discord->getLoop()->addPeriodicTimer(30, function () use ($discord) {
-                    $this->applyBotPresence($discord);
+                    try {
+                        $this->applyBotPresence($discord);
+                    } catch (\Throwable $e) {
+                        $this->warn("Presence refresh warning: {$e->getMessage()}");
+                    }
                 });
 
-                $discord->getLoop()->addPeriodicTimer(2, function () use ($discord) {
-                    if (Cache::get('discord_bot_stop_requested')) {
-                        $this->warn('Stop requested from Admin Panel. Disconnecting gracefully...');
-                        Cache::forget('discord_bot_stop_requested');
-                        Cache::forget('discord_bot_heartbeat');
-                        $discord->close();
+                $discord->getLoop()->addPeriodicTimer(3, function () use ($discord) {
+                    try {
+                        $stopBefore = (int) (Cache::get('discord_bot_stop_before') ?? 0);
+                        if ($stopBefore > 0 && $this->startedAt <= $stopBefore) {
+                            $this->warn('Stop requested from Admin Panel. Disconnecting gracefully...');
+                            Cache::forget('discord_bot_heartbeat');
+                            $discord->close();
+                        }
+                    } catch (\Throwable $e) {
+                        // Never crash the event loop on transient cache/DB error
                     }
                 });
 
@@ -402,9 +420,15 @@ class RunDiscordBot extends Command
                 }
             });
 
+            $discord->on('closed', function ($op, $reason) {
+                $this->warn("⚠ Discord Gateway closed (op/code: {$op}, reason: {$reason})");
+            });
+
             $discord->run();
+            $this->warn('⚠ Discord bot event loop exited cleanly.');
         } catch (\Throwable $e) {
             $this->error('Error running Discord bot: ' . $e->getMessage());
+            \Illuminate\Support\Facades\Log::error('Discord bot crashed', ['error' => $e->getMessage()]);
             return 1;
         }
 

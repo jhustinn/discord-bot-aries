@@ -140,8 +140,12 @@ class BotProcessManager
                 $pid = (int) $out;
             }
         } else {
+            // Fully detach from PHP-FPM session & stdin so worker recycle / SIGHUP never kills the bot
+            $setsid = trim((string) @shell_exec('which setsid 2>/dev/null'));
+            $prefix = $setsid !== '' ? escapeshellarg($setsid) . ' ' : 'nohup ';
             $cmd = sprintf(
-                'nohup %s %s discord:run >> %s 2>&1 & echo $!',
+                '%s%s %s discord:run < /dev/null >> %s 2>&1 & echo $!',
+                $prefix,
                 escapeshellarg($php),
                 escapeshellarg($artisan),
                 escapeshellarg($logFile)
@@ -174,8 +178,8 @@ class BotProcessManager
 
     public function stop(): array
     {
-        // 1. Signal graceful shutdown to any running RunDiscordBot instance
-        Cache::put('discord_bot_stop_requested', true, 120);
+        // 1. Signal graceful shutdown ONLY to instances started before this timestamp
+        Cache::put('discord_bot_stop_before', time(), 120);
 
         $pidsToKill = [];
         if ($filePid = $this->getPid()) {
