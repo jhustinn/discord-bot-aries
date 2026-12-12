@@ -4,6 +4,7 @@ import AppLayout from '../../layout/AppLayout';
 import { useLanguage } from '../../context/LanguageContext';
 import DataTable from '../../components/ui/table/DataTable';
 import CustomSelect, { CustomSelectOption } from '../../components/ui/select/CustomSelect';
+import HookFormModal from '../../components/discord/HookFormModal';
 
 interface ServerItem {
     id: string;
@@ -97,20 +98,6 @@ interface Props {
     };
 }
 
-const TEMPLATE_VARS = [
-    '{user}',
-    '{display_name}',
-    '{username}',
-    '{server}',
-    '{member_count}',
-    '{clan}',
-    '{channel}',
-    '{message}',
-    '{ticket_id}',
-    '{player_name}',
-    '{timestamp}',
-];
-
 export default function DiscordHooks({
     hooks,
     logs,
@@ -129,7 +116,6 @@ export default function DiscordHooks({
     const [editing, setEditing] = useState<HookItem | null>(null);
     const [testingId, setTestingId] = useState<string | null>(null);
     const [restartingBot, setRestartingBot] = useState(false);
-    const [keywordsInput, setKeywordsInput] = useState('');
 
     const handleRestartBot = () => {
         setRestartingBot(true);
@@ -169,25 +155,6 @@ export default function DiscordHooks({
         is_enabled: true,
     });
 
-    const serverOptions = useMemo<CustomSelectOption<string>[]>(
-        () => [
-            {
-                value: '',
-                label: tr('Semua Server Aktif', 'All Active Servers'),
-                icon: '🌐',
-            },
-            ...servers.map((s) => ({
-                value: s.id,
-                label: s.name,
-                subtitle: s.id,
-                image: s.icon || null,
-                icon: !s.icon ? '🏰' : undefined,
-                badge: s.is_default ? 'DEFAULT' : undefined,
-            })),
-        ],
-        [servers, locale]
-    );
-
     const serverFilterOptions = useMemo<CustomSelectOption<string>[]>(
         () =>
             servers.map((s) => ({
@@ -200,61 +167,15 @@ export default function DiscordHooks({
         [servers]
     );
 
-    const channelOptions = useMemo<CustomSelectOption<string>[]>(
-        () =>
-            (channels || []).map((c) => ({
-                value: c.id,
-                label: `#${c.name}`,
-                subtitle: c.id,
-                icon: c.type === 5 ? '📢' : '💬',
-            })),
-        [channels]
-    );
-
-    const roleOptions = useMemo<CustomSelectOption<string>[]>(
-        () =>
-            (roles || []).map((r) => ({
-                value: r.id,
-                label: `@${r.name}`,
-                subtitle: r.id,
-                color: r.color || '#5865F2',
-            })),
-        [roles]
-    );
-
-    const eventOptions = useMemo<CustomSelectOption<string>[]>(
-        () =>
-            Object.entries(eventCatalog).map(([key, meta]) => ({
-                value: key,
-                label: locale === 'en' ? meta.label_en : meta.label_id,
-                subtitle: locale === 'en' ? meta.desc_en : meta.desc_id,
-                icon: meta.icon,
-            })),
-        [eventCatalog, locale]
-    );
-
-    const actionOptions = useMemo<CustomSelectOption<string>[]>(
-        () =>
-            Object.entries(actionCatalog).map(([key, meta]) => ({
-                value: key,
-                label: locale === 'en' ? meta.label_en : meta.label_id,
-                subtitle: locale === 'en' ? meta.desc_en : meta.desc_id,
-                icon: meta.icon,
-            })),
-        [actionCatalog, locale]
-    );
-
     const selectServerContext = (guildId: string) => {
         router.get('/discord/hooks', { guild_id: guildId }, { preserveState: true, preserveScroll: true });
     };
 
-    const openFromPreset = (preset: 'welcome' | 'farewell' | 'autorole' | 'keyword' | 'webhook') => {
-        setEditing(null);
+    const applyPresetToForm = (preset: 'welcome' | 'farewell' | 'autorole' | 'keyword' | 'webhook') => {
         const defaultChannel = channels?.[0]?.id || '';
         const defaultRole = roles?.[0]?.id || '';
 
         if (preset === 'welcome') {
-            setKeywordsInput('');
             form.setData({
                 name: tr('Welcome Member Baru', 'Welcome New Member'),
                 discord_guilds_id: activeGuildId || '',
@@ -282,7 +203,6 @@ export default function DiscordHooks({
                 is_enabled: true,
             });
         } else if (preset === 'farewell') {
-            setKeywordsInput('');
             form.setData({
                 name: tr('Log Member Keluar (Farewell)', 'Member Farewell Log'),
                 discord_guilds_id: activeGuildId || '',
@@ -310,7 +230,6 @@ export default function DiscordHooks({
                 is_enabled: true,
             });
         } else if (preset === 'autorole') {
-            setKeywordsInput('');
             form.setData({
                 name: tr('Auto-Role Member Baru', 'Auto-Role New Member'),
                 discord_guilds_id: activeGuildId || '',
@@ -335,7 +254,6 @@ export default function DiscordHooks({
                 is_enabled: true,
             });
         } else if (preset === 'keyword') {
-            setKeywordsInput('halo, hi, rules, daftar');
             form.setData({
                 name: tr('Auto-Reply Sapaan & Rules', 'Greeting & Rules Auto-Reply'),
                 discord_guilds_id: activeGuildId || '',
@@ -363,7 +281,6 @@ export default function DiscordHooks({
                 is_enabled: true,
             });
         } else {
-            setKeywordsInput('');
             form.setData({
                 name: tr('Outgoing Webhook (n8n / Zapier / API)', 'Outgoing Webhook (n8n / Zapier / API)'),
                 discord_guilds_id: activeGuildId || '',
@@ -389,13 +306,17 @@ export default function DiscordHooks({
             });
         }
         form.clearErrors();
+    };
+
+    const openFromPreset = (preset: 'welcome' | 'farewell' | 'autorole' | 'keyword' | 'webhook') => {
+        setEditing(null);
+        applyPresetToForm(preset);
         setModalOpen(true);
     };
 
     const openEdit = (h: HookItem) => {
         setEditing(h);
         const kws = h.filter_config?.keywords || [];
-        setKeywordsInput(kws.join(', '));
         form.setData({
             name: h.name,
             discord_guilds_id: h.discord_guilds_id || '',
@@ -426,13 +347,7 @@ export default function DiscordHooks({
         setModalOpen(true);
     };
 
-    const submitHook = (e: React.FormEvent) => {
-        e.preventDefault();
-        const parsedKeywords = keywordsInput
-            .split(',')
-            .map((s) => s.trim())
-            .filter(Boolean);
-
+    const submitHook = (parsedKeywords: string[]) => {
         form.transform((data) => ({
             ...data,
             filter_config: {
@@ -479,21 +394,6 @@ export default function DiscordHooks({
         if (!confirm(tr('Bersihkan seluruh riwayat log eksekusi hook?', 'Clear all hook execution logs?'))) return;
         router.delete('/discord/hooks/logs/clear', { preserveScroll: true });
     };
-
-    const insertVar = (v: string) => {
-        form.setData('message_template', `${form.data.message_template}${form.data.message_template ? ' ' : ''}${v}`);
-    };
-
-    const renderPreviewText = (tpl: string) =>
-        (tpl || '')
-            .replace(/\{user\}/g, '@CommanderDemo')
-            .replace(/\{display_name\}/g, 'Commander Demo')
-            .replace(/\{username\}/g, 'commanderdemo')
-            .replace(/\{server\}/g, servers.find((s) => s.id === (form.data.discord_guilds_id || activeGuildId))?.name || 'ARIES Server')
-            .replace(/\{member_count\}/g, '128')
-            .replace(/\{clan\}/g, 'ARIES')
-            .replace(/\{channel\}/g, '#welcome')
-            .replace(/\{timestamp\}/g, new Date().toLocaleTimeString());
 
     const activeHooksCount = hooks.filter((h) => h.is_enabled).length;
     const totalTriggers = hooks.reduce((acc, h) => acc + h.trigger_count, 0);
@@ -941,382 +841,33 @@ export default function DiscordHooks({
                 )}
             </div>
 
-            {/* ═════════ CREATE / EDIT EVENT HOOK MODAL ═════════ */}
-            {modalOpen && (
-                <div
-                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto"
-                    onClick={() => setModalOpen(false)}
-                >
-                    <div
-                        className="w-full max-w-3xl rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-6 shadow-xl my-8 max-h-[90vh] overflow-y-auto"
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-gray-800">
-                            <h2 className="text-lg font-bold text-gray-900 dark:text-white">
-                                {editing
-                                    ? `✏️ ${tr('Edit Event Hook', 'Edit Event Hook')}: ${editing.name}`
-                                    : `⚡ ${tr('Buat Event Hook / Webhook Baru', 'Create Event Hook / Webhook')}`}
-                            </h2>
-                            <button type="button" onClick={() => setModalOpen(false)} className="text-gray-400">
-                                ✕
-                            </button>
-                        </div>
-
-                        <form onSubmit={submitHook} className="space-y-4 mt-4">
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div>
-                                    <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                                        {tr('Nama Hook *', 'Hook Name *')}
-                                    </label>
-                                    <input
-                                        type="text"
-                                        required
-                                        value={form.data.name}
-                                        onChange={(e) => form.setData('name', e.target.value)}
-                                        placeholder={tr('Contoh: Welcome Member Baru', 'e.g. Welcome New Member')}
-                                        className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white"
-                                    />
-                                </div>
-                                <div>
-                                    <CustomSelect
-                                        label={tr('Cakupan Server Discord', 'Target Discord Server')}
-                                        options={serverOptions}
-                                        value={form.data.discord_guilds_id}
-                                        onChange={(val: string) => form.setData('discord_guilds_id', val)}
-                                        size="md"
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <CustomSelect
-                                    label={tr('1. Ketika Event Ini Terjadi (Trigger) *', '1. When This Event Fires (Trigger) *')}
-                                    options={eventOptions}
-                                    value={form.data.event_type}
-                                    onChange={(val: string) => form.setData('event_type', val)}
-                                    searchable
-                                    size="md"
-                                />
-                                <CustomSelect
-                                    label={tr('2. Jalankan Aksi Ini (Action) *', '2. Execute This Action *')}
-                                    options={actionOptions}
-                                    value={form.data.action_type}
-                                    onChange={(val: string) => form.setData('action_type', val)}
-                                    searchable
-                                    size="md"
-                                />
-                            </div>
-
-                            {/* Keyword Filter (for message_keyword) */}
-                            {form.data.event_type === 'message_keyword' && (
-                                <div className="p-3.5 rounded-lg bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800/50 grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                    <div className="sm:col-span-2">
-                                        <label className="block text-xs font-semibold text-sky-900 dark:text-sky-200 mb-1">
-                                            💬 {tr('Kata Kunci Pemicu (pisahkan koma) *', 'Trigger Keywords (comma-separated) *')}
-                                        </label>
-                                        <input
-                                            type="text"
-                                            value={keywordsInput}
-                                            onChange={(e) => setKeywordsInput(e.target.value)}
-                                            placeholder="halo, hi, rules, daftar"
-                                            className="w-full px-3 py-2 rounded-lg border border-sky-200 dark:border-sky-800 bg-white dark:bg-gray-900 text-sm text-gray-900 dark:text-white"
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block text-xs font-semibold text-sky-900 dark:text-sky-200 mb-1">
-                                            {tr('Mode Pencocokan', 'Match Mode')}
-                                        </label>
-                                        <select
-                                            value={form.data.filter_config.match_mode}
-                                            onChange={(e) =>
-                                                form.setData('filter_config', {
-                                                    ...form.data.filter_config,
-                                                    match_mode: e.target.value as any,
-                                                })
-                                            }
-                                            className="w-full px-3 py-2 rounded-lg border border-sky-200 dark:border-sky-800 bg-white dark:bg-gray-900 text-sm text-gray-900 dark:text-white"
-                                        >
-                                            <option value="contains">{tr('Mengandung kata (Contains)', 'Contains')}</option>
-                                            <option value="exact">{tr('Sama persis (Exact)', 'Exact Match')}</option>
-                                            <option value="starts_with">{tr('Diawali kata (Starts With)', 'Starts With')}</option>
-                                        </select>
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* Action Target Controls */}
-                            {(form.data.action_type === 'send_embed' || form.data.action_type === 'send_message') && (
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                    <CustomSelect
-                                        label={tr('Channel Target Discord', 'Target Discord Channel')}
-                                        options={channelOptions}
-                                        value={form.data.channel_id}
-                                        onChange={(val: string) => form.setData('channel_id', val)}
-                                        placeholder={
-                                            form.data.event_type === 'message_keyword'
-                                                ? tr('Kosongkan = balas di channel asal pesan', 'Empty = reply in originating channel')
-                                                : tr('Pilih channel teks...', 'Select text channel...')
-                                        }
-                                        searchable
-                                        clearable
-                                    />
-                                    <div>
-                                        <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                                            {tr('Atau Isi Channel ID Manual', 'Or Enter Channel ID Manually')}
-                                        </label>
-                                        <input
-                                            type="text"
-                                            value={form.data.channel_id}
-                                            onChange={(e) => form.setData('channel_id', e.target.value)}
-                                            placeholder="123456789012345678"
-                                            className="w-full px-3 py-2.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs font-mono text-gray-900 dark:text-white"
-                                        />
-                                    </div>
-                                </div>
-                            )}
-
-                            {form.data.action_type === 'assign_role' && (
-                                <CustomSelect
-                                    label={tr('Role Discord yang Diberikan Otomatis *', 'Discord Role to Auto-Assign *')}
-                                    options={roleOptions}
-                                    value={form.data.role_id}
-                                    onChange={(val: string) => form.setData('role_id', val)}
-                                    placeholder={tr('Pilih role Discord...', 'Select Discord role...')}
-                                    searchable
-                                />
-                            )}
-
-                            {form.data.action_type === 'http_webhook' && (
-                                <div className="p-4 rounded-lg bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/50 space-y-3">
-                                    <div>
-                                        <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                                            🔗 {tr('Outgoing Webhook Endpoint URL *', 'Outgoing Webhook Endpoint URL *')}
-                                        </label>
-                                        <input
-                                            type="url"
-                                            required
-                                            value={form.data.webhook_url}
-                                            onChange={(e) => form.setData('webhook_url', e.target.value)}
-                                            placeholder="https://n8n.domain.com/webhook/... atau https://discord.com/api/webhooks/..."
-                                            className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs font-mono text-gray-900 dark:text-white"
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                                            🔐 {tr('HMAC-SHA256 Signing Secret (Opsional — header X-ARIES-Signature)', 'HMAC-SHA256 Signing Secret (Optional — X-ARIES-Signature header)')}
-                                            {editing?.has_webhook_secret && (
-                                                <span className="ml-1.5 text-emerald-600">({editing.webhook_secret_preview})</span>
-                                            )}
-                                        </label>
-                                        <input
-                                            type="password"
-                                            value={form.data.webhook_secret}
-                                            onChange={(e) => form.setData('webhook_secret', e.target.value)}
-                                            placeholder={
-                                                editing?.has_webhook_secret
-                                                    ? tr('Kosongkan jika tidak ganti secret', 'Leave blank to keep existing secret')
-                                                    : 'whsec_...'
-                                            }
-                                            className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs text-gray-900 dark:text-white"
-                                        />
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* Rich Embed Config + Live Preview */}
-                            {form.data.action_type === 'send_embed' && (
-                                <div className="p-4 rounded-lg bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 space-y-3">
-                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                        <div className="sm:col-span-2">
-                                            <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                                                {tr('Judul Embed', 'Embed Title')}
-                                            </label>
-                                            <input
-                                                type="text"
-                                                value={form.data.embed_config.title}
-                                                onChange={(e) =>
-                                                    form.setData('embed_config', { ...form.data.embed_config, title: e.target.value })
-                                                }
-                                                className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs text-gray-900 dark:text-white"
-                                            />
-                                        </div>
-                                        <div>
-                                            <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                                                {tr('Warna Garis Embed', 'Embed Accent Color')}
-                                            </label>
-                                            <input
-                                                type="color"
-                                                value={form.data.embed_config.color}
-                                                onChange={(e) =>
-                                                    form.setData('embed_config', { ...form.data.embed_config, color: e.target.value })
-                                                }
-                                                className="w-full h-9 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 p-1 cursor-pointer"
-                                            />
-                                        </div>
-                                    </div>
-
-                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                        <div>
-                                            <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                                                Thumbnail
-                                            </label>
-                                            <select
-                                                value={form.data.embed_config.thumbnail_mode}
-                                                onChange={(e) =>
-                                                    form.setData('embed_config', {
-                                                        ...form.data.embed_config,
-                                                        thumbnail_mode: e.target.value as any,
-                                                    })
-                                                }
-                                                className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs text-gray-900 dark:text-white"
-                                            >
-                                                <option value="user_avatar">👤 {tr('Avatar Member', 'Member Avatar')}</option>
-                                                <option value="server_icon">🏰 {tr('Ikon Server', 'Server Icon')}</option>
-                                                <option value="custom">🖼️ Custom URL</option>
-                                                <option value="none">{tr('Tanpa Thumbnail', 'None')}</option>
-                                            </select>
-                                        </div>
-                                        <div>
-                                            <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                                                Footer
-                                            </label>
-                                            <input
-                                                type="text"
-                                                value={form.data.embed_config.footer}
-                                                onChange={(e) =>
-                                                    form.setData('embed_config', { ...form.data.embed_config, footer: e.target.value })
-                                                }
-                                                className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs text-gray-900 dark:text-white"
-                                            />
-                                        </div>
-                                        <div>
-                                            <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">
-                                                {tr('Banner Image URL (opsional)', 'Banner Image URL (optional)')}
-                                            </label>
-                                            <input
-                                                type="url"
-                                                value={form.data.embed_config.image_url}
-                                                onChange={(e) =>
-                                                    form.setData('embed_config', { ...form.data.embed_config, image_url: e.target.value })
-                                                }
-                                                placeholder="https://..."
-                                                className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 text-xs text-gray-900 dark:text-white"
-                                            />
-                                        </div>
-                                    </div>
-
-                                    <label className="flex items-center gap-2 text-xs text-gray-700 dark:text-gray-300 cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            checked={form.data.embed_config.mention_user}
-                                            onChange={(e) =>
-                                                form.setData('embed_config', { ...form.data.embed_config, mention_user: e.target.checked })
-                                            }
-                                            className="rounded border-gray-300 text-[#435ebe]"
-                                        />
-                                        {tr('Tag / mention {user} di atas embed supaya member mendapat notifikasi', 'Mention {user} above the embed so the member gets pinged')}
-                                    </label>
-                                </div>
-                            )}
-
-                            {/* Message Template + Clickable Variables */}
-                            {form.data.action_type !== 'assign_role' && (
-                                <div className="space-y-2">
-                                    <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300">
-                                        {tr('Template Pesan / Deskripsi Embed', 'Message / Embed Description Template')}
-                                    </label>
-                                    <textarea
-                                        rows={3}
-                                        value={form.data.message_template}
-                                        onChange={(e) => form.setData('message_template', e.target.value)}
-                                        placeholder={tr('Halo {user}! Selamat datang di {server}...', 'Hey {user}! Welcome to {server}...')}
-                                        className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-xs text-gray-900 dark:text-white"
-                                    />
-                                    <div className="flex flex-wrap items-center gap-1">
-                                        <span className="text-[10px] text-gray-400 mr-1">{tr('Klik untuk sisipkan:', 'Click to insert:')}</span>
-                                        {TEMPLATE_VARS.map((v) => (
-                                            <button
-                                                key={v}
-                                                type="button"
-                                                onClick={() => insertVar(v)}
-                                                className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800 hover:bg-[#435ebe]/15 hover:text-[#435ebe] text-[10px] font-mono text-gray-600 dark:text-gray-300"
-                                            >
-                                                {v}
-                                            </button>
-                                        ))}
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* Live Discord Embed Preview */}
-                            {form.data.action_type === 'send_embed' && (
-                                <div className="p-4 rounded-lg bg-[#313338] text-gray-100 space-y-2">
-                                    <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                                        👀 {tr('Live Preview di Discord', 'Live Discord Preview')}
-                                    </p>
-                                    {form.data.embed_config.mention_user && (
-                                        <p className="text-xs text-[#c9cdfb] font-medium">@CommanderDemo</p>
-                                    )}
-                                    <div
-                                        className="rounded bg-[#2b2d31] p-3.5 border-l-4 flex items-start justify-between gap-3"
-                                        style={{ borderLeftColor: form.data.embed_config.color || '#435ebe' }}
-                                    >
-                                        <div className="space-y-1 min-w-0 flex-1">
-                                            <p className="text-sm font-bold text-white">
-                                                {renderPreviewText(form.data.embed_config.title || form.data.name)}
-                                            </p>
-                                            <p className="text-xs text-gray-300 whitespace-pre-wrap leading-relaxed">
-                                                {renderPreviewText(form.data.message_template)}
-                                            </p>
-                                            {form.data.embed_config.footer && (
-                                                <p className="text-[10px] text-gray-400 pt-1">
-                                                    {renderPreviewText(form.data.embed_config.footer)}
-                                                </p>
-                                            )}
-                                        </div>
-                                        {form.data.embed_config.thumbnail_mode !== 'none' && (
-                                            <div className="w-12 h-12 rounded-full bg-[#5865F2] flex items-center justify-center text-lg shrink-0">
-                                                👤
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
-                            )}
-
-                            <label className="flex items-center gap-2 text-xs text-gray-700 dark:text-gray-300 cursor-pointer">
-                                <input
-                                    type="checkbox"
-                                    checked={form.data.is_enabled}
-                                    onChange={(e) => form.setData('is_enabled', e.target.checked)}
-                                    className="rounded border-gray-300 text-[#435ebe]"
-                                />
-                                {tr('Hook Aktif (langsung dengarkan event secara real-time)', 'Hook Enabled (listen to events in real time)')}
-                            </label>
-
-                            <div className="flex justify-end gap-2 pt-3 border-t border-gray-100 dark:border-gray-800">
-                                <button
-                                    type="button"
-                                    onClick={() => setModalOpen(false)}
-                                    className="px-4 py-2 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-semibold text-gray-600 dark:text-gray-300"
-                                >
-                                    {tr('Batal', 'Cancel')}
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={form.processing}
-                                    className="px-5 py-2 rounded-lg bg-[#435ebe] hover:bg-[#3a51a8] text-white text-xs font-semibold disabled:opacity-50"
-                                >
-                                    {form.processing
-                                        ? tr('Menyimpan...', 'Saving...')
-                                        : editing
-                                        ? tr('Simpan Perubahan', 'Save Changes')
-                                        : tr('Simpan & Aktifkan Hook', 'Save & Enable Hook')}
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            )}
+            {/* ═════════ INTERACTIVE 3-STEP EVENT HOOK STUDIO MODAL ═════════ */}
+            <HookFormModal
+                open={modalOpen}
+                onClose={() => setModalOpen(false)}
+                editing={
+                    editing
+                        ? {
+                              id: editing.id,
+                              name: editing.name,
+                              has_webhook_secret: editing.has_webhook_secret,
+                              webhook_secret_preview: editing.webhook_secret_preview,
+                          }
+                        : null
+                }
+                data={form.data}
+                setData={form.setData}
+                errors={form.errors}
+                processing={form.processing}
+                onSubmit={submitHook}
+                onApplyPreset={applyPresetToForm}
+                servers={servers}
+                activeGuildId={activeGuildId}
+                channels={channels}
+                roles={roles}
+                eventCatalog={eventCatalog}
+                actionCatalog={actionCatalog}
+            />
         </AppLayout>
     );
 }

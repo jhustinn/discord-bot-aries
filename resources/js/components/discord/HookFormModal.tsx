@@ -1,0 +1,1451 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useLanguage } from '../../context/LanguageContext';
+import CustomSelect, { CustomSelectOption } from '../ui/select/CustomSelect';
+
+export interface HookServerItem {
+    id: string;
+    name: string;
+    icon?: string | null;
+    is_default: boolean;
+}
+
+export interface HookChannelItem {
+    id: string;
+    name: string;
+    type: number;
+}
+
+export interface HookRoleItem {
+    id: string;
+    name: string;
+    color: string;
+}
+
+export interface HookCatalogMeta {
+    icon: string;
+    label_id: string;
+    label_en: string;
+    desc_id: string;
+    desc_en: string;
+}
+
+export interface HookFormData {
+    name: string;
+    discord_guilds_id: string;
+    event_type: string;
+    action_type: string;
+    channel_id: string;
+    role_id: string;
+    webhook_url: string;
+    webhook_secret: string;
+    clear_webhook_secret: boolean;
+    message_template: string;
+    filter_config: {
+        keywords: string[];
+        match_mode: 'contains' | 'exact' | 'starts_with';
+    };
+    embed_config: {
+        title: string;
+        color: string;
+        footer: string;
+        image_url: string;
+        thumbnail_mode: 'user_avatar' | 'server_icon' | 'custom' | 'none';
+        thumbnail_url: string;
+        mention_user: boolean;
+    };
+    is_enabled: boolean;
+}
+
+export interface EditingHookMeta {
+    id: string;
+    name: string;
+    has_webhook_secret: boolean;
+    webhook_secret_preview?: string | null;
+}
+
+interface HookFormModalProps {
+    open: boolean;
+    onClose: () => void;
+    editing: EditingHookMeta | null;
+    data: HookFormData;
+    setData: <K extends keyof HookFormData>(key: K, value: HookFormData[K]) => void;
+    errors: Partial<Record<string, string>>;
+    processing: boolean;
+    onSubmit: (keywords: string[]) => void;
+    onApplyPreset: (preset: 'welcome' | 'farewell' | 'autorole' | 'keyword' | 'webhook') => void;
+    servers: HookServerItem[];
+    activeGuildId?: string | null;
+    channels?: HookChannelItem[];
+    roles?: HookRoleItem[];
+    eventCatalog: Record<string, HookCatalogMeta>;
+    actionCatalog: Record<string, HookCatalogMeta>;
+}
+
+const COLOR_SWATCHES = [
+    { hex: '#435ebe', name: 'Indigo' },
+    { hex: '#5865F2', name: 'Blurple' },
+    { hex: '#10b981', name: 'Emerald' },
+    { hex: '#0ea5e9', name: 'Sky' },
+    { hex: '#f59e0b', name: 'Amber' },
+    { hex: '#ef4444', name: 'Rose' },
+    { hex: '#8b5cf6', name: 'Violet' },
+    { hex: '#475569', name: 'Slate' },
+];
+
+const BASIC_VARS = [
+    { token: '{user}', labelId: 'Mention Member', labelEn: 'Mention User' },
+    { token: '{display_name}', labelId: 'Nama Member', labelEn: 'Display Name' },
+    { token: '{server}', labelId: 'Nama Server', labelEn: 'Server Name' },
+    { token: '{member_count}', labelId: 'Jumlah Member', labelEn: 'Member Count' },
+    { token: '{clan}', labelId: 'Nama Clan', labelEn: 'Clan Name' },
+];
+
+const EXTRA_VARS = [
+    { token: '{username}', labelId: 'Username', labelEn: 'Username' },
+    { token: '{channel}', labelId: 'Nama Channel', labelEn: 'Channel Name' },
+    { token: '{message}', labelId: 'Isi Pesan', labelEn: 'Message Content' },
+    { token: '{ticket_id}', labelId: 'ID Tiket', labelEn: 'Ticket ID' },
+    { token: '{player_name}', labelId: 'Nama Player', labelEn: 'Player Name' },
+    { token: '{timestamp}', labelId: 'Waktu', labelEn: 'Timestamp' },
+];
+
+export default function HookFormModal({
+    open,
+    onClose,
+    editing,
+    data,
+    setData,
+    errors,
+    processing,
+    onSubmit,
+    onApplyPreset,
+    servers,
+    activeGuildId,
+    channels,
+    roles,
+    eventCatalog,
+    actionCatalog,
+}: HookFormModalProps) {
+    const { tr, locale } = useLanguage();
+    const [step, setStep] = useState<1 | 2 | 3>(1);
+    const [keywordDraft, setKeywordDraft] = useState('');
+    const [keywords, setKeywords] = useState<string[]>(data.filter_config?.keywords || []);
+    const [showManualChannelId, setShowManualChannelId] = useState(false);
+    const [showAdvancedEmbed, setShowAdvancedEmbed] = useState(false);
+    const [showExtraVars, setShowExtraVars] = useState(false);
+    const [showWebhookSecret, setShowWebhookSecret] = useState(false);
+    const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+    // Sync local keyword pills whenever modal opens or preset changes
+    useEffect(() => {
+        if (open) {
+            setKeywords(data.filter_config?.keywords || []);
+            setKeywordDraft('');
+        }
+    }, [open, editing?.id, data.event_type, data.action_type]);
+
+    useEffect(() => {
+        if (open) {
+            setStep(1);
+            setShowManualChannelId(false);
+            setShowAdvancedEmbed(
+                Boolean(data.embed_config?.footer || data.embed_config?.image_url || data.embed_config?.thumbnail_mode === 'custom')
+            );
+            setShowWebhookSecret(Boolean(editing?.has_webhook_secret));
+        }
+    }, [open, editing?.id]);
+
+    // Close on Escape key
+    useEffect(() => {
+        if (!open) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [open, onClose]);
+
+    const serverOptions = useMemo<CustomSelectOption<string>[]>(
+        () => [
+            {
+                value: '',
+                label: tr('Semua Server Aktif', 'All Active Servers'),
+                subtitle: tr('Berlaku otomatis di semua server yang terhubung', 'Runs across all connected servers'),
+                icon: '🌐',
+            },
+            ...servers.map((s) => ({
+                value: s.id,
+                label: s.name,
+                subtitle: s.id,
+                image: s.icon || null,
+                icon: !s.icon ? '🏰' : undefined,
+                badge: s.is_default ? 'DEFAULT' : undefined,
+            })),
+        ],
+        [servers, locale]
+    );
+
+    const channelOptions = useMemo<CustomSelectOption<string>[]>(
+        () =>
+            (channels || []).map((c) => ({
+                value: c.id,
+                label: `#${c.name}`,
+                subtitle: c.id,
+                icon: c.type === 5 ? '📢' : '💬',
+            })),
+        [channels]
+    );
+
+    const roleOptions = useMemo<CustomSelectOption<string>[]>(
+        () =>
+            (roles || []).map((r) => ({
+                value: r.id,
+                label: `@${r.name}`,
+                subtitle: r.id,
+                color: r.color || '#5865F2',
+            })),
+        [roles]
+    );
+
+    if (!open) return null;
+
+    const addKeywordsFromText = (raw: string) => {
+        const items = raw
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean);
+        if (items.length === 0) return;
+        const next = Array.from(new Set([...keywords, ...items]));
+        setKeywords(next);
+        setData('filter_config', { ...data.filter_config, keywords: next });
+        setKeywordDraft('');
+    };
+
+    const removeKeyword = (kw: string) => {
+        const next = keywords.filter((k) => k !== kw);
+        setKeywords(next);
+        setData('filter_config', { ...data.filter_config, keywords: next });
+    };
+
+    const insertVarAtCursor = (token: string) => {
+        const el = textareaRef.current;
+        const current = data.message_template || '';
+        if (!el) {
+            setData('message_template', `${current}${current ? ' ' : ''}${token}`);
+            return;
+        }
+        const start = el.selectionStart ?? current.length;
+        const end = el.selectionEnd ?? current.length;
+        const next = current.slice(0, start) + token + current.slice(end);
+        setData('message_template', next);
+        requestAnimationFrame(() => {
+            el.focus();
+            const pos = start + token.length;
+            el.setSelectionRange(pos, pos);
+        });
+    };
+
+    const selectedServer = servers.find((s) => s.id === data.discord_guilds_id);
+    const previewServerName =
+        selectedServer?.name ||
+        servers.find((s) => s.id === activeGuildId)?.name ||
+        servers[0]?.name ||
+        'ARIES Server';
+
+    const selectedChannel = (channels || []).find((c) => c.id === data.channel_id);
+    const selectedRole = (roles || []).find((r) => r.id === data.role_id);
+
+    const eventMeta = eventCatalog[data.event_type];
+    const actionMeta = actionCatalog[data.action_type];
+    const eventLabel = eventMeta ? (locale === 'en' ? eventMeta.label_en : eventMeta.label_id) : data.event_type;
+    const actionLabel = actionMeta ? (locale === 'en' ? actionMeta.label_en : actionMeta.label_id) : data.action_type;
+
+    const effectiveKeywords = useMemo(() => {
+        const draftItems = keywordDraft
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean);
+        return Array.from(new Set([...keywords, ...draftItems]));
+    }, [keywords, keywordDraft]);
+
+    const renderPreviewText = (tpl: string) =>
+        (tpl || '')
+            .replace(/\{user\}/g, '@CommanderDemo')
+            .replace(/\{display_name\}/g, 'Commander Demo')
+            .replace(/\{username\}/g, 'commanderdemo')
+            .replace(/\{server\}/g, previewServerName)
+            .replace(/\{member_count\}/g, '128')
+            .replace(/\{clan\}/g, 'ARIES')
+            .replace(/\{channel\}/g, selectedChannel ? `#${selectedChannel.name}` : '#welcome')
+            .replace(/\{message\}/g, effectiveKeywords[0] ? `Hi ${effectiveKeywords[0]}!` : 'Hi there!')
+            .replace(/\{ticket_id\}/g, 'TKT-204')
+            .replace(/\{player_name\}/g, 'CommanderDemo')
+            .replace(/\{timestamp\}/g, new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+
+    const renderDiscordMarkdown = (text: string) => {
+        const rendered = renderPreviewText(text);
+        const parts = rendered.split(/(\*\*[^*]+\*\*|`[^`]+`|@CommanderDemo)/g);
+        return parts.map((part, idx) => {
+            if (part.startsWith('**') && part.endsWith('**')) {
+                return (
+                    <strong key={idx} className="font-semibold text-white">
+                        {part.slice(2, -2)}
+                    </strong>
+                );
+            }
+            if (part.startsWith('`') && part.endsWith('`')) {
+                return (
+                    <code key={idx} className="px-1 py-0.5 rounded bg-[#1e1f22] text-[11px] font-mono text-gray-200">
+                        {part.slice(1, -1)}
+                    </code>
+                );
+            }
+            if (part === '@CommanderDemo') {
+                return (
+                    <span key={idx} className="px-1 rounded bg-[#5865F2]/30 text-[#c9cdfb] font-medium">
+                        @CommanderDemo
+                    </span>
+                );
+            }
+            return <React.Fragment key={idx}>{part}</React.Fragment>;
+        });
+    };
+
+    const handleFormSubmit = (e: React.FormEvent) => {
+        e.preventDefault();
+        onSubmit(effectiveKeywords);
+    };
+
+    const step1Ready = Boolean(data.name.trim()) && (data.event_type !== 'message_keyword' || effectiveKeywords.length > 0);
+    const step2Ready =
+        data.action_type === 'send_dm' ||
+        (data.action_type === 'assign_role' && Boolean(data.role_id)) ||
+        (data.action_type === 'http_webhook' && Boolean(data.webhook_url.trim())) ||
+        ((data.action_type === 'send_embed' || data.action_type === 'send_message') &&
+            (Boolean(data.channel_id) || data.event_type === 'message_keyword'));
+
+    const allErrorMessages = Object.values(errors).filter(Boolean) as string[];
+
+    return (
+        <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-sm p-2 sm:p-4 overflow-y-auto"
+            onClick={onClose}
+        >
+            <div
+                className="w-full max-w-5xl rounded-2xl bg-white dark:bg-[#0f172a] border border-gray-200/80 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
+                onClick={(e) => e.stopPropagation()}
+            >
+                {/* ─── TOP HEADER ─── */}
+                <div className="px-5 py-4 border-b border-gray-100 dark:border-slate-800 bg-gradient-to-r from-[#435ebe]/8 via-transparent to-indigo-500/5 flex items-center justify-between gap-4 shrink-0">
+                    <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-[#435ebe] text-white flex items-center justify-center text-lg shadow-sm shrink-0">
+                            {editing ? '✏️' : '⚡'}
+                        </div>
+                        <div className="min-w-0">
+                            <h2 className="text-base sm:text-lg font-bold text-gray-900 dark:text-white truncate">
+                                {editing
+                                    ? `${tr('Edit Event Hook', 'Edit Event Hook')}: ${editing.name}`
+                                    : tr('Buat Otomatisasi Discord Baru', 'Create Discord Automation Hook')}
+                            </h2>
+                            <p className="text-xs text-gray-500 dark:text-slate-400">
+                                {tr(
+                                    'Atur dalam 3 langkah mudah — pilih pemicu, pilih aksi, lalu lihat preview langsung di sebelah kanan.',
+                                    'Set up in 3 simple steps — pick a trigger, choose an action, and preview live on the right.'
+                                )}
+                            </p>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors shrink-0"
+                        aria-label="Close"
+                    >
+                        ✕
+                    </button>
+                </div>
+
+                {/* ─── QUICK PRESETS BAR (Create Mode Only) ─── */}
+                {!editing && (
+                    <div className="px-5 py-2.5 bg-gray-50/80 dark:bg-slate-900/70 border-b border-gray-100 dark:border-slate-800 flex items-center gap-2 overflow-x-auto shrink-0">
+                        <span className="text-[11px] font-semibold text-gray-400 dark:text-slate-400 whitespace-nowrap">
+                            ✨ {tr('Template Cepat:', 'Quick Templates:')}
+                        </span>
+                        {[
+                            { id: 'welcome', icon: '👋', label: tr('Welcome Member', 'Welcome Member') },
+                            { id: 'keyword', icon: '💬', label: tr('Auto-Reply Chat', 'Keyword Auto-Reply') },
+                            { id: 'autorole', icon: '🏷️', label: tr('Auto-Role', 'Auto-Role') },
+                            { id: 'farewell', icon: '🚪', label: tr('Member Keluar', 'Farewell Log') },
+                            { id: 'webhook', icon: '🔗', label: tr('HTTP Webhook', 'HTTP Webhook') },
+                        ].map((p) => (
+                            <button
+                                key={p.id}
+                                type="button"
+                                onClick={() => onApplyPreset(p.id as any)}
+                                className="px-2.5 py-1 rounded-full bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 hover:border-[#435ebe] hover:text-[#435ebe] dark:hover:border-[#435ebe] text-[11px] font-semibold text-gray-700 dark:text-slate-200 whitespace-nowrap transition-all flex items-center gap-1 shadow-2xs"
+                            >
+                                <span>{p.icon}</span>
+                                <span>{p.label}</span>
+                            </button>
+                        ))}
+                    </div>
+                )}
+
+                {/* ─── STEPPER NAVIGATION ─── */}
+                <div className="px-5 py-3 border-b border-gray-100 dark:border-slate-800 bg-white dark:bg-[#0f172a] shrink-0">
+                    <div className="grid grid-cols-3 gap-2">
+                        {[
+                            {
+                                num: 1 as const,
+                                title: tr('1. Pemicu (Kapan)', '1. Trigger (When)'),
+                                sub: eventLabel,
+                                ready: step1Ready,
+                            },
+                            {
+                                num: 2 as const,
+                                title: tr('2. Aksi & Target', '2. Action & Target'),
+                                sub: actionLabel,
+                                ready: step2Ready,
+                            },
+                            {
+                                num: 3 as const,
+                                title: tr('3. Pesan & Tampilan', '3. Message & Style'),
+                                sub:
+                                    data.action_type === 'assign_role'
+                                        ? tr('Siap diaktifkan', 'Ready to enable')
+                                        : data.action_type === 'send_embed'
+                                        ? tr('Embed & warna', 'Embed & color')
+                                        : tr('Template teks', 'Text template'),
+                                ready: true,
+                            },
+                        ].map((s) => {
+                            const active = step === s.num;
+                            return (
+                                <button
+                                    key={s.num}
+                                    type="button"
+                                    onClick={() => setStep(s.num)}
+                                    className={`text-left px-3 py-2 rounded-xl border transition-all flex items-center gap-2.5 ${
+                                        active
+                                            ? 'bg-[#435ebe]/8 dark:bg-[#435ebe]/20 border-[#435ebe] shadow-2xs'
+                                            : 'bg-gray-50/60 dark:bg-slate-900/50 border-gray-200/70 dark:border-slate-800 hover:border-gray-300 dark:hover:border-slate-700'
+                                    }`}
+                                >
+                                    <span
+                                        className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center shrink-0 ${
+                                            active
+                                                ? 'bg-[#435ebe] text-white'
+                                                : s.ready
+                                                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                                                : 'bg-gray-200 dark:bg-slate-800 text-gray-500'
+                                        }`}
+                                    >
+                                        {!active && s.ready && s.num < step ? '✓' : s.num}
+                                    </span>
+                                    <div className="min-w-0">
+                                        <p
+                                            className={`text-xs font-bold truncate ${
+                                                active ? 'text-[#435ebe] dark:text-indigo-300' : 'text-gray-800 dark:text-slate-200'
+                                            }`}
+                                        >
+                                            {s.title}
+                                        </p>
+                                        <p className="text-[11px] text-gray-500 dark:text-slate-400 truncate hidden sm:block">{s.sub}</p>
+                                    </div>
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+
+                {/* ─── MAIN 2-COLUMN BODY ─── */}
+                <form onSubmit={handleFormSubmit} className="flex flex-col flex-1 min-h-0">
+                    <div className="flex-1 overflow-y-auto grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-gray-100 dark:divide-slate-800">
+                        {/* LEFT COLUMN: FORM CONTROLS */}
+                        <div className="lg:col-span-7 p-5 space-y-5">
+                            {allErrorMessages.length > 0 && (
+                                <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 text-xs text-red-700 dark:text-red-300 space-y-1">
+                                    <p className="font-bold">⚠️ {tr('Mohon periksa kembali isian berikut:', 'Please check the following fields:')}</p>
+                                    <ul className="list-disc list-inside space-y-0.5">
+                                        {allErrorMessages.map((msg, i) => (
+                                            <li key={i}>{msg}</li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            )}
+
+                            {/* ══════ STEP 1: TRIGGER & SERVER ══════ */}
+                            {step === 1 && (
+                                <div className="space-y-5">
+                                    {/* Name + Server */}
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                        <div>
+                                            <label className="block text-xs font-bold text-gray-700 dark:text-slate-200 mb-1.5">
+                                                {tr('Nama Otomatisasi *', 'Hook Name *')}
+                                            </label>
+                                            <input
+                                                type="text"
+                                                required
+                                                value={data.name}
+                                                onChange={(e) => setData('name', e.target.value)}
+                                                placeholder={tr('Contoh: Sambutan Member Baru', 'e.g. Welcome New Member')}
+                                                className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#435ebe]/30 focus:border-[#435ebe]"
+                                            />
+                                        </div>
+                                        <div>
+                                            <CustomSelect
+                                                label={tr('Berlaku di Server', 'Target Discord Server')}
+                                                options={serverOptions}
+                                                value={data.discord_guilds_id}
+                                                onChange={(val: string) => setData('discord_guilds_id', val)}
+                                                size="md"
+                                            />
+                                        </div>
+                                    </div>
+
+                                    {/* Visual Event Trigger Cards */}
+                                    <div>
+                                        <div className="flex items-center justify-between mb-2">
+                                            <label className="text-xs font-bold text-gray-700 dark:text-slate-200">
+                                                🎯 {tr('Pilih Kejadian Pemicu (Trigger) *', 'Choose Trigger Event *')}
+                                            </label>
+                                            <span className="text-[11px] text-gray-400">
+                                                {tr('Klik salah satu kartu', 'Click one card')}
+                                            </span>
+                                        </div>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                            {Object.entries(eventCatalog).map(([key, meta]) => {
+                                                const selected = data.event_type === key;
+                                                return (
+                                                    <button
+                                                        key={key}
+                                                        type="button"
+                                                        onClick={() => setData('event_type', key)}
+                                                        className={`p-3 rounded-xl border text-left transition-all flex items-start gap-2.5 ${
+                                                            selected
+                                                                ? 'bg-[#435ebe]/10 dark:bg-[#435ebe]/20 border-[#435ebe] ring-1 ring-[#435ebe]'
+                                                                : 'bg-white dark:bg-slate-900/60 border-gray-200 dark:border-slate-800 hover:border-[#435ebe]/50'
+                                                        }`}
+                                                    >
+                                                        <span className="text-lg leading-none mt-0.5 shrink-0">{meta.icon}</span>
+                                                        <div className="min-w-0 flex-1">
+                                                            <div className="flex items-center justify-between gap-1">
+                                                                <p className="text-xs font-bold text-gray-900 dark:text-white truncate">
+                                                                    {locale === 'en' ? meta.label_en : meta.label_id}
+                                                                </p>
+                                                                {selected && (
+                                                                    <span className="text-[10px] font-bold text-[#435ebe] dark:text-indigo-300 shrink-0">
+                                                                        ✓
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                            <p className="text-[11px] text-gray-500 dark:text-slate-400 line-clamp-2 mt-0.5 leading-snug">
+                                                                {locale === 'en' ? meta.desc_en : meta.desc_id}
+                                                            </p>
+                                                        </div>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+
+                                    {/* Interactive Keyword Pill Builder */}
+                                    {data.event_type === 'message_keyword' && (
+                                        <div className="p-4 rounded-xl bg-sky-50/70 dark:bg-sky-950/25 border border-sky-200/80 dark:border-sky-800/50 space-y-3">
+                                            <div>
+                                                <label className="block text-xs font-bold text-sky-900 dark:text-sky-200 mb-1">
+                                                    🔑 {tr('Kata Kunci Pemicu *', 'Trigger Keywords *')}
+                                                </label>
+                                                <p className="text-[11px] text-sky-700/80 dark:text-sky-300/80 mb-2">
+                                                    {tr(
+                                                        'Ketik kata lalu tekan Enter atau koma (,). Tidak sensitif huruf besar/kecil.',
+                                                        'Type a word and press Enter or comma (,). Case-insensitive.'
+                                                    )}
+                                                </p>
+
+                                                {/* Tag Container */}
+                                                <div className="min-h-[44px] p-2 rounded-xl border border-sky-200 dark:border-sky-800 bg-white dark:bg-slate-900 flex flex-wrap items-center gap-1.5 focus-within:ring-2 focus-within:ring-sky-400/40">
+                                                    {keywords.map((kw) => (
+                                                        <span
+                                                            key={kw}
+                                                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-sky-100 dark:bg-sky-900/50 text-sky-800 dark:text-sky-200 text-xs font-semibold"
+                                                        >
+                                                            {kw}
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => removeKeyword(kw)}
+                                                                className="text-sky-500 hover:text-red-500 font-bold leading-none ml-0.5"
+                                                            >
+                                                                ×
+                                                            </button>
+                                                        </span>
+                                                    ))}
+                                                    <input
+                                                        type="text"
+                                                        value={keywordDraft}
+                                                        onChange={(e) => {
+                                                            const val = e.target.value;
+                                                            if (val.includes(',')) {
+                                                                addKeywordsFromText(val);
+                                                            } else {
+                                                                setKeywordDraft(val);
+                                                            }
+                                                        }}
+                                                        onKeyDown={(e) => {
+                                                            if (e.key === 'Enter') {
+                                                                e.preventDefault();
+                                                                addKeywordsFromText(keywordDraft);
+                                                            } else if (e.key === 'Backspace' && keywordDraft === '' && keywords.length > 0) {
+                                                                removeKeyword(keywords[keywords.length - 1]);
+                                                            }
+                                                        }}
+                                                        onBlur={() => {
+                                                            if (keywordDraft.trim()) addKeywordsFromText(keywordDraft);
+                                                        }}
+                                                        placeholder={
+                                                            keywords.length === 0
+                                                                ? tr('Contoh: halo, help, daftar...', 'e.g. hi, help, join...')
+                                                                : tr('Tambah kata lain...', 'Add another word...')
+                                                        }
+                                                        className="flex-1 min-w-[120px] bg-transparent border-0 text-xs text-gray-900 dark:text-white focus:outline-none px-1 py-1"
+                                                    />
+                                                </div>
+                                            </div>
+
+                                            {/* Match Mode Segmented Control */}
+                                            <div>
+                                                <label className="block text-[11px] font-bold text-sky-900 dark:text-sky-200 mb-1.5">
+                                                    {tr('Cara Pencocokan Kata', 'Match Mode')}
+                                                </label>
+                                                <div className="grid grid-cols-3 gap-1.5">
+                                                    {[
+                                                        {
+                                                            id: 'contains',
+                                                            label: tr('Mengandung', 'Contains'),
+                                                            hint: tr('"hi butuh help" → ✅', '"hi need help" → ✅'),
+                                                        },
+                                                        {
+                                                            id: 'starts_with',
+                                                            label: tr('Diawali', 'Starts With'),
+                                                            hint: tr('"hi semua" → ✅', '"hi everyone" → ✅'),
+                                                        },
+                                                        {
+                                                            id: 'exact',
+                                                            label: tr('Sama Persis', 'Exact'),
+                                                            hint: tr('"hi" saja → ✅', '"hi" only → ✅'),
+                                                        },
+                                                    ].map((m) => {
+                                                        const active = data.filter_config.match_mode === m.id;
+                                                        return (
+                                                            <button
+                                                                key={m.id}
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    setData('filter_config', {
+                                                                        ...data.filter_config,
+                                                                        match_mode: m.id as any,
+                                                                    })
+                                                                }
+                                                                className={`px-2.5 py-2 rounded-lg border text-left transition-all ${
+                                                                    active
+                                                                        ? 'bg-sky-600 text-white border-sky-600 shadow-2xs'
+                                                                        : 'bg-white dark:bg-slate-900 border-sky-200 dark:border-sky-800/60 text-gray-700 dark:text-slate-300 hover:border-sky-400'
+                                                                }`}
+                                                            >
+                                                                <p className="text-[11px] font-bold">{m.label}</p>
+                                                                <p className={`text-[10px] ${active ? 'text-sky-100' : 'text-gray-400'}`}>
+                                                                    {m.hint}
+                                                                </p>
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
+                            {/* ══════ STEP 2: ACTION & TARGET ══════ */}
+                            {step === 2 && (
+                                <div className="space-y-5">
+                                    <div>
+                                        <div className="flex items-center justify-between mb-2">
+                                            <label className="text-xs font-bold text-gray-700 dark:text-slate-200">
+                                                ⚡ {tr('Pilih Aksi yang Dijalankan Bot *', 'Choose Bot Action *')}
+                                            </label>
+                                        </div>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                            {Object.entries(actionCatalog).map(([key, meta]) => {
+                                                const selected = data.action_type === key;
+                                                return (
+                                                    <button
+                                                        key={key}
+                                                        type="button"
+                                                        onClick={() => setData('action_type', key)}
+                                                        className={`p-3 rounded-xl border text-left transition-all flex items-start gap-2.5 ${
+                                                            selected
+                                                                ? 'bg-[#435ebe]/10 dark:bg-[#435ebe]/20 border-[#435ebe] ring-1 ring-[#435ebe]'
+                                                                : 'bg-white dark:bg-slate-900/60 border-gray-200 dark:border-slate-800 hover:border-[#435ebe]/50'
+                                                        }`}
+                                                    >
+                                                        <span className="text-lg leading-none mt-0.5 shrink-0">{meta.icon}</span>
+                                                        <div className="min-w-0 flex-1">
+                                                            <div className="flex items-center justify-between gap-1">
+                                                                <p className="text-xs font-bold text-gray-900 dark:text-white truncate">
+                                                                    {locale === 'en' ? meta.label_en : meta.label_id}
+                                                                </p>
+                                                                {selected && (
+                                                                    <span className="text-[10px] font-bold text-[#435ebe] dark:text-indigo-300 shrink-0">
+                                                                        ✓
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                            <p className="text-[11px] text-gray-500 dark:text-slate-400 line-clamp-2 mt-0.5 leading-snug">
+                                                                {locale === 'en' ? meta.desc_en : meta.desc_id}
+                                                            </p>
+                                                        </div>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+
+                                    {/* Target Channel (for send_embed / send_message) */}
+                                    {(data.action_type === 'send_embed' || data.action_type === 'send_message') && (
+                                        <div className="p-4 rounded-xl bg-gray-50 dark:bg-slate-900/70 border border-gray-200/80 dark:border-slate-800 space-y-3">
+                                            <div className="flex items-center justify-between">
+                                                <label className="text-xs font-bold text-gray-800 dark:text-slate-200">
+                                                    📢 {tr('Channel Tujuan di Discord', 'Target Discord Channel')}
+                                                </label>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setShowManualChannelId((v) => !v)}
+                                                    className="text-[11px] font-semibold text-[#435ebe] hover:underline"
+                                                >
+                                                    {showManualChannelId
+                                                        ? tr('Pilih dari daftar channel', 'Pick from channel list')
+                                                        : tr('Isi ID manual?', 'Enter ID manually?')}
+                                                </button>
+                                            </div>
+
+                                            {!showManualChannelId ? (
+                                                <CustomSelect
+                                                    options={channelOptions}
+                                                    value={data.channel_id}
+                                                    onChange={(val: string) => setData('channel_id', val)}
+                                                    placeholder={
+                                                        data.event_type === 'message_keyword'
+                                                            ? tr('Kosongkan = balas di channel asal chat member', 'Leave empty = reply in the same channel')
+                                                            : tr('Pilih channel teks...', 'Select a text channel...')
+                                                    }
+                                                    searchable
+                                                    clearable
+                                                />
+                                            ) : (
+                                                <input
+                                                    type="text"
+                                                    value={data.channel_id}
+                                                    onChange={(e) => setData('channel_id', e.target.value)}
+                                                    placeholder="123456789012345678"
+                                                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono text-gray-900 dark:text-white"
+                                                />
+                                            )}
+
+                                            <p className="text-[11px] text-gray-500 dark:text-slate-400">
+                                                {data.event_type === 'message_keyword'
+                                                    ? tr(
+                                                          '💡 Tips: Jika dikosongkan, bot akan membalas langsung di channel tempat member mengirim pesan.',
+                                                          '💡 Tip: Leave empty to reply directly in whichever channel the member typed.'
+                                                      )
+                                                    : tr(
+                                                          '💡 Pastikan bot memiliki izin "Send Messages" & "Embed Links" di channel ini.',
+                                                          '💡 Make sure the bot has "Send Messages" & "Embed Links" permission in this channel.'
+                                                      )}
+                                            </p>
+                                        </div>
+                                    )}
+
+                                    {/* Target Role (for assign_role) */}
+                                    {data.action_type === 'assign_role' && (
+                                        <div className="p-4 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-800/50 space-y-2.5">
+                                            <CustomSelect
+                                                label={`🏷️ ${tr('Role Discord yang Diberikan Otomatis *', 'Discord Role to Auto-Assign *')}`}
+                                                options={roleOptions}
+                                                value={data.role_id}
+                                                onChange={(val: string) => setData('role_id', val)}
+                                                placeholder={tr('Pilih role Discord...', 'Select a Discord role...')}
+                                                searchable
+                                            />
+                                            <p className="text-[11px] text-emerald-800 dark:text-emerald-300">
+                                                💡{' '}
+                                                {tr(
+                                                    'Di pengaturan Server Discord → Roles, pastikan posisi role Bot berada di atas role yang dipilih.',
+                                                    'In Discord Server Settings → Roles, ensure the Bot role is positioned above this role.'
+                                                )}
+                                            </p>
+                                        </div>
+                                    )}
+
+                                    {/* Direct Message Info (for send_dm) */}
+                                    {data.action_type === 'send_dm' && (
+                                        <div className="p-4 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/25 border border-indigo-200/80 dark:border-indigo-800/50 flex items-start gap-3">
+                                            <span className="text-xl">📩</span>
+                                            <div className="text-xs text-indigo-900 dark:text-indigo-200 space-y-1">
+                                                <p className="font-bold">
+                                                    {tr('Kirim Pesan Pribadi (Direct Message)', 'Send Direct Message (DM)')}
+                                                </p>
+                                                <p className="text-indigo-700/85 dark:text-indigo-300/85">
+                                                    {tr(
+                                                        'Tidak perlu memilih channel. Bot akan mengirim DM langsung ke member yang memicu event (selama pengaturan DM member terbuka).',
+                                                        'No channel needed. The bot will DM the triggering member directly (if their DMs are open).'
+                                                    )}
+                                                </p>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* Outgoing HTTP Webhook */}
+                                    {data.action_type === 'http_webhook' && (
+                                        <div className="p-4 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-800/50 space-y-3">
+                                            <div>
+                                                <label className="block text-xs font-bold text-gray-800 dark:text-slate-200 mb-1.5">
+                                                    🔗 {tr('URL Tujuan Webhook (POST JSON) *', 'Webhook Endpoint URL (POST JSON) *')}
+                                                </label>
+                                                <input
+                                                    type="url"
+                                                    required
+                                                    value={data.webhook_url}
+                                                    onChange={(e) => setData('webhook_url', e.target.value)}
+                                                    placeholder="https://n8n.domain.com/webhook/... atau https://discord.com/api/webhooks/..."
+                                                    className="w-full px-3.5 py-2.5 rounded-xl border border-amber-200 dark:border-amber-800/60 bg-white dark:bg-slate-900 text-xs font-mono text-gray-900 dark:text-white"
+                                                />
+                                            </div>
+
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowWebhookSecret((v) => !v)}
+                                                className="text-[11px] font-semibold text-amber-800 dark:text-amber-300 hover:underline flex items-center gap-1"
+                                            >
+                                                <span>{showWebhookSecret ? '▾' : '▸'}</span>
+                                                <span>
+                                                    🔐 {tr('Keamanan HMAC-SHA256 Secret (Opsional)', 'HMAC-SHA256 Signing Secret (Optional)')}
+                                                </span>
+                                            </button>
+
+                                            {showWebhookSecret && (
+                                                <div>
+                                                    <input
+                                                        type="password"
+                                                        value={data.webhook_secret}
+                                                        onChange={(e) => setData('webhook_secret', e.target.value)}
+                                                        placeholder={
+                                                            editing?.has_webhook_secret
+                                                                ? tr('Kosongkan jika tidak ingin mengganti secret', 'Leave blank to keep existing secret')
+                                                                : 'whsec_...'
+                                                        }
+                                                        className="w-full px-3.5 py-2 rounded-xl border border-amber-200 dark:border-amber-800/60 bg-white dark:bg-slate-900 text-xs text-gray-900 dark:text-white"
+                                                    />
+                                                    <p className="text-[10px] text-amber-800/80 dark:text-amber-300/80 mt-1">
+                                                        {tr(
+                                                            'Signature dikirim melalui header X-ARIES-Signature.',
+                                                            'Signature is sent in the X-ARIES-Signature header.'
+                                                        )}
+                                                    </p>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
+                            {/* ══════ STEP 3: MESSAGE & STYLING ══════ */}
+                            {step === 3 && (
+                                <div className="space-y-5">
+                                    {data.action_type === 'assign_role' ? (
+                                        <div className="p-5 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/50 text-center space-y-2">
+                                            <div className="text-3xl">🎉</div>
+                                            <p className="text-sm font-bold text-emerald-900 dark:text-emerald-200">
+                                                {tr('Tidak perlu setting pesan untuk Auto-Role!', 'No message needed for Auto-Role!')}
+                                            </p>
+                                            <p className="text-xs text-emerald-700 dark:text-emerald-300 max-w-md mx-auto">
+                                                {tr(
+                                                    'Otomatisasi ini langsung memberikan role secara diam-diam saat event terjadi. Kamu bisa langsung klik Simpan.',
+                                                    'This automation silently assigns the selected role when the event fires. You are ready to save!'
+                                                )}
+                                            </p>
+                                        </div>
+                                    ) : (
+                                        <>
+                                            {/* Embed Title & Color Swatches */}
+                                            {data.action_type === 'send_embed' && (
+                                                <div className="space-y-4">
+                                                    <div>
+                                                        <label className="block text-xs font-bold text-gray-700 dark:text-slate-200 mb-1.5">
+                                                            ✨ {tr('Judul Kartu Embed', 'Embed Card Title')}
+                                                        </label>
+                                                        <input
+                                                            type="text"
+                                                            value={data.embed_config.title}
+                                                            onChange={(e) =>
+                                                                setData('embed_config', { ...data.embed_config, title: e.target.value })
+                                                            }
+                                                            placeholder={tr('Contoh: 👋 Selamat Datang, {display_name}!', 'e.g. 👋 Welcome, {display_name}!')}
+                                                            className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#435ebe]/30 focus:border-[#435ebe]"
+                                                        />
+                                                    </div>
+
+                                                    {/* Color Swatches + Mention Toggle */}
+                                                    <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-gray-50 dark:bg-slate-900/70 border border-gray-200/80 dark:border-slate-800">
+                                                        <div>
+                                                            <p className="text-[11px] font-bold text-gray-700 dark:text-slate-200 mb-1.5">
+                                                                🎨 {tr('Warna Garis Embed', 'Embed Accent Color')}
+                                                            </p>
+                                                            <div className="flex items-center gap-1.5">
+                                                                {COLOR_SWATCHES.map((sw) => {
+                                                                    const active =
+                                                                        (data.embed_config.color || '').toLowerCase() === sw.hex.toLowerCase();
+                                                                    return (
+                                                                        <button
+                                                                            key={sw.hex}
+                                                                            type="button"
+                                                                            title={sw.name}
+                                                                            onClick={() =>
+                                                                                setData('embed_config', { ...data.embed_config, color: sw.hex })
+                                                                            }
+                                                                            className={`w-6 h-6 rounded-full transition-transform ${
+                                                                                active
+                                                                                    ? 'scale-115 ring-2 ring-offset-2 ring-[#435ebe] dark:ring-offset-slate-900'
+                                                                                    : 'hover:scale-110'
+                                                                            }`}
+                                                                            style={{ backgroundColor: sw.hex }}
+                                                                        />
+                                                                    );
+                                                                })}
+                                                                <label
+                                                                    title={tr('Warna kustom', 'Custom color')}
+                                                                    className="w-6 h-6 rounded-full border border-dashed border-gray-400 dark:border-slate-600 flex items-center justify-center text-[10px] cursor-pointer overflow-hidden relative"
+                                                                >
+                                                                    <span>+</span>
+                                                                    <input
+                                                                        type="color"
+                                                                        value={data.embed_config.color || '#435ebe'}
+                                                                        onChange={(e) =>
+                                                                            setData('embed_config', {
+                                                                                ...data.embed_config,
+                                                                                color: e.target.value,
+                                                                            })
+                                                                        }
+                                                                        className="absolute inset-0 opacity-0 cursor-pointer"
+                                                                    />
+                                                                </label>
+                                                            </div>
+                                                        </div>
+
+                                                        <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                                                            <span className="text-xs font-semibold text-gray-700 dark:text-slate-200">
+                                                                🔔 {tr('Tag {user} di atas embed', 'Ping {user} above embed')}
+                                                            </span>
+                                                            <button
+                                                                type="button"
+                                                                role="switch"
+                                                                aria-checked={data.embed_config.mention_user}
+                                                                onClick={() =>
+                                                                    setData('embed_config', {
+                                                                        ...data.embed_config,
+                                                                        mention_user: !data.embed_config.mention_user,
+                                                                    })
+                                                                }
+                                                                className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors ${
+                                                                    data.embed_config.mention_user
+                                                                        ? 'bg-[#435ebe]'
+                                                                        : 'bg-gray-300 dark:bg-slate-700'
+                                                                }`}
+                                                            >
+                                                                <span
+                                                                    className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform mt-0.5 ${
+                                                                        data.embed_config.mention_user ? 'translate-x-4.5' : 'translate-x-0.5'
+                                                                    }`}
+                                                                />
+                                                            </button>
+                                                        </label>
+                                                    </div>
+                                                </div>
+                                            )}
+
+                                            {/* Message Template + Friendly Variable Chips */}
+                                            <div className="space-y-2">
+                                                <div className="flex items-center justify-between">
+                                                    <label className="text-xs font-bold text-gray-700 dark:text-slate-200">
+                                                        💬{' '}
+                                                        {data.action_type === 'http_webhook'
+                                                            ? tr('Pesan Ringkasan Payload', 'Payload Summary Message')
+                                                            : tr('Isi Pesan', 'Message Content')}
+                                                    </label>
+                                                    <span className="text-[11px] text-gray-400">
+                                                        {tr('Mendukung **tebal** & `kode`', 'Supports **bold** & `code`')}
+                                                    </span>
+                                                </div>
+                                                <textarea
+                                                    ref={textareaRef}
+                                                    rows={4}
+                                                    value={data.message_template}
+                                                    onChange={(e) => setData('message_template', e.target.value)}
+                                                    placeholder={tr(
+                                                        'Halo {user}! Selamat datang di **{server}**! 🎉',
+                                                        'Hey {user}! Welcome to **{server}**! 🎉'
+                                                    )}
+                                                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#435ebe]/30 focus:border-[#435ebe] leading-relaxed"
+                                                />
+
+                                                {/* Clickable Smart Variable Chips */}
+                                                <div className="space-y-1.5">
+                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                        <span className="text-[11px] font-semibold text-gray-400">
+                                                            {tr('Sisipkan otomatis:', 'Insert dynamic tag:')}
+                                                        </span>
+                                                        {BASIC_VARS.map((v) => (
+                                                            <button
+                                                                key={v.token}
+                                                                type="button"
+                                                                onClick={() => insertVarAtCursor(v.token)}
+                                                                title={v.token}
+                                                                className="px-2 py-1 rounded-lg bg-[#435ebe]/8 hover:bg-[#435ebe] text-[#435ebe] hover:text-white dark:bg-[#435ebe]/20 dark:text-indigo-300 dark:hover:bg-[#435ebe] dark:hover:text-white text-[11px] font-semibold transition-colors"
+                                                            >
+                                                                + {locale === 'en' ? v.labelEn : v.labelId}
+                                                            </button>
+                                                        ))}
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setShowExtraVars((v) => !v)}
+                                                            className="px-2 py-1 rounded-lg text-[11px] font-semibold text-gray-500 hover:text-gray-800 dark:text-slate-400 dark:hover:text-white"
+                                                        >
+                                                            {showExtraVars ? tr('Sembunyikan', 'Less') : tr('Lainnya ▾', 'More ▾')}
+                                                        </button>
+                                                    </div>
+
+                                                    {showExtraVars && (
+                                                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                                                            {EXTRA_VARS.map((v) => (
+                                                                <button
+                                                                    key={v.token}
+                                                                    type="button"
+                                                                    onClick={() => insertVarAtCursor(v.token)}
+                                                                    title={v.token}
+                                                                    className="px-2 py-0.5 rounded-md bg-gray-100 dark:bg-slate-800 hover:bg-gray-200 dark:hover:bg-slate-700 text-[11px] font-mono text-gray-600 dark:text-slate-300"
+                                                                >
+                                                                    {v.token}
+                                                                </button>
+                                                            ))}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            {/* Collapsible Advanced Embed Options */}
+                                            {data.action_type === 'send_embed' && (
+                                                <div className="rounded-xl border border-gray-200/80 dark:border-slate-800 overflow-hidden">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setShowAdvancedEmbed((v) => !v)}
+                                                        className="w-full px-3.5 py-2.5 bg-gray-50/70 dark:bg-slate-900/70 flex items-center justify-between text-xs font-bold text-gray-700 dark:text-slate-300 hover:bg-gray-100/70 dark:hover:bg-slate-800/70 transition-colors"
+                                                    >
+                                                        <span>🖼️ {tr('Opsi Tambahan Embed (Thumbnail, Footer, Banner)', 'Extra Embed Options (Thumbnail, Footer, Banner)')}</span>
+                                                        <span className="text-gray-400">{showAdvancedEmbed ? '▴' : '▾'}</span>
+                                                    </button>
+
+                                                    {showAdvancedEmbed && (
+                                                        <div className="p-3.5 space-y-3 bg-white dark:bg-[#0f172a]">
+                                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                                <div>
+                                                                    <label className="block text-[11px] font-semibold text-gray-600 dark:text-slate-300 mb-1">
+                                                                        Thumbnail
+                                                                    </label>
+                                                                    <select
+                                                                        value={data.embed_config.thumbnail_mode}
+                                                                        onChange={(e) =>
+                                                                            setData('embed_config', {
+                                                                                ...data.embed_config,
+                                                                                thumbnail_mode: e.target.value as any,
+                                                                            })
+                                                                        }
+                                                                        className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-gray-900 dark:text-white"
+                                                                    >
+                                                                        <option value="user_avatar">👤 {tr('Avatar Member', 'Member Avatar')}</option>
+                                                                        <option value="server_icon">🏰 {tr('Ikon Server', 'Server Icon')}</option>
+                                                                        <option value="custom">🖼️ Custom URL</option>
+                                                                        <option value="none">{tr('Tanpa Thumbnail', 'None')}</option>
+                                                                    </select>
+                                                                </div>
+                                                                <div>
+                                                                    <label className="block text-[11px] font-semibold text-gray-600 dark:text-slate-300 mb-1">
+                                                                        Footer
+                                                                    </label>
+                                                                    <input
+                                                                        type="text"
+                                                                        value={data.embed_config.footer}
+                                                                        onChange={(e) =>
+                                                                            setData('embed_config', { ...data.embed_config, footer: e.target.value })
+                                                                        }
+                                                                        placeholder="{server} • Powered by {clan}"
+                                                                        className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-gray-900 dark:text-white"
+                                                                    />
+                                                                </div>
+                                                            </div>
+
+                                                            {data.embed_config.thumbnail_mode === 'custom' && (
+                                                                <div>
+                                                                    <label className="block text-[11px] font-semibold text-gray-600 dark:text-slate-300 mb-1">
+                                                                        {tr('Custom Thumbnail URL', 'Custom Thumbnail URL')}
+                                                                    </label>
+                                                                    <input
+                                                                        type="url"
+                                                                        value={data.embed_config.thumbnail_url}
+                                                                        onChange={(e) =>
+                                                                            setData('embed_config', {
+                                                                                ...data.embed_config,
+                                                                                thumbnail_url: e.target.value,
+                                                                            })
+                                                                        }
+                                                                        placeholder="https://..."
+                                                                        className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-gray-900 dark:text-white"
+                                                                    />
+                                                                </div>
+                                                            )}
+
+                                                            <div>
+                                                                <label className="block text-[11px] font-semibold text-gray-600 dark:text-slate-300 mb-1">
+                                                                    {tr('Banner Image URL (opsional)', 'Banner Image URL (optional)')}
+                                                                </label>
+                                                                <input
+                                                                    type="url"
+                                                                    value={data.embed_config.image_url}
+                                                                    onChange={(e) =>
+                                                                        setData('embed_config', { ...data.embed_config, image_url: e.target.value })
+                                                                    }
+                                                                    placeholder="https://..."
+                                                                    className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-gray-900 dark:text-white"
+                                                                />
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            )}
+                                        </>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+
+                        {/* RIGHT COLUMN: LIVE SUMMARY & REALISTIC PREVIEW */}
+                        <div className="lg:col-span-5 p-5 bg-gray-50/70 dark:bg-slate-950/50 space-y-4">
+                            {/* Natural-Language Rule Summary */}
+                            <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-gray-200/80 dark:border-slate-800 space-y-2.5 shadow-2xs">
+                                <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
+                                    🧭 {tr('Ringkasan Otomatisasi', 'Automation Summary')}
+                                </p>
+                                <div className="space-y-2 text-xs text-gray-700 dark:text-slate-300">
+                                    <div className="flex items-start gap-2">
+                                        <span className="px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300 text-[10px] font-bold uppercase shrink-0 mt-0.5">
+                                            {tr('KETIKA', 'WHEN')}
+                                        </span>
+                                        <div className="min-w-0">
+                                            <span className="font-bold text-gray-900 dark:text-white">
+                                                {eventMeta?.icon} {eventLabel}
+                                            </span>
+                                            <span className="text-gray-500 dark:text-slate-400">
+                                                {' '}
+                                                {tr('di', 'in')}{' '}
+                                                <strong className="text-gray-800 dark:text-slate-200">
+                                                    {selectedServer ? selectedServer.name : tr('Semua Server', 'All Servers')}
+                                                </strong>
+                                            </span>
+                                            {data.event_type === 'message_keyword' && effectiveKeywords.length > 0 && (
+                                                <div className="flex flex-wrap gap-1 mt-1">
+                                                    {effectiveKeywords.map((kw) => (
+                                                        <span
+                                                            key={kw}
+                                                            className="px-1.5 py-0.5 rounded bg-sky-50 dark:bg-sky-900/30 border border-sky-200 dark:border-sky-800 text-[10px] font-mono text-sky-700 dark:text-sky-300"
+                                                        >
+                                                            "{kw}"
+                                                        </span>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    <div className="flex items-start gap-2">
+                                        <span className="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/40 text-[#435ebe] dark:text-indigo-300 text-[10px] font-bold uppercase shrink-0 mt-0.5">
+                                            {tr('MAKA', 'THEN')}
+                                        </span>
+                                        <div className="min-w-0">
+                                            <span className="font-bold text-gray-900 dark:text-white">
+                                                {actionMeta?.icon} {actionLabel}
+                                            </span>
+                                            {(data.action_type === 'send_embed' || data.action_type === 'send_message') && (
+                                                <span className="text-gray-500 dark:text-slate-400">
+                                                    {' '}
+                                                    →{' '}
+                                                    <strong className="text-gray-800 dark:text-slate-200">
+                                                        {selectedChannel
+                                                            ? `#${selectedChannel.name}`
+                                                            : data.channel_id
+                                                            ? `#${data.channel_id}`
+                                                            : data.event_type === 'message_keyword'
+                                                            ? tr('Channel asal pesan', 'Originating channel')
+                                                            : tr('(Belum dipilih)', '(Not selected)')}
+                                                    </strong>
+                                                </span>
+                                            )}
+                                            {data.action_type === 'assign_role' && (
+                                                <span className="text-gray-500 dark:text-slate-400">
+                                                    {' '}
+                                                    →{' '}
+                                                    <strong className="text-gray-800 dark:text-slate-200">
+                                                        {selectedRole ? `@${selectedRole.name}` : tr('(Pilih role)', '(Select role)')}
+                                                    </strong>
+                                                </span>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Realistic Live Preview */}
+                            <div className="space-y-2">
+                                <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
+                                    👀 {tr('Live Preview Hasil', 'Live Result Preview')}
+                                </p>
+
+                                {/* Preview: Discord Embed / Message / DM */}
+                                {(data.action_type === 'send_embed' ||
+                                    data.action_type === 'send_message' ||
+                                    data.action_type === 'send_dm') && (
+                                    <div className="rounded-xl bg-[#313338] text-gray-100 p-4 space-y-3 shadow-inner border border-slate-800">
+                                        {/* Simulated trigger user message for keyword hooks */}
+                                        {data.event_type === 'message_keyword' && (
+                                            <div className="flex items-start gap-2.5 pb-2.5 border-b border-white/10 opacity-85">
+                                                <div className="w-7 h-7 rounded-full bg-emerald-500/80 flex items-center justify-center text-xs font-bold shrink-0">
+                                                    CD
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <div className="flex items-center gap-1.5">
+                                                        <span className="text-xs font-semibold text-white">Commander Demo</span>
+                                                        <span className="text-[10px] text-gray-400">Today</span>
+                                                    </div>
+                                                    <p className="text-xs text-gray-300">
+                                                        {effectiveKeywords[0]
+                                                            ? `Hi, ${effectiveKeywords[0]}!`
+                                                            : tr('Halo, ada yang bisa bantu?', 'Hi, can anyone help?')}
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {/* Bot Message */}
+                                        <div className="flex items-start gap-2.5">
+                                            <div className="w-8 h-8 rounded-full bg-[#435ebe] flex items-center justify-center text-sm font-bold text-white shrink-0">
+                                                🤖
+                                            </div>
+                                            <div className="min-w-0 flex-1 space-y-1.5">
+                                                <div className="flex items-center gap-1.5 flex-wrap">
+                                                    <span className="text-xs font-semibold text-white">ARIES Bot</span>
+                                                    <span className="px-1 py-0.2 rounded bg-[#5865F2] text-[9px] font-bold text-white uppercase">
+                                                        APP
+                                                    </span>
+                                                    {data.action_type === 'send_dm' && (
+                                                        <span className="px-1.5 py-0.2 rounded bg-white/10 text-[9px] text-gray-300">
+                                                            DM
+                                                        </span>
+                                                    )}
+                                                    <span className="text-[10px] text-gray-400">Today</span>
+                                                </div>
+
+                                                {data.action_type === 'send_embed' ? (
+                                                    <>
+                                                        {data.embed_config.mention_user && (
+                                                            <p className="text-xs">
+                                                                <span className="px-1 rounded bg-[#5865F2]/30 text-[#c9cdfb] font-medium">
+                                                                    @CommanderDemo
+                                                                </span>
+                                                            </p>
+                                                        )}
+                                                        <div
+                                                            className="rounded-md bg-[#2b2d31] p-3 border-l-4 space-y-2"
+                                                            style={{ borderLeftColor: data.embed_config.color || '#435ebe' }}
+                                                        >
+                                                            <div className="flex items-start justify-between gap-2.5">
+                                                                <div className="space-y-1 min-w-0 flex-1">
+                                                                    <p className="text-[13px] font-bold text-white break-words">
+                                                                        {renderPreviewText(data.embed_config.title || data.name || tr('Judul Embed', 'Embed Title'))}
+                                                                    </p>
+                                                                    <p className="text-xs text-gray-300 whitespace-pre-wrap leading-relaxed break-words">
+                                                                        {data.message_template
+                                                                            ? renderDiscordMarkdown(data.message_template)
+                                                                            : tr('Isi pesan embed akan tampil di sini...', 'Embed description will appear here...')}
+                                                                    </p>
+                                                                </div>
+                                                                {data.embed_config.thumbnail_mode !== 'none' && (
+                                                                    <div className="w-11 h-11 rounded-lg bg-[#5865F2]/80 flex items-center justify-center text-base shrink-0">
+                                                                        {data.embed_config.thumbnail_mode === 'server_icon' ? '🏰' : '👤'}
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                            {data.embed_config.image_url && (
+                                                                <img
+                                                                    src={data.embed_config.image_url}
+                                                                    alt="Banner"
+                                                                    className="w-full max-h-32 object-cover rounded"
+                                                                    onError={(e) => ((e.target as HTMLImageElement).style.display = 'none')}
+                                                                />
+                                                            )}
+                                                            {data.embed_config.footer && (
+                                                                <p className="text-[10px] text-gray-400 pt-0.5">
+                                                                    {renderPreviewText(data.embed_config.footer)}
+                                                                </p>
+                                                            )}
+                                                        </div>
+                                                    </>
+                                                ) : (
+                                                    <p className="text-xs text-gray-200 whitespace-pre-wrap leading-relaxed break-words">
+                                                        {data.message_template
+                                                            ? renderDiscordMarkdown(data.message_template)
+                                                            : tr('Isi pesan teks akan tampil di sini...', 'Plain text message will appear here...')}
+                                                    </p>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* Preview: Auto-Role */}
+                                {data.action_type === 'assign_role' && (
+                                    <div className="rounded-xl bg-[#2b2d31] text-gray-100 p-4 space-y-3 border border-slate-800">
+                                        <div className="flex items-center gap-3">
+                                            <div className="w-11 h-11 rounded-full bg-[#5865F2] flex items-center justify-center text-lg font-bold">
+                                                CD
+                                            </div>
+                                            <div>
+                                                <p className="text-sm font-bold text-white">Commander Demo</p>
+                                                <p className="text-[11px] text-gray-400">@commanderdemo</p>
+                                            </div>
+                                        </div>
+                                        <div className="pt-2 border-t border-white/10">
+                                            <p className="text-[10px] font-bold uppercase text-gray-400 mb-1.5">ROLES</p>
+                                            <div className="flex flex-wrap gap-1.5">
+                                                <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded bg-[#1e1f22] text-xs font-medium text-white border border-white/10">
+                                                    <span
+                                                        className="w-2.5 h-2.5 rounded-full"
+                                                        style={{ backgroundColor: selectedRole?.color || '#10b981' }}
+                                                    />
+                                                    {selectedRole ? selectedRole.name : tr('Pilih Role...', 'Select Role...')}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* Preview: HTTP Webhook JSON */}
+                                {data.action_type === 'http_webhook' && (
+                                    <div className="rounded-xl bg-[#0b1120] text-slate-200 p-3.5 border border-slate-800 font-mono text-[11px] overflow-x-auto">
+                                        <div className="flex items-center justify-between text-[10px] text-slate-400 pb-2 mb-2 border-b border-slate-800">
+                                            <span>POST {data.webhook_url || 'https://your-endpoint.com/webhook'}</span>
+                                            <span className="text-emerald-400">JSON</span>
+                                        </div>
+                                        <pre className="leading-relaxed whitespace-pre-wrap break-all text-sky-300">
+                                            {JSON.stringify(
+                                                {
+                                                    event: data.event_type,
+                                                    server: previewServerName,
+                                                    user: 'commanderdemo',
+                                                    message: renderPreviewText(data.message_template || 'Event triggered'),
+                                                },
+                                                null,
+                                                2
+                                            )}
+                                        </pre>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* ─── STICKY FOOTER ─── */}
+                    <div className="px-5 py-3.5 border-t border-gray-100 dark:border-slate-800 bg-white dark:bg-[#0f172a] flex flex-wrap items-center justify-between gap-3 shrink-0">
+                        {/* Enable Switch */}
+                        <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                            <button
+                                type="button"
+                                role="switch"
+                                aria-checked={data.is_enabled}
+                                onClick={() => setData('is_enabled', !data.is_enabled)}
+                                className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors ${
+                                    data.is_enabled ? 'bg-emerald-500' : 'bg-gray-300 dark:bg-slate-700'
+                                }`}
+                            >
+                                <span
+                                    className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform mt-0.5 ${
+                                        data.is_enabled ? 'translate-x-4.5' : 'translate-x-0.5'
+                                    }`}
+                                />
+                            </button>
+                            <span className="text-xs font-semibold text-gray-700 dark:text-slate-300">
+                                {data.is_enabled
+                                    ? tr('Aktif langsung (Real-time)', 'Active immediately (Real-time)')
+                                    : tr('Simpan sebagai Nonaktif (Draft)', 'Save as Paused (Draft)')}
+                            </span>
+                        </label>
+
+                        {/* Step & Save Controls */}
+                        <div className="flex items-center gap-2">
+                            {step > 1 ? (
+                                <button
+                                    type="button"
+                                    onClick={() => setStep((s) => (s > 1 ? ((s - 1) as 1 | 2 | 3) : 1))}
+                                    className="px-3.5 py-2 rounded-xl border border-gray-200 dark:border-slate-700 text-xs font-semibold text-gray-600 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-800 transition-colors"
+                                >
+                                    ← {tr('Sebelumnya', 'Back')}
+                                </button>
+                            ) : (
+                                <button
+                                    type="button"
+                                    onClick={onClose}
+                                    className="px-3.5 py-2 rounded-xl border border-gray-200 dark:border-slate-700 text-xs font-semibold text-gray-600 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-800 transition-colors"
+                                >
+                                    {tr('Batal', 'Cancel')}
+                                </button>
+                            )}
+
+                            {step < 3 ? (
+                                <button
+                                    type="button"
+                                    onClick={() => setStep((s) => (s < 3 ? ((s + 1) as 1 | 2 | 3) : 3))}
+                                    className="px-4 py-2 rounded-xl bg-[#435ebe] hover:bg-[#3a51a8] text-white text-xs font-semibold shadow-sm transition-colors"
+                                >
+                                    {tr('Lanjut', 'Next')} →
+                                </button>
+                            ) : null}
+
+                            <button
+                                type="submit"
+                                disabled={processing}
+                                className={`px-5 py-2 rounded-xl text-xs font-semibold shadow-sm transition-colors disabled:opacity-50 ${
+                                    step === 3
+                                        ? 'bg-[#435ebe] hover:bg-[#3a51a8] text-white'
+                                        : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                }`}
+                            >
+                                {processing
+                                    ? tr('Menyimpan...', 'Saving...')
+                                    : editing
+                                    ? tr('💾 Simpan Perubahan', '💾 Save Changes')
+                                    : tr('🚀 Simpan Hook', '🚀 Save Hook')}
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    );
+}
