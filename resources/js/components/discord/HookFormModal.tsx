@@ -207,6 +207,14 @@ export default function HookFormModal({
         [roles]
     );
 
+    const effectiveKeywords = useMemo(() => {
+        const draftItems = keywordDraft
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean);
+        return Array.from(new Set([...keywords, ...draftItems]));
+    }, [keywords, keywordDraft]);
+
     if (!open) return null;
 
     const addKeywordsFromText = (raw: string) => {
@@ -259,14 +267,6 @@ export default function HookFormModal({
     const actionMeta = actionCatalog[data.action_type];
     const eventLabel = eventMeta ? (locale === 'en' ? eventMeta.label_en : eventMeta.label_id) : data.event_type;
     const actionLabel = actionMeta ? (locale === 'en' ? actionMeta.label_en : actionMeta.label_id) : data.action_type;
-
-    const effectiveKeywords = useMemo(() => {
-        const draftItems = keywordDraft
-            .split(',')
-            .map((s) => s.trim())
-            .filter(Boolean);
-        return Array.from(new Set([...keywords, ...draftItems]));
-    }, [keywords, keywordDraft]);
 
     const renderPreviewText = (tpl: string) =>
         (tpl || '')
