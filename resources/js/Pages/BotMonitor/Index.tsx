@@ -197,6 +197,37 @@ export default function BotMonitorIndex({
     const [showOAuthGuide, setShowOAuthGuide] = useState<boolean>(false);
     const [copiedCallback, setCopiedCallback] = useState<boolean>(false);
     const [inspectingToken, setInspectingToken] = useState<boolean>(false);
+    const [liveUptimeSeconds, setLiveUptimeSeconds] = useState<number>(botStatus.uptime.seconds || 0);
+
+    // Real-time 1-second uptime ticker (drift-free using wall-clock delta)
+    useEffect(() => {
+        const baseSeconds = Math.max(0, botStatus.uptime.seconds || 0);
+        setLiveUptimeSeconds(baseSeconds);
+
+        if (!botStatus.daemonRunning) {
+            return;
+        }
+
+        const syncedAt = Date.now();
+        const timer = window.setInterval(() => {
+            const elapsed = Math.floor((Date.now() - syncedAt) / 1000);
+            setLiveUptimeSeconds(baseSeconds + elapsed);
+        }, 1000);
+
+        return () => window.clearInterval(timer);
+    }, [botStatus.uptime.seconds, botStatus.daemonRunning, botStatus.pid]);
+
+    const formatUptime = (totalSeconds: number) => {
+        if (!botStatus.daemonRunning) {
+            return botStatus.uptime.formatted || '0d 0h 0m 0s';
+        }
+        const secs = Math.max(0, Math.floor(totalSeconds));
+        const d = Math.floor(secs / 86400);
+        const h = Math.floor((secs % 86400) / 3600);
+        const m = Math.floor((secs % 3600) / 60);
+        const s = secs % 60;
+        return `${d}d ${h}h ${m}m ${s}s`;
+    };
 
     useEffect(() => {
         if (initialTab && validTabs.includes(initialTab as ActiveTab)) {
@@ -820,7 +851,7 @@ export default function BotMonitorIndex({
                                     </span>
                                 </div>
                                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                                    {tr('Uptime', 'Uptime')}: <strong>{botStatus.uptime.formatted}</strong> • {tr('Command Aktif', 'Active Commands')}:{' '}
+                                    {tr('Uptime', 'Uptime')}: <strong className="tabular-nums">{formatUptime(liveUptimeSeconds)}</strong> • {tr('Command Aktif', 'Active Commands')}:{' '}
                                     <strong>{botCommands.filter((c) => c.is_enabled).length}</strong> • OCR:{' '}
                                     <strong>{botStatus.ocrEngine}</strong>
                                 </p>
