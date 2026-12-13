@@ -197,7 +197,11 @@ Route::middleware('auth')->group(function () {
         Route::put('/channels/{channelId}', [DiscordManagementController::class, 'updateChannel']);
         Route::delete('/channels/{channelId}', [DiscordManagementController::class, 'destroyChannel']);
         Route::post('/channels/{channelId}/messages', [DiscordManagementController::class, 'sendMessage']);
+        Route::patch('/channels/{channelId}/messages/{messageId}', [DiscordManagementController::class, 'editMessage']);
         Route::delete('/channels/{channelId}/messages/{messageId}', [DiscordManagementController::class, 'deleteMessage']);
+        Route::post('/channels/{channelId}/messages/{messageId}/reactions', [DiscordManagementController::class, 'toggleReaction']);
+        Route::post('/channels/{channelId}/messages/{messageId}/pin', [DiscordManagementController::class, 'pinMessage']);
+        Route::delete('/channels/{channelId}/messages/{messageId}/pin', [DiscordManagementController::class, 'unpinMessage']);
         Route::post('/channels/{channelId}/purge', [DiscordManagementController::class, 'purgeMessages']);
     });
 

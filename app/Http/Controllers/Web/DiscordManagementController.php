@@ -162,6 +162,8 @@ class DiscordManagementController extends Controller
             $discord->forgetChannelMessagesCache($requestedChannelId);
         }
 
+        $beforeMessageId = trim((string) $request->query('before', ''));
+
         $resolveActiveChannelId = function () use ($requestedChannelId, $activeGuildId, $discord, $forceRefresh): ?string {
             if (is_string($requestedChannelId) && $requestedChannelId !== '') {
                 return $requestedChannelId;
@@ -171,9 +173,20 @@ class DiscordManagementController extends Controller
             return $firstMessageable['id'] ?? null;
         };
 
+        $botUserRaw = $discord->isConfigured() ? $discord->getBotUser() : null;
+        $botUser = is_array($botUserRaw) && !empty($botUserRaw['id'])
+            ? [
+                'id' => (string) $botUserRaw['id'],
+                'username' => (string) ($botUserRaw['username'] ?? 'Bot'),
+                'displayName' => (string) ($botUserRaw['global_name'] ?? $botUserRaw['username'] ?? 'Bot'),
+                'avatar' => DiscordRestService::avatarUrl($botUserRaw),
+            ]
+            : null;
+
         return Inertia::render('Channels/Index', [
             'guilds' => $guilds,
             'activeGuildId' => $activeGuildId,
+            'botUser' => $botUser,
             'channels' => Inertia::defer(
                 fn () => $activeGuildId ? $discord->getChannels($activeGuildId, $forceRefresh) : [],
                 'discord_channels'
@@ -184,6 +197,73 @@ class DiscordManagementController extends Controller
                 return $channelId ? $discord->getChannelMessages($channelId, 50, $forceRefresh) : [];
             }, 'discord_channels'),
             'discordError' => Inertia::defer(fn () => $discord->getLastError(), 'discord_channels'),
+            'olderMessages' => $beforeMessageId !== ''
+                ? function () use ($resolveActiveChannelId, $discord, $beforeMessageId) {
+                    $channelId = $resolveActiveChannelId();
+                    return $channelId ? $discord->getChannelMessages($channelId, 50, true, $beforeMessageId) : [];
+                }
+                : null,
+            'roles' => Inertia::defer(function () use ($activeGuildId, $discord, $forceRefresh) {
+                if (!$activeGuildId || !$discord->isConfigured()) {
+                    return [];
+                }
+                return collect($discord->getRoles($activeGuildId, $forceRefresh))
+                    ->map(fn ($r) => [
+                        'id' => (string) ($r['id'] ?? ''),
+                        'name' => (string) ($r['name'] ?? ''),
+                        'color' => (string) ($r['color'] ?? '#99AAB5'),
+                        'position' => (int) ($r['position'] ?? 0),
+                        'hoist' => (bool) ($r['hoist'] ?? false),
+                        'mentionable' => (bool) ($r['mentionable'] ?? false),
+                    ])
+                    ->values()
+                    ->toArray();
+            }, 'discord_channel_meta'),
+            'members' => Inertia::defer(function () use ($activeGuildId, $discord, $forceRefresh) {
+                if (!$activeGuildId || !$discord->isConfigured()) {
+                    return [];
+                }
+                $rolesById = collect($discord->getRoles($activeGuildId, $forceRefresh))->keyBy('id');
+                return collect($discord->getAllMembers($activeGuildId, 20, $forceRefresh))
+                    ->map(function ($m) use ($rolesById) {
+                        $roleObjs = collect($m['roles'] ?? [])
+                            ->map(fn ($mr) => $rolesById->get((string) ($mr['id'] ?? '')) ?? $mr)
+                            ->filter()
+                            ->sortByDesc(fn ($r) => (int) ($r['position'] ?? 0))
+                            ->values();
+
+                        $coloredRole = $roleObjs->first(fn ($r) => !empty($r['color']) && strtoupper((string) $r['color']) !== '#99AAB5');
+                        $hoistedRole = $roleObjs->first(fn ($r) => !empty($r['hoist']));
+
+                        return [
+                            'id' => (string) ($m['id'] ?? ''),
+                            'username' => (string) ($m['username'] ?? 'unknown'),
+                            'displayName' => (string) ($m['displayName'] ?? $m['username'] ?? 'Unknown'),
+                            'avatar' => (string) ($m['avatar'] ?? 'https://cdn.discordapp.com/embed/avatars/0.png'),
+                            'isBot' => (bool) ($m['isBot'] ?? false),
+                            'roles' => $roleObjs->map(fn ($r) => [
+                                'id' => (string) ($r['id'] ?? ''),
+                                'name' => (string) ($r['name'] ?? ''),
+                                'color' => (string) ($r['color'] ?? '#99AAB5'),
+                                'position' => (int) ($r['position'] ?? 0),
+                                'hoist' => (bool) ($r['hoist'] ?? false),
+                            ])->toArray(),
+                            'topRoleColor' => $coloredRole['color'] ?? null,
+                            'topRoleName' => $hoistedRole['name'] ?? null,
+                            'topRolePosition' => (int) ($hoistedRole['position'] ?? 0),
+                        ];
+                    })
+                    ->values()
+                    ->toArray();
+            }, 'discord_channel_meta'),
+            'customEmojis' => Inertia::defer(
+                fn () => ($activeGuildId && $discord->isConfigured()) ? $discord->getGuildEmojis($activeGuildId, $forceRefresh) : [],
+                'discord_channel_meta'
+            ),
+            'pinnedMessages' => Inertia::defer(function () use ($resolveActiveChannelId, $discord, $forceRefresh) {
+                $channelId = $resolveActiveChannelId();
+                return $channelId ? $discord->getPinnedMessages($channelId, $forceRefresh) : [];
+            }, 'discord_channel_meta'),
         ]);
     }
 
@@ -235,14 +315,33 @@ class DiscordManagementController extends Controller
         $validated = $request->validate([
             'content' => ['nullable', 'string', 'max:2000'],
             'embed' => ['nullable', 'array'],
+            'reply_to_message_id' => ['nullable', 'string', 'max:64'],
+            'reply_ping' => ['nullable', 'boolean'],
+            'files' => ['nullable', 'array', 'max:5'],
+            'files.*' => ['file', 'max:8192'],
         ]);
 
-        if (empty($validated['content']) && empty($validated['embed'])) {
-            return back()->with('error', 'Message content or embed is required.');
+        $files = $request->file('files', []);
+        if (!is_array($files)) {
+            $files = $files ? [$files] : [];
         }
 
-        $sent = $discord->sendChannelMessage($channelId, $validated);
-        return back()->with($sent ? 'success' : 'error', $sent ? 'Message sent to Discord.' : 'Failed to send message.');
+        if (empty($validated['content']) && empty($validated['embed']) && count($files) === 0) {
+            return back()->with('error', 'Message content, embed, or attachment is required.');
+        }
+
+        $sent = $discord->sendChannelMessage($channelId, $validated, $files);
+        return back()->with($sent ? 'success' : 'error', $sent ? 'Message sent to Discord.' : ($discord->getLastError() ?: 'Failed to send message.'));
+    }
+
+    public function editMessage(Request $request, string $channelId, string $messageId, DiscordRestService $discord)
+    {
+        $validated = $request->validate([
+            'content' => ['required', 'string', 'max:2000'],
+        ]);
+
+        $updated = $discord->editChannelMessage($channelId, $messageId, $validated);
+        return back()->with($updated ? 'success' : 'error', $updated ? 'Message updated.' : ($discord->getLastError() ?: 'Failed to edit message.'));
     }
 
     public function deleteMessage(string $channelId, string $messageId, DiscordRestService $discord)
@@ -251,9 +350,35 @@ class DiscordManagementController extends Controller
         return back()->with($ok ? 'success' : 'error', $ok ? 'Message deleted.' : 'Failed to delete message.');
     }
 
+    public function toggleReaction(Request $request, string $channelId, string $messageId, DiscordRestService $discord)
+    {
+        $validated = $request->validate([
+            'emoji' => ['required', 'string', 'max:128'],
+            'action' => ['required', 'in:add,remove'],
+        ]);
+
+        $ok = $validated['action'] === 'remove'
+            ? $discord->removeMessageReaction($channelId, $messageId, $validated['emoji'])
+            : $discord->addMessageReaction($channelId, $messageId, $validated['emoji']);
+
+        return back()->with($ok ? 'success' : 'error', $ok ? 'Reaction updated.' : ($discord->getLastError() ?: 'Failed to update reaction.'));
+    }
+
+    public function pinMessage(string $channelId, string $messageId, DiscordRestService $discord)
+    {
+        $ok = $discord->pinChannelMessage($channelId, $messageId);
+        return back()->with($ok ? 'success' : 'error', $ok ? 'Message pinned.' : ($discord->getLastError() ?: 'Failed to pin message.'));
+    }
+
+    public function unpinMessage(string $channelId, string $messageId, DiscordRestService $discord)
+    {
+        $ok = $discord->unpinChannelMessage($channelId, $messageId);
+        return back()->with($ok ? 'success' : 'error', $ok ? 'Message unpinned.' : ($discord->getLastError() ?: 'Failed to unpin message.'));
+    }
+
     public function purgeMessages(Request $request, string $channelId, DiscordRestService $discord)
     {
-        $count = (int) $request->input('count', 10);
+        $count = min(max((int) $request->input('count', 10), 1), 100);
         $deleted = $discord->purgeChannelMessages($channelId, $count);
         return back()->with('success', "Purged {$deleted} recent message(s).");
     }

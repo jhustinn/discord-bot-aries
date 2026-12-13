@@ -37,7 +37,7 @@ class DiscordRestService
         if (!$guildId) {
             return;
         }
-        foreach (['guild', 'roles', 'channels', 'all_members'] as $type) {
+        foreach (['guild', 'roles', 'channels', 'all_members', 'emojis'] as $type) {
             Cache::forget($this->guildCacheKey($type, $guildId));
         }
     }
@@ -45,9 +45,11 @@ class DiscordRestService
     public function forgetChannelMessagesCache(string $channelId): void
     {
         unset($this->requestMemo["messages:{$channelId}"]);
+        unset($this->requestMemo["pins:{$channelId}"]);
         foreach ([20, 30, 50, 100] as $limit) {
             Cache::forget("discord_msgs_{$this->botConfig->activeBotCacheSuffix()}_{$channelId}_{$limit}");
         }
+        Cache::forget("discord_pins_{$this->botConfig->activeBotCacheSuffix()}_{$channelId}");
     }
 
     public function getLastError(): ?string
@@ -771,24 +773,28 @@ class DiscordRestService
         return false;
     }
 
-    public function getChannelMessages(string $channelId, int $limit = 50, bool $forceRefresh = false): array
+    public function getChannelMessages(string $channelId, int $limit = 50, bool $forceRefresh = false, ?string $before = null): array
     {
         if (!$this->isConfigured()) {
             return [];
         }
 
         $limit = min(max($limit, 1), 100);
+        $hasBefore = $before !== null && $before !== '';
         $cacheKey = "discord_msgs_{$this->botConfig->activeBotCacheSuffix()}_{$channelId}_{$limit}";
-        if (!$forceRefresh && $this->shouldUsePersistentCache()) {
+        if (!$hasBefore && !$forceRefresh && $this->shouldUsePersistentCache()) {
             $cached = Cache::get($cacheKey);
             if (is_array($cached)) {
                 return $cached;
             }
         }
 
-        $res = $this->client()->get("/channels/{$channelId}/messages", [
-            'limit' => $limit,
-        ]);
+        $query = ['limit' => $limit];
+        if ($hasBefore) {
+            $query['before'] = $before;
+        }
+
+        $res = $this->client()->get("/channels/{$channelId}/messages", $query);
         if (!$res->successful()) {
             return [];
         }
@@ -796,52 +802,225 @@ class DiscordRestService
         $messages = collect($res->json())
             ->reverse()
             ->values()
-            ->map(function ($m) {
-                $author = $m['author'] ?? [];
-                return [
-                    'id' => (string) $m['id'],
-                    'content' => $m['content'] ?? '',
-                    'author' => [
-                        'id' => (string) ($author['id'] ?? ''),
-                        'username' => $author['username'] ?? 'unknown',
-                        'displayName' => $author['global_name'] ?? $author['username'] ?? 'Unknown',
-                        'avatar' => self::avatarUrl($author),
-                        'isBot' => (bool) ($author['bot'] ?? false),
-                    ],
-                    'timestamp' => $m['timestamp'] ?? now()->toIso8601String(),
-                    'attachments' => collect($m['attachments'] ?? [])->map(fn ($a) => [
-                        'id' => (string) ($a['id'] ?? ''),
-                        'name' => $a['filename'] ?? 'file',
-                        'url' => $a['url'] ?? '',
-                        'contentType' => $a['content_type'] ?? '',
-                        'size' => (int) ($a['size'] ?? 0),
-                    ])->toArray(),
-                    'embeds' => collect($m['embeds'] ?? [])->map(fn ($e) => [
-                        'title' => $e['title'] ?? null,
-                        'description' => $e['description'] ?? null,
-                        'color' => isset($e['color']) ? self::intToHexColor((int) $e['color']) : null,
-                        'fields' => $e['fields'] ?? [],
-                        'footer' => $e['footer']['text'] ?? null,
-                        'image' => $e['image']['url'] ?? null,
-                    ])->toArray(),
-                ];
-            })->toArray();
+            ->map(fn ($m) => $this->formatChannelMessage($m))
+            ->toArray();
 
-        if ($this->shouldUsePersistentCache()) {
+        if (!$hasBefore && $this->shouldUsePersistentCache()) {
             Cache::put($cacheKey, $messages, 10);
         }
 
         return $messages;
     }
 
-    public function sendChannelMessage(string $channelId, array $payload): ?array
+    public function getPinnedMessages(string $channelId, bool $forceRefresh = false): array
+    {
+        if (!$this->isConfigured() || $channelId === '') {
+            return [];
+        }
+
+        $memoKey = "pins:{$channelId}";
+        if (!$forceRefresh && array_key_exists($memoKey, $this->requestMemo)) {
+            return $this->requestMemo[$memoKey];
+        }
+
+        $cacheKey = "discord_pins_{$this->botConfig->activeBotCacheSuffix()}_{$channelId}";
+        if (!$forceRefresh && $this->shouldUsePersistentCache()) {
+            $cached = Cache::get($cacheKey);
+            if (is_array($cached)) {
+                return $this->requestMemo[$memoKey] = $cached;
+            }
+        }
+
+        try {
+            $res = $this->client()->get("/channels/{$channelId}/pins");
+            if (!$res->successful()) {
+                return [];
+            }
+
+            $pins = collect($res->json())
+                ->values()
+                ->map(fn ($m) => $this->formatChannelMessage($m))
+                ->toArray();
+
+            $this->requestMemo[$memoKey] = $pins;
+            if ($this->shouldUsePersistentCache()) {
+                Cache::put($cacheKey, $pins, 20);
+            }
+
+            return $pins;
+        } catch (\Throwable $e) {
+            Log::warning('Discord getPinnedMessages exception', ['channel_id' => $channelId, 'error' => $e->getMessage()]);
+            return [];
+        }
+    }
+
+    public function getGuildEmojis(?string $guildId = null, bool $forceRefresh = false): array
+    {
+        $guildId = $guildId ?: $this->getGuildId();
+        if (!$guildId || !$this->isConfigured()) {
+            return [];
+        }
+
+        $memoKey = "emojis:{$guildId}";
+        if (!$forceRefresh && array_key_exists($memoKey, $this->requestMemo)) {
+            return $this->requestMemo[$memoKey];
+        }
+
+        $cacheKey = $this->guildCacheKey('emojis', $guildId);
+        if (!$forceRefresh && $this->shouldUsePersistentCache()) {
+            $cached = Cache::get($cacheKey);
+            if (is_array($cached)) {
+                return $this->requestMemo[$memoKey] = $cached;
+            }
+        }
+
+        try {
+            $res = $this->client()->get("/guilds/{$guildId}/emojis");
+            if (!$res->successful()) {
+                return [];
+            }
+
+            $emojis = collect($res->json())
+                ->filter(fn ($e) => !empty($e['id']) && !empty($e['name']))
+                ->values()
+                ->map(function ($e) {
+                    $id = (string) $e['id'];
+                    $animated = (bool) ($e['animated'] ?? false);
+                    $ext = $animated ? 'gif' : 'webp';
+                    return [
+                        'id' => $id,
+                        'name' => (string) $e['name'],
+                        'animated' => $animated,
+                        'available' => (bool) ($e['available'] ?? true),
+                        'url' => "https://cdn.discordapp.com/emojis/{$id}.{$ext}?size=48",
+                    ];
+                })
+                ->toArray();
+
+            $this->requestMemo[$memoKey] = $emojis;
+            if ($this->shouldUsePersistentCache()) {
+                Cache::put($cacheKey, $emojis, 120);
+            }
+
+            return $emojis;
+        } catch (\Throwable $e) {
+            Log::warning('Discord getGuildEmojis exception', ['guild_id' => $guildId, 'error' => $e->getMessage()]);
+            return [];
+        }
+    }
+
+    private function formatChannelMessage(array $m): array
+    {
+        $author = $m['author'] ?? [];
+
+        $referencedMessage = null;
+        if (!empty($m['referenced_message']) && is_array($m['referenced_message'])) {
+            $rm = $m['referenced_message'];
+            $rmAuthor = $rm['author'] ?? [];
+            $referencedMessage = [
+                'id' => (string) ($rm['id'] ?? ''),
+                'author' => [
+                    'id' => (string) ($rmAuthor['id'] ?? ''),
+                    'username' => $rmAuthor['username'] ?? 'unknown',
+                    'displayName' => $rmAuthor['global_name'] ?? $rmAuthor['username'] ?? 'Unknown',
+                    'avatar' => self::avatarUrl($rmAuthor),
+                    'isBot' => (bool) ($rmAuthor['bot'] ?? false),
+                ],
+                'content' => (string) ($rm['content'] ?? ''),
+                'hasAttachments' => !empty($rm['attachments']) || !empty($rm['embeds']) || !empty($rm['sticker_items']),
+                'deleted' => false,
+            ];
+        } elseif (!empty($m['message_reference']['message_id'])) {
+            $referencedMessage = [
+                'id' => (string) $m['message_reference']['message_id'],
+                'author' => null,
+                'content' => '',
+                'hasAttachments' => false,
+                'deleted' => true,
+            ];
+        }
+
+        return [
+            'id' => (string) ($m['id'] ?? ''),
+            'channelId' => (string) ($m['channel_id'] ?? ''),
+            'type' => (int) ($m['type'] ?? 0),
+            'content' => (string) ($m['content'] ?? ''),
+            'author' => [
+                'id' => (string) ($author['id'] ?? ''),
+                'username' => $author['username'] ?? 'unknown',
+                'displayName' => $author['global_name'] ?? $author['username'] ?? 'Unknown',
+                'avatar' => self::avatarUrl($author),
+                'isBot' => (bool) ($author['bot'] ?? false),
+            ],
+            'timestamp' => $m['timestamp'] ?? now()->toIso8601String(),
+            'editedTimestamp' => $m['edited_timestamp'] ?? null,
+            'pinned' => (bool) ($m['pinned'] ?? false),
+            'referencedMessage' => $referencedMessage,
+            'mentions' => collect($m['mentions'] ?? [])->map(fn ($u) => [
+                'id' => (string) ($u['id'] ?? ''),
+                'username' => $u['username'] ?? 'unknown',
+                'displayName' => $u['global_name'] ?? $u['username'] ?? 'Unknown',
+                'avatar' => self::avatarUrl($u),
+            ])->values()->toArray(),
+            'mentionRoles' => array_values(array_map('strval', $m['mention_roles'] ?? [])),
+            'mentionEveryone' => (bool) ($m['mention_everyone'] ?? false),
+            'reactions' => collect($m['reactions'] ?? [])->map(fn ($r) => [
+                'emoji' => [
+                    'id' => isset($r['emoji']['id']) && $r['emoji']['id'] !== '' ? (string) $r['emoji']['id'] : null,
+                    'name' => (string) ($r['emoji']['name'] ?? ''),
+                    'animated' => (bool) ($r['emoji']['animated'] ?? false),
+                ],
+                'count' => (int) ($r['count'] ?? 1),
+                'me' => (bool) ($r['me'] ?? false),
+            ])->values()->toArray(),
+            'attachments' => collect($m['attachments'] ?? [])->map(fn ($a) => [
+                'id' => (string) ($a['id'] ?? ''),
+                'name' => $a['filename'] ?? 'file',
+                'url' => $a['url'] ?? '',
+                'contentType' => $a['content_type'] ?? '',
+                'size' => (int) ($a['size'] ?? 0),
+                'width' => isset($a['width']) ? (int) $a['width'] : null,
+                'height' => isset($a['height']) ? (int) $a['height'] : null,
+            ])->values()->toArray(),
+            'embeds' => collect($m['embeds'] ?? [])->map(fn ($e) => [
+                'title' => $e['title'] ?? null,
+                'url' => $e['url'] ?? null,
+                'description' => $e['description'] ?? null,
+                'color' => isset($e['color']) ? self::intToHexColor((int) $e['color']) : null,
+                'author' => !empty($e['author']) ? [
+                    'name' => $e['author']['name'] ?? '',
+                    'iconUrl' => $e['author']['icon_url'] ?? null,
+                    'url' => $e['author']['url'] ?? null,
+                ] : null,
+                'thumbnail' => $e['thumbnail']['url'] ?? null,
+                'image' => $e['image']['url'] ?? null,
+                'fields' => collect($e['fields'] ?? [])->map(fn ($f) => [
+                    'name' => (string) ($f['name'] ?? ''),
+                    'value' => (string) ($f['value'] ?? ''),
+                    'inline' => (bool) ($f['inline'] ?? false),
+                ])->values()->toArray(),
+                'footer' => !empty($e['footer']) ? [
+                    'text' => $e['footer']['text'] ?? '',
+                    'iconUrl' => $e['footer']['icon_url'] ?? null,
+                ] : null,
+                'timestamp' => $e['timestamp'] ?? null,
+            ])->values()->toArray(),
+            'stickers' => collect($m['sticker_items'] ?? [])->map(fn ($s) => [
+                'id' => (string) ($s['id'] ?? ''),
+                'name' => (string) ($s['name'] ?? ''),
+                'formatType' => (int) ($s['format_type'] ?? 1),
+            ])->values()->toArray(),
+        ];
+    }
+
+    public function sendChannelMessage(string $channelId, array $payload, array $files = []): ?array
     {
         if (!$this->isConfigured()) {
             return null;
         }
 
         $body = [];
-        if (!empty($payload['content'])) {
+        if (isset($payload['content']) && $payload['content'] !== '') {
             $body['content'] = (string) $payload['content'];
         }
         if (!empty($payload['embed']) && is_array($payload['embed'])) {
@@ -855,20 +1034,149 @@ class DiscordRestService
             if (!empty($e['thumbnail'])) $embedObj['thumbnail'] = is_array($e['thumbnail']) ? $e['thumbnail'] : ['url' => $e['thumbnail']];
             if (!empty($e['footer'])) $embedObj['footer'] = is_array($e['footer']) ? $e['footer'] : ['text' => $e['footer']];
             if (!empty($e['fields'])) $embedObj['fields'] = $e['fields'];
-            $embedObj['timestamp'] = now()->toIso8601String();
-            $body['embeds'] = [$embedObj];
+            if (!empty($embedObj)) {
+                $embedObj['timestamp'] = now()->toIso8601String();
+                $body['embeds'] = [$embedObj];
+            }
         }
         if (!empty($payload['embeds'])) {
             $body['embeds'] = $payload['embeds'];
         }
+        if (!empty($payload['reply_to_message_id'])) {
+            $body['message_reference'] = [
+                'message_id' => (string) $payload['reply_to_message_id'],
+                'fail_if_not_exists' => false,
+            ];
+            $body['allowed_mentions'] = [
+                'parse' => ['users', 'roles', 'everyone'],
+                'replied_user' => array_key_exists('reply_ping', $payload) ? (bool) $payload['reply_ping'] : true,
+            ];
+        }
 
-        $res = $this->client()->post("/channels/{$channelId}/messages", $body);
+        if (count($files) > 0) {
+            $req = $this->client()->attach(
+                'payload_json',
+                json_encode($body ?: new \stdClass(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                null,
+                ['Content-Type' => 'application/json']
+            );
+            foreach (array_values($files) as $idx => $file) {
+                $req = $req->attach(
+                    "files[{$idx}]",
+                    file_get_contents($file->getRealPath()),
+                    $file->getClientOriginalName()
+                );
+            }
+            $res = $req->post("/channels/{$channelId}/messages");
+        } else {
+            $res = $this->client()->post("/channels/{$channelId}/messages", $body);
+        }
+
         if (!$res->successful()) {
+            $msg = $res->json('message') ?? "HTTP {$res->status()}";
+            $this->setError("Gagal mengirim pesan ke Discord: {$msg}");
             Log::warning('Discord sendChannelMessage failed', ['status' => $res->status(), 'body' => $res->body()]);
             return null;
         }
         $this->forgetChannelMessagesCache($channelId);
         return $res->json();
+    }
+
+    public function editChannelMessage(string $channelId, string $messageId, array $payload): ?array
+    {
+        if (!$this->isConfigured()) {
+            return null;
+        }
+
+        $body = [];
+        if (array_key_exists('content', $payload)) {
+            $body['content'] = (string) ($payload['content'] ?? '');
+        }
+        if (!empty($payload['embeds'])) {
+            $body['embeds'] = $payload['embeds'];
+        }
+
+        $res = $this->client()->patch("/channels/{$channelId}/messages/{$messageId}", $body);
+        if (!$res->successful()) {
+            $msg = $res->json('message') ?? "HTTP {$res->status()}";
+            $this->setError("Gagal mengedit pesan Discord: {$msg}");
+            Log::warning('Discord editChannelMessage failed', ['status' => $res->status(), 'body' => $res->body()]);
+            return null;
+        }
+        $this->forgetChannelMessagesCache($channelId);
+        return $res->json();
+    }
+
+    public function addMessageReaction(string $channelId, string $messageId, string $emoji): bool
+    {
+        if (!$this->isConfigured()) {
+            return false;
+        }
+        $encoded = $this->encodeReactionEmoji($emoji);
+        $res = $this->client()->put("/channels/{$channelId}/messages/{$messageId}/reactions/{$encoded}/@me");
+        if (!$res->successful()) {
+            $msg = $res->json('message') ?? "HTTP {$res->status()}";
+            $this->setError("Gagal menambahkan reaction: {$msg}");
+            return false;
+        }
+        $this->forgetChannelMessagesCache($channelId);
+        return true;
+    }
+
+    public function removeMessageReaction(string $channelId, string $messageId, string $emoji): bool
+    {
+        if (!$this->isConfigured()) {
+            return false;
+        }
+        $encoded = $this->encodeReactionEmoji($emoji);
+        $res = $this->client()->delete("/channels/{$channelId}/messages/{$messageId}/reactions/{$encoded}/@me");
+        if (!$res->successful() && $res->status() !== 404) {
+            $msg = $res->json('message') ?? "HTTP {$res->status()}";
+            $this->setError("Gagal menghapus reaction: {$msg}");
+            return false;
+        }
+        $this->forgetChannelMessagesCache($channelId);
+        return true;
+    }
+
+    private function encodeReactionEmoji(string $emoji): string
+    {
+        $trimmed = trim($emoji);
+        if (str_contains($trimmed, ':')) {
+            [$name, $id] = explode(':', $trimmed, 2);
+            return rawurlencode($name) . ':' . rawurlencode($id);
+        }
+        return rawurlencode($trimmed);
+    }
+
+    public function pinChannelMessage(string $channelId, string $messageId): bool
+    {
+        if (!$this->isConfigured()) {
+            return false;
+        }
+        $res = $this->client()->put("/channels/{$channelId}/pins/{$messageId}");
+        if (!$res->successful()) {
+            $msg = $res->json('message') ?? "HTTP {$res->status()}";
+            $this->setError("Gagal menyematkan (pin) pesan: {$msg}");
+            return false;
+        }
+        $this->forgetChannelMessagesCache($channelId);
+        return true;
+    }
+
+    public function unpinChannelMessage(string $channelId, string $messageId): bool
+    {
+        if (!$this->isConfigured()) {
+            return false;
+        }
+        $res = $this->client()->delete("/channels/{$channelId}/pins/{$messageId}");
+        if (!$res->successful() && $res->status() !== 404) {
+            $msg = $res->json('message') ?? "HTTP {$res->status()}";
+            $this->setError("Gagal melepas pin pesan: {$msg}");
+            return false;
+        }
+        $this->forgetChannelMessagesCache($channelId);
+        return true;
     }
 
     public function sendDirectMessage(string $userId, array $payload): ?array
