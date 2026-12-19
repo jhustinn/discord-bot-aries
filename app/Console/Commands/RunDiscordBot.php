@@ -13,6 +13,7 @@ use App\Models\RbacRole;
 use App\Models\RbacUserRole;
 use App\Models\VerificationTicket;
 use App\Models\VerifiedPlayer;
+use App\Services\AuditLogger;
 use App\Services\BattleRecordService;
 use App\Services\DepartemenContext;
 use App\Services\Discord\BotConfigService;
@@ -816,12 +817,31 @@ class RunDiscordBot extends Command
             }
         }
 
+        $oldName = (string) $channel->name;
         $newName = str_replace('open-ticket-', 'closed-ticket-', $channel->name);
         $channel->name = $newName;
         if ($closedCat = $this->botConfig?->get('closed_category_id')) {
             $channel->parent_id = $closedCat;
         }
         $interaction->guild->channels->save($channel);
+
+        AuditLogger::record([
+            'action' => 'TICKET_CHANNEL_CLOSED',
+            'action_category' => 'TICKETS',
+            'user_id' => (string) ($interaction->member?->user?->id ?? 'discord'),
+            'username' => (string) ($interaction->member?->user?->username ?? 'Discord User'),
+            'target_id' => (string) $channel->id,
+            'target_type' => 'ticket_channel',
+            'target_name' => $newName,
+            'old_value' => $oldName,
+            'new_value' => $newName,
+            'details' => [
+                'guild_id' => (string) ($interaction->guild_id ?? ''),
+                'channel_id' => (string) $channel->id,
+            ],
+            'status' => 'success',
+            'source' => 'discord_bot',
+        ]);
 
         $embed = new Embed($discord);
         $embed->setTitle('Ticket Closed')
@@ -1187,6 +1207,24 @@ class RunDiscordBot extends Command
             if ($role->discord_role_id) {
                 $discordRest->assignMemberRole($targetId, $role->discord_role_id);
             }
+            AuditLogger::record([
+                'action' => 'BOT_RBAC_ASSIGNED',
+                'action_category' => 'ROLES',
+                'user_id' => (string) ($interaction->member?->user?->id ?? 'discord'),
+                'username' => (string) ($interaction->member?->user?->username ?? 'Discord Admin'),
+                'target_id' => $targetId,
+                'target_type' => 'role',
+                'target_name' => $role->role_name,
+                'new_value' => $role->role_name,
+                'details' => [
+                    'guild_id' => (string) ($interaction->guild_id ?? ''),
+                    'auth_roles_id' => $role->auth_roles_id,
+                    'discord_role_id' => $role->discord_role_id,
+                    'target_discord_user_id' => $targetId,
+                ],
+                'status' => 'success',
+                'source' => 'discord_bot',
+            ]);
             $interaction->respondWithMessage(
                 MessageBuilder::new()->setContent("✅ Assigned **{$role->role_name}** to <@{$targetId}> (synced to Discord)."),
                 true
@@ -1200,6 +1238,24 @@ class RunDiscordBot extends Command
             if ($role->discord_role_id) {
                 $discordRest->removeMemberRole($targetId, $role->discord_role_id);
             }
+            AuditLogger::record([
+                'action' => 'BOT_RBAC_REVOKED',
+                'action_category' => 'ROLES',
+                'user_id' => (string) ($interaction->member?->user?->id ?? 'discord'),
+                'username' => (string) ($interaction->member?->user?->username ?? 'Discord Admin'),
+                'target_id' => $targetId,
+                'target_type' => 'role',
+                'target_name' => $role->role_name,
+                'old_value' => $role->role_name,
+                'details' => [
+                    'guild_id' => (string) ($interaction->guild_id ?? ''),
+                    'auth_roles_id' => $role->auth_roles_id,
+                    'discord_role_id' => $role->discord_role_id,
+                    'target_discord_user_id' => $targetId,
+                ],
+                'status' => 'success',
+                'source' => 'discord_bot',
+            ]);
             $interaction->respondWithMessage(
                 MessageBuilder::new()->setContent("🗑️ Revoked **{$role->role_name}** from <@{$targetId}>."),
                 true
@@ -1256,8 +1312,26 @@ class RunDiscordBot extends Command
                 ],
             ]);
 
-            $guild->channels->save($channel)->done(function (Channel $created) use ($interaction, $discord, $userId) {
+            $guild->channels->save($channel)->done(function (Channel $created) use ($interaction, $discord, $user, $userId) {
                 $this->activeTickets[$userId] = (string) $created->id;
+
+                AuditLogger::record([
+                    'action' => 'TICKET_CHANNEL_OPENED',
+                    'action_category' => 'TICKETS',
+                    'user_id' => $userId,
+                    'username' => (string) ($user->username ?? $userId),
+                    'target_id' => (string) $created->id,
+                    'target_type' => 'ticket_channel',
+                    'target_name' => (string) $created->name,
+                    'new_value' => (string) $created->name,
+                    'details' => [
+                        'guild_id' => (string) ($interaction->guild_id ?? ''),
+                        'channel_id' => (string) $created->id,
+                        'channel_name' => (string) $created->name,
+                    ],
+                    'status' => 'success',
+                    'source' => 'discord_bot',
+                ]);
 
                 $embed = new Embed($discord);
                 $embed->setTitle('Verification Ticket Created')
@@ -1351,6 +1425,31 @@ class RunDiscordBot extends Command
             'player_name' => $data['playerName'] ?? null,
             'player_level' => $data['playerLevel'] ?? null,
             'ticket_status' => 'PENDING',
+        ]);
+
+        AuditLogger::record([
+            'action' => 'TICKET_SUBMITTED',
+            'action_category' => 'TICKETS',
+            'user_id' => $userId,
+            'username' => (string) ($user->username ?? $userId),
+            'target_id' => (string) $ticket->verification_tickets_id,
+            'target_type' => 'ticket',
+            'target_name' => $inGameName,
+            'new_value' => 'PENDING',
+            'details' => [
+                'ticket_id' => (string) $ticket->verification_tickets_id,
+                'discord_users_id' => $userId,
+                'channel_id' => (string) ($message->channel_id ?? ''),
+                'guild_id' => (string) ($message->guild_id ?? ''),
+                'player_id' => $data['playerId'] ?? null,
+                'player_name' => $data['playerName'] ?? null,
+                'player_level' => $data['playerLevel'] ?? null,
+                'ocr_confidence' => $data['confidence'] ?? 'low',
+                'image_url' => $publicPath,
+            ],
+            'status' => 'success',
+            'source' => 'discord_bot',
+            'global_departemen_id' => $ticket->global_departemen_id,
         ]);
 
         Notification::create([

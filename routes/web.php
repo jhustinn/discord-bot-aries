@@ -128,6 +128,8 @@ Route::middleware('auth')->group(function () {
 
     Route::middleware('rbac:menu,tickets')->group(function () {
         Route::get('/tickets', [TicketController::class, 'index'])->name('tickets.index');
+        Route::delete('/tickets/logs/clear', [TicketController::class, 'clearLogs'])->name('tickets.logs.clear');
+        Route::delete('/tickets/logs/{logId}', [TicketController::class, 'destroyLog'])->name('tickets.logs.destroy');
         Route::patch('/tickets/{ticketId}/status', [TicketController::class, 'updateStatus'])->name('tickets.status');
         Route::post('/tickets/{ticketId}/archive', [TicketController::class, 'archive'])->name('tickets.archive');
         Route::delete('/tickets/{ticketId}', [TicketController::class, 'destroy'])->name('tickets.destroy');

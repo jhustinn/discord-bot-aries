@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use App\Models\DiscordUser;
+use App\Services\AuditLogger;
 use App\Services\Discord\DiscordRestService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -93,6 +94,20 @@ class DiscordManagementController extends Controller
             'guild_id' => ['nullable', 'string'],
         ]);
         $ok = $discord->assignMemberRole($userId, $validated['role_id'], $validated['guild_id'] ?? null);
+        AuditLogger::record([
+            'action' => 'MEMBER_ROLE_ASSIGNED',
+            'action_category' => 'MODERATION',
+            'target_id' => $userId,
+            'target_type' => 'member',
+            'target_name' => $userId,
+            'new_value' => $validated['role_id'],
+            'details' => [
+                'guild_id' => $validated['guild_id'] ?? null,
+                'role_id' => $validated['role_id'],
+                'error' => $ok ? null : $discord->getLastError(),
+            ],
+            'status' => $ok ? 'success' : 'failed',
+        ]);
         return back()->with($ok ? 'success' : 'error', $ok ? 'Role assigned to member.' : 'Failed to assign Discord role.');
     }
 
@@ -100,6 +115,20 @@ class DiscordManagementController extends Controller
     {
         $guildId = $request->query('guild_id') ?: $request->input('guild_id');
         $ok = $discord->removeMemberRole($userId, $roleId, $guildId ?: null);
+        AuditLogger::record([
+            'action' => 'MEMBER_ROLE_REMOVED',
+            'action_category' => 'MODERATION',
+            'target_id' => $userId,
+            'target_type' => 'member',
+            'target_name' => $userId,
+            'old_value' => $roleId,
+            'details' => [
+                'guild_id' => $guildId ?: null,
+                'role_id' => $roleId,
+                'error' => $ok ? null : $discord->getLastError(),
+            ],
+            'status' => $ok ? 'success' : 'failed',
+        ]);
         return back()->with($ok ? 'success' : 'error', $ok ? 'Role removed from member.' : 'Failed to remove Discord role.');
     }
 
@@ -110,6 +139,20 @@ class DiscordManagementController extends Controller
             'guild_id' => ['nullable', 'string'],
         ]);
         $ok = $discord->setMemberNickname($userId, $validated['nickname'] ?? null, $validated['guild_id'] ?? null);
+        AuditLogger::record([
+            'action' => 'MEMBER_NICKNAME_UPDATED',
+            'action_category' => 'MODERATION',
+            'target_id' => $userId,
+            'target_type' => 'member',
+            'target_name' => $validated['nickname'] ?: $userId,
+            'new_value' => $validated['nickname'] ?? '(reset)',
+            'details' => [
+                'guild_id' => $validated['guild_id'] ?? null,
+                'nickname' => $validated['nickname'] ?? null,
+                'error' => $ok ? null : $discord->getLastError(),
+            ],
+            'status' => $ok ? 'success' : 'failed',
+        ]);
         return back()->with($ok ? 'success' : 'error', $ok ? 'Nickname updated.' : 'Failed to update nickname.');
     }
 
@@ -122,18 +165,63 @@ class DiscordManagementController extends Controller
         ]);
         $mins = (int) ($validated['duration_minutes'] ?? 0);
         $ok = $discord->timeoutMember($userId, $mins > 0 ? $mins : null, $validated['reason'] ?? null, $validated['guild_id'] ?? null);
+        AuditLogger::record([
+            'action' => $mins > 0 ? 'MEMBER_TIMED_OUT' : 'MEMBER_TIMEOUT_CLEARED',
+            'action_category' => 'MODERATION',
+            'target_id' => $userId,
+            'target_type' => 'member',
+            'target_name' => $userId,
+            'new_value' => $mins > 0 ? "{$mins} minutes" : 'Cleared',
+            'details' => [
+                'guild_id' => $validated['guild_id'] ?? null,
+                'duration_minutes' => $mins,
+                'reason' => $validated['reason'] ?? null,
+                'error' => $ok ? null : $discord->getLastError(),
+            ],
+            'status' => $ok ? 'success' : 'failed',
+        ]);
         return back()->with($ok ? 'success' : 'error', $ok ? ($mins > 0 ? "Member timed out for {$mins}m." : 'Member timeout cleared.') : 'Timeout action failed.');
     }
 
     public function kickMember(Request $request, string $userId, DiscordRestService $discord)
     {
-        $ok = $discord->kickMember($userId, $request->input('reason'), $request->input('guild_id') ?: null);
+        $reason = $request->input('reason');
+        $guildId = $request->input('guild_id') ?: null;
+        $ok = $discord->kickMember($userId, $reason, $guildId);
+        AuditLogger::record([
+            'action' => 'MEMBER_KICKED',
+            'action_category' => 'MODERATION',
+            'target_id' => $userId,
+            'target_type' => 'member',
+            'target_name' => $userId,
+            'details' => [
+                'guild_id' => $guildId,
+                'reason' => $reason,
+                'error' => $ok ? null : $discord->getLastError(),
+            ],
+            'status' => $ok ? 'success' : 'failed',
+        ]);
         return back()->with($ok ? 'success' : 'error', $ok ? 'Member kicked from server.' : 'Failed to kick member.');
     }
 
     public function banMember(Request $request, string $userId, DiscordRestService $discord)
     {
-        $ok = $discord->banMember($userId, $request->input('reason'), $request->input('guild_id') ?: null);
+        $reason = $request->input('reason');
+        $guildId = $request->input('guild_id') ?: null;
+        $ok = $discord->banMember($userId, $reason, $guildId);
+        AuditLogger::record([
+            'action' => 'MEMBER_BANNED',
+            'action_category' => 'MODERATION',
+            'target_id' => $userId,
+            'target_type' => 'member',
+            'target_name' => $userId,
+            'details' => [
+                'guild_id' => $guildId,
+                'reason' => $reason,
+                'error' => $ok ? null : $discord->getLastError(),
+            ],
+            'status' => $ok ? 'success' : 'failed',
+        ]);
         return back()->with($ok ? 'success' : 'error', $ok ? 'Member banned from server.' : 'Failed to ban member.');
     }
 
@@ -284,6 +372,17 @@ class DiscordManagementController extends Controller
             'topic' => $validated['topic'] ?? '',
         ], $validated['guild_id'] ?? null);
 
+        AuditLogger::record([
+            'action' => 'CHANNEL_CREATED',
+            'action_category' => 'DISCORD',
+            'target_id' => isset($created['id']) ? (string) $created['id'] : null,
+            'target_type' => 'channel',
+            'target_name' => '#' . $validated['name'],
+            'new_value' => $validated,
+            'details' => ['guild_id' => $validated['guild_id'] ?? null, 'error' => $created ? null : $discord->getLastError()],
+            'status' => $created ? 'success' : 'failed',
+        ]);
+
         return back()->with($created ? 'success' : 'error', $created ? "Channel #{$validated['name']} created." : 'Failed to create channel.');
     }
 
@@ -301,12 +400,32 @@ class DiscordManagementController extends Controller
             'rateLimitPerUser' => $validated['rate_limit_per_user'] ?? 0,
         ]);
 
+        AuditLogger::record([
+            'action' => 'CHANNEL_UPDATED',
+            'action_category' => 'DISCORD',
+            'target_id' => $channelId,
+            'target_type' => 'channel',
+            'target_name' => !empty($validated['name']) ? '#' . $validated['name'] : $channelId,
+            'new_value' => $validated,
+            'details' => ['channel_id' => $channelId, 'error' => $ok ? null : $discord->getLastError()],
+            'status' => $ok ? 'success' : 'failed',
+        ]);
+
         return back()->with($ok ? 'success' : 'error', $ok ? 'Channel updated.' : 'Failed to update channel.');
     }
 
     public function destroyChannel(string $channelId, DiscordRestService $discord)
     {
         $ok = $discord->deleteChannel($channelId);
+        AuditLogger::record([
+            'action' => 'CHANNEL_DELETED',
+            'action_category' => 'DISCORD',
+            'target_id' => $channelId,
+            'target_type' => 'channel',
+            'target_name' => $channelId,
+            'details' => ['channel_id' => $channelId],
+            'status' => $ok ? 'success' : 'failed',
+        ]);
         return redirect('/channels')->with($ok ? 'success' : 'error', $ok ? 'Channel deleted.' : 'Failed to delete channel.');
     }
 
@@ -331,6 +450,23 @@ class DiscordManagementController extends Controller
         }
 
         $sent = $discord->sendChannelMessage($channelId, $validated, $files);
+        AuditLogger::record([
+            'action' => 'MESSAGE_SENT',
+            'action_category' => 'DISCORD',
+            'target_id' => isset($sent['id']) ? (string) $sent['id'] : $channelId,
+            'target_type' => 'message',
+            'target_name' => "#{$channelId}",
+            'new_value' => $validated['content'] ?? ($validated['embed']['title'] ?? '[Attachment]'),
+            'details' => [
+                'channel_id' => $channelId,
+                'message_id' => $sent['id'] ?? null,
+                'reply_to_message_id' => $validated['reply_to_message_id'] ?? null,
+                'has_embed' => !empty($validated['embed']),
+                'file_count' => count($files),
+                'error' => $sent ? null : $discord->getLastError(),
+            ],
+            'status' => $sent ? 'success' : 'failed',
+        ]);
         return back()->with($sent ? 'success' : 'error', $sent ? 'Message sent to Discord.' : ($discord->getLastError() ?: 'Failed to send message.'));
     }
 
@@ -341,12 +477,31 @@ class DiscordManagementController extends Controller
         ]);
 
         $updated = $discord->editChannelMessage($channelId, $messageId, $validated);
+        AuditLogger::record([
+            'action' => 'MESSAGE_EDITED',
+            'action_category' => 'DISCORD',
+            'target_id' => $messageId,
+            'target_type' => 'message',
+            'target_name' => $messageId,
+            'new_value' => $validated['content'],
+            'details' => ['channel_id' => $channelId, 'message_id' => $messageId],
+            'status' => $updated ? 'success' : 'failed',
+        ]);
         return back()->with($updated ? 'success' : 'error', $updated ? 'Message updated.' : ($discord->getLastError() ?: 'Failed to edit message.'));
     }
 
     public function deleteMessage(string $channelId, string $messageId, DiscordRestService $discord)
     {
         $ok = $discord->deleteChannelMessage($channelId, $messageId);
+        AuditLogger::record([
+            'action' => 'MESSAGE_DELETED',
+            'action_category' => 'DISCORD',
+            'target_id' => $messageId,
+            'target_type' => 'message',
+            'target_name' => $messageId,
+            'details' => ['channel_id' => $channelId, 'message_id' => $messageId],
+            'status' => $ok ? 'success' : 'failed',
+        ]);
         return back()->with($ok ? 'success' : 'error', $ok ? 'Message deleted.' : 'Failed to delete message.');
     }
 
@@ -367,12 +522,30 @@ class DiscordManagementController extends Controller
     public function pinMessage(string $channelId, string $messageId, DiscordRestService $discord)
     {
         $ok = $discord->pinChannelMessage($channelId, $messageId);
+        AuditLogger::record([
+            'action' => 'MESSAGE_PINNED',
+            'action_category' => 'DISCORD',
+            'target_id' => $messageId,
+            'target_type' => 'message',
+            'target_name' => $messageId,
+            'details' => ['channel_id' => $channelId, 'message_id' => $messageId],
+            'status' => $ok ? 'success' : 'failed',
+        ]);
         return back()->with($ok ? 'success' : 'error', $ok ? 'Message pinned.' : ($discord->getLastError() ?: 'Failed to pin message.'));
     }
 
     public function unpinMessage(string $channelId, string $messageId, DiscordRestService $discord)
     {
         $ok = $discord->unpinChannelMessage($channelId, $messageId);
+        AuditLogger::record([
+            'action' => 'MESSAGE_UNPINNED',
+            'action_category' => 'DISCORD',
+            'target_id' => $messageId,
+            'target_type' => 'message',
+            'target_name' => $messageId,
+            'details' => ['channel_id' => $channelId, 'message_id' => $messageId],
+            'status' => $ok ? 'success' : 'failed',
+        ]);
         return back()->with($ok ? 'success' : 'error', $ok ? 'Message unpinned.' : ($discord->getLastError() ?: 'Failed to unpin message.'));
     }
 
@@ -380,6 +553,15 @@ class DiscordManagementController extends Controller
     {
         $count = min(max((int) $request->input('count', 10), 1), 100);
         $deleted = $discord->purgeChannelMessages($channelId, $count);
+        AuditLogger::record([
+            'action' => 'MESSAGES_PURGED',
+            'action_category' => 'DISCORD',
+            'target_id' => $channelId,
+            'target_type' => 'channel',
+            'target_name' => "#{$channelId}",
+            'details' => ['channel_id' => $channelId, 'requested_count' => $count, 'deleted_count' => $deleted],
+            'status' => 'success',
+        ]);
         return back()->with('success', "Purged {$deleted} recent message(s).");
     }
 

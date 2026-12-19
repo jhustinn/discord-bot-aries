@@ -2,9 +2,9 @@
 
 namespace App\Services;
 
-use App\Models\AuditLog;
 use App\Models\VerificationTicket;
 use App\Models\VerificationTicketTranscript;
+use App\Services\AuditLogger;
 use App\Services\Discord\BotConfigService;
 use App\Services\Discord\DiscordRestService;
 
@@ -73,19 +73,25 @@ class TranscriptService
             ]
         );
 
-        AuditLog::create([
+        AuditLogger::record([
             'action' => 'TICKET_ARCHIVED',
             'action_category' => 'TICKETS',
-            'user_id' => 'system',
-            'username' => $archivedBy ?? 'Laravel Bot / Admin',
+            'user_id' => $archivedBy ? null : 'system',
+            'username' => $archivedBy ?: 'Laravel Bot / Admin',
             'target_id' => $ticketId,
             'target_type' => 'ticket',
-            'target_name' => $ticket?->in_game_name ?? $ticketId,
+            'target_name' => $ticket?->player_name ?: $ticket?->in_game_name ?: $ticketId,
+            'old_value' => $ticket?->ticket_status ?: 'OPEN',
+            'new_value' => 'ARCHIVED',
             'details' => [
-                'ticketId' => $ticketId,
-                'messageCount' => count($messages),
+                'ticket_id' => $ticketId,
+                'channel_id' => $channelId,
+                'discord_users_id' => $ticket?->discord_users_id,
+                'message_count' => count($messages),
             ],
             'status' => 'success',
+            'source' => $archivedBy ? 'web_panel' : 'discord_bot',
+            'global_departemen_id' => $ticket?->global_departemen_id,
         ]);
     }
 
@@ -157,14 +163,15 @@ class TranscriptService
         return null;
     }
 
-    public function archiveTicket(VerificationTicket $ticket, bool $deleteChannel = false): array
+    public function archiveTicket(VerificationTicket $ticket, bool $deleteChannel = false, ?string $archivedBy = null): array
     {
         $channel = $this->findTicketChannel($ticket);
         $messages = [];
+        $oldStatus = $ticket->ticket_status;
 
         if ($channel) {
             $messages = $this->discord->getChannelMessages($channel['id'], 100);
-            $this->saveTicketTranscript($ticket->verification_tickets_id, $messages, $ticket, $channel['id'] ?? null);
+            $this->saveTicketTranscript($ticket->verification_tickets_id, $messages, $ticket, $channel['id'] ?? null, $archivedBy);
 
             if ($deleteChannel) {
                 $this->discord->deleteChannel($channel['id']);
@@ -176,6 +183,27 @@ class TranscriptService
                 }
                 $this->discord->updateChannel($channel['id'], $update);
             }
+        } else {
+            AuditLogger::record([
+                'action' => 'TICKET_ARCHIVED',
+                'action_category' => 'TICKETS',
+                'username' => $archivedBy ?: 'Laravel Bot / Admin',
+                'target_id' => $ticket->verification_tickets_id,
+                'target_type' => 'ticket',
+                'target_name' => $ticket->player_name ?: $ticket->in_game_name ?: $ticket->verification_tickets_id,
+                'old_value' => $oldStatus,
+                'new_value' => $deleteChannel ? 'ARCHIVED_DELETED' : 'ARCHIVED_LOCKED',
+                'details' => [
+                    'ticket_id' => $ticket->verification_tickets_id,
+                    'discord_users_id' => $ticket->discord_users_id,
+                    'channel_found' => false,
+                    'delete_channel' => $deleteChannel,
+                    'message_count' => 0,
+                ],
+                'status' => 'warning',
+                'source' => $archivedBy ? 'web_panel' : 'discord_bot',
+                'global_departemen_id' => $ticket->global_departemen_id,
+            ]);
         }
 
         if ($ticket->ticket_status === 'PENDING') {
