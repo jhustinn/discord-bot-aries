@@ -19,6 +19,7 @@ use App\Services\DepartemenContext;
 use App\Services\Discord\BotConfigService;
 use App\Services\Discord\DiscordHookDispatcher;
 use App\Services\Discord\DiscordRestService;
+use App\Services\Discord\DiscordServerLogger;
 use App\Services\MediaStorageService;
 use App\Services\OcrService;
 use Discord\Builders\Components\ActionRow;
@@ -75,6 +76,7 @@ class RunDiscordBot extends Command
             $discord = new Discord([
                 'token' => $token,
                 'intents' => Intents::getDefaultIntents() | Intents::MESSAGE_CONTENT | Intents::GUILD_MEMBERS,
+                'storeMessages' => true,
             ]);
 
             $discord->on('init', function (Discord $discord) use ($departemenContext, $discordRest) {
@@ -579,6 +581,13 @@ class RunDiscordBot extends Command
                     ], $dep->global_departemen_id, $guildId);
                 }
             });
+
+            // ─── Register Real-Time ALL Discord Server Events Logger ─────────
+            app(DiscordServerLogger::class)->register(
+                $discord,
+                $departemenContext,
+                fn (string $msg) => $this->line($msg)
+            );
 
             $discord->on('closed', function ($op, $reason) {
                 $this->warn("⚠ Discord Gateway closed (op/code: {$op}, reason: {$reason})");

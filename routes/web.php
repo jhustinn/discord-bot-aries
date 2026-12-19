@@ -128,6 +128,7 @@ Route::middleware('auth')->group(function () {
 
     Route::middleware('rbac:menu,tickets')->group(function () {
         Route::get('/tickets', [TicketController::class, 'index'])->name('tickets.index');
+        Route::post('/tickets/logs/sync-discord', [TicketController::class, 'syncDiscordLogs'])->name('tickets.logs.sync-discord');
         Route::delete('/tickets/logs/clear', [TicketController::class, 'clearLogs'])->name('tickets.logs.clear');
         Route::delete('/tickets/logs/{logId}', [TicketController::class, 'destroyLog'])->name('tickets.logs.destroy');
         Route::patch('/tickets/{ticketId}/status', [TicketController::class, 'updateStatus'])->name('tickets.status');

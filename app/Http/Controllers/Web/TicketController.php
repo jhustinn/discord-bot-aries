@@ -16,12 +16,13 @@ use App\Services\Discord\DiscordRestService;
 use App\Services\MediaStorageService;
 use App\Services\TranscriptService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 
 class TicketController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, DiscordRestService $discord, BotConfigService $botConfig)
     {
         $auditLogsRaw = Schema::hasTable('system.system_audit_logs')
             ? AuditLog::orderByDesc('created_at')->limit(500)->get()
@@ -75,6 +76,8 @@ class TicketController extends Controller
                 'new_value' => $l->new_value,
                 'status' => $l->status ?: 'success',
                 'source' => $source,
+                'guild_id' => isset($details['guild_id']) && $details['guild_id'] !== '' ? (string) $details['guild_id'] : null,
+                'guild_name' => isset($details['guild_name']) && $details['guild_name'] !== '' ? (string) $details['guild_name'] : null,
                 'ip_address' => $details['ip_address'] ?? null,
                 'created_at' => $l->created_at?->toIso8601String(),
             ];
@@ -108,12 +111,16 @@ class TicketController extends Controller
         $successCount = 0;
         $failedCount = 0;
         $warningCount = 0;
+        $discordServerCount = 0;
 
         foreach ($auditLogs as $log) {
             $cat = $log['action_category'] ?: 'SYSTEM';
             $categories[$cat] = ($categories[$cat] ?? 0) + 1;
             if (!empty($log['created_at']) && str_starts_with($log['created_at'], $todayStr)) {
                 $todayCount++;
+            }
+            if ($log['source'] === 'discord_server') {
+                $discordServerCount++;
             }
             match ($log['status']) {
                 'failed' => $failedCount++,
@@ -123,7 +130,30 @@ class TicketController extends Controller
         }
 
         $requestedTab = (string) $request->query('tab', 'tickets');
-        $initialTab = in_array($requestedTab, ['tickets', 'logs', 'hooks'], true) ? $requestedTab : 'tickets';
+        $initialTab = in_array($requestedTab, ['tickets', 'logs', 'discord_server', 'hooks'], true) ? $requestedTab : 'tickets';
+
+        $servers = $botConfig->activeServersForSelector($discord);
+        $requestedGuild = (string) $request->query('guild', '');
+        $activeGuildId = $botConfig->resolveSelectedGuildId($requestedGuild !== '' ? $requestedGuild : null, $discord);
+        $forceRefreshDiscord = $request->boolean('refresh_discord', false);
+
+        $discordLogsCache = null;
+        $discordLogsError = null;
+        $loadDiscordLogs = function () use (&$discordLogsCache, &$discordLogsError, $discord, $activeGuildId, $forceRefreshDiscord) {
+            if ($discordLogsCache !== null) {
+                return $discordLogsCache;
+            }
+            if (!$discord->isConfigured() || !$activeGuildId) {
+                $discordLogsCache = [];
+                $discordLogsError = !$discord->isConfigured()
+                    ? 'Discord Bot Token belum dikonfigurasi. Atur token di halaman Bot Monitor.'
+                    : 'Belum ada Server Discord aktif yang dipilih.';
+                return $discordLogsCache;
+            }
+            $discordLogsCache = $discord->getGuildAuditLogs($activeGuildId, 100, null, $forceRefreshDiscord);
+            $discordLogsError = $discord->getLastError();
+            return $discordLogsCache;
+        };
 
         return Inertia::render('Tickets/Index', [
             'tickets' => $tickets,
@@ -135,11 +165,130 @@ class TicketController extends Controller
                 'success_logs' => $successCount,
                 'failed_logs' => $failedCount,
                 'warning_logs' => $warningCount,
+                'discord_server_logs' => $discordServerCount,
                 'categories' => $categories,
             ],
+            'servers' => $servers,
+            'activeGuildId' => $activeGuildId,
+            'discordServerLogs' => Inertia::defer(fn () => $loadDiscordLogs(), 'discord_server_logs'),
+            'discordLogError' => Inertia::defer(function () use ($loadDiscordLogs, &$discordLogsError) {
+                $loadDiscordLogs();
+                return $discordLogsError;
+            }, 'discord_server_logs'),
             'initialTab' => $initialTab,
             'canManageLogs' => (bool) $request->user()?->isSuperAdmin(),
         ]);
+    }
+
+    public function syncDiscordLogs(
+        Request $request,
+        DiscordRestService $discord,
+        BotConfigService $botConfig,
+        DepartemenContext $depContext
+    ) {
+        $validated = $request->validate([
+            'guild_id' => ['nullable', 'string'],
+            'limit' => ['nullable', 'integer', 'min:10', 'max:100'],
+        ]);
+
+        $guildId = !empty($validated['guild_id'])
+            ? trim((string) $validated['guild_id'])
+            : $botConfig->resolveSelectedGuildId(null, $discord);
+
+        if (!$guildId) {
+            return back()->with('error', 'Server Discord belum dipilih atau belum dikonfigurasi.');
+        }
+
+        $limit = (int) ($validated['limit'] ?? 100);
+        $entries = $discord->getGuildAuditLogs($guildId, $limit, null, true);
+
+        if (empty($entries) && $discord->getLastError()) {
+            return back()->with('error', $discord->getLastError());
+        }
+
+        $depId = $depContext->currentId();
+        $entryIds = collect($entries)->pluck('id')->filter()->values()->all();
+        $existingIds = [];
+
+        if (!empty($entryIds)) {
+            $existingQuery = AuditLog::withoutGlobalScope('departemen')
+                ->whereNotNull(DB::raw("details->>'discord_audit_entry_id'"))
+                ->whereIn(DB::raw("details->>'discord_audit_entry_id'"), $entryIds);
+            if ($depId) {
+                $existingQuery->where('global_departemen_id', $depId);
+            }
+            $existingIds = $existingQuery
+                ->get(['details'])
+                ->map(fn ($row) => (string) ($row->details['discord_audit_entry_id'] ?? ''))
+                ->filter()
+                ->flip()
+                ->all();
+        }
+
+        $syncedCount = 0;
+        $skippedCount = 0;
+
+        foreach (array_reverse($entries) as $entry) {
+            $entryId = (string) ($entry['id'] ?? '');
+            if ($entryId === '' || isset($existingIds[$entryId])) {
+                $skippedCount++;
+                continue;
+            }
+
+            $executor = is_array($entry['executor'] ?? null) ? $entry['executor'] : [];
+
+            AuditLogger::record([
+                'source' => 'discord_server',
+                'action' => $entry['action'] ?? 'DISCORD_AUDIT',
+                'action_category' => $entry['action_category'] ?? 'DISCORD',
+                'user_id' => (string) ($executor['id'] ?? 'discord'),
+                'username' => (string) ($executor['displayName'] ?? $executor['username'] ?? 'Discord System'),
+                'target_id' => $entry['target_id'] ?? null,
+                'target_type' => $entry['target_type'] ?? 'discord',
+                'target_name' => $entry['target_name'] ?? null,
+                'old_value' => $entry['old_value'] ?? null,
+                'new_value' => $entry['new_value'] ?? null,
+                'status' => $entry['status'] ?? 'success',
+                'created_at' => $entry['created_at'] ?? null,
+                'global_departemen_id' => $depId,
+                'details' => [
+                    'discord_audit_entry_id' => $entryId,
+                    'action_type' => $entry['action_type'] ?? null,
+                    'label_id' => $entry['label_id'] ?? null,
+                    'label_en' => $entry['label_en'] ?? null,
+                    'guild_id' => $entry['guild_id'] ?? $guildId,
+                    'guild_name' => $entry['guild_name'] ?? null,
+                    'reason' => $entry['reason'] ?? null,
+                    'changes' => $entry['changes'] ?? [],
+                    'options' => $entry['options'] ?? [],
+                    'executor_username' => $executor['username'] ?? null,
+                    'executor_avatar' => $executor['avatar'] ?? null,
+                    'executor_is_bot' => (bool) ($executor['isBot'] ?? false),
+                    'synced_via' => 'discord_rest_audit_log',
+                ],
+            ]);
+
+            $existingIds[$entryId] = true;
+            $syncedCount++;
+        }
+
+        AuditLogger::record([
+            'action' => 'DISCORD_SERVER_LOGS_SYNCED',
+            'action_category' => 'DISCORD',
+            'target_id' => $guildId,
+            'target_type' => 'server',
+            'target_name' => $entries[0]['guild_name'] ?? $guildId,
+            'details' => [
+                'guild_id' => $guildId,
+                'fetched_count' => count($entries),
+                'synced_count' => $syncedCount,
+                'skipped_count' => $skippedCount,
+            ],
+            'status' => 'success',
+            'global_departemen_id' => $depId,
+        ]);
+
+        return back()->with('success', "Berhasil sinkronisasi {$syncedCount} entri Audit Log Discord ke database ({$skippedCount} sudah ada).");
     }
 
     public function updateStatus(Request $request, string $ticketId, DiscordRestService $discord, BotConfigService $botConfig)

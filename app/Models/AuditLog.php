@@ -29,6 +29,7 @@ class AuditLog extends Model
         'old_value',
         'new_value',
         'status',
+        'created_at',
     ];
 
     protected $casts = [

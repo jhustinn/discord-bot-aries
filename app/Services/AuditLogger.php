@@ -40,11 +40,11 @@ class AuditLogger
                 $enriched['http_method'] ??= $request->method();
                 $enriched['request_path'] ??= '/' . ltrim($request->path(), '/');
                 $enriched['user_agent'] ??= mb_substr((string) $request->userAgent(), 0, 250);
-            } elseif ($request && !isset($enriched['ip_address'])) {
+            } elseif ($request && $source !== 'discord_server' && !isset($enriched['ip_address'])) {
                 $enriched['ip_address'] = $request->ip();
             }
 
-            if ($authUser) {
+            if ($authUser && $source === 'web_panel') {
                 $enriched['actor_email'] ??= $authUser->email;
                 if (method_exists($authUser, 'roleLabel')) {
                     $enriched['actor_role'] ??= $authUser->roleLabel();
@@ -89,6 +89,10 @@ class AuditLogger
                 'new_value' => self::stringifyValue($payload['new_value'] ?? null),
                 'status' => $status,
             ];
+
+            if (!empty($payload['created_at'])) {
+                $attributes['created_at'] = $payload['created_at'];
+            }
 
             return AuditLog::withoutGlobalScope('departemen')->create($attributes);
         } catch (\Throwable) {

@@ -16,6 +16,8 @@ export interface AuditLogEntry {
     new_value: string | null;
     status: 'success' | 'warning' | 'failed' | string;
     source: string;
+    guild_id?: string | null;
+    guild_name?: string | null;
     ip_address: string | null;
     created_at: string | null;
 }
@@ -88,11 +90,15 @@ export default function AuditLogDetailModal({
             : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/35 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/50';
 
     const sourceBadge =
-        log.source === 'discord_bot'
+        log.source === 'discord_server'
+            ? { icon: '🏰', label: 'Discord Server', cls: 'bg-violet-100 text-violet-700 dark:bg-violet-900/35 dark:text-violet-300' }
+            : log.source === 'discord_bot'
             ? { icon: '🤖', label: 'Discord Bot', cls: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/35 dark:text-indigo-300' }
             : log.source === 'system'
             ? { icon: '⚙️', label: 'System', cls: 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300' }
             : { icon: '🌐', label: 'Web Panel', cls: 'bg-sky-100 text-sky-700 dark:bg-sky-900/35 dark:text-sky-300' };
+
+    const isDiscordServerLog = log.source === 'discord_server' || Boolean(log.details?.guild_id || log.guild_id);
 
     const rawJson = JSON.stringify(log, null, 2);
 
@@ -204,29 +210,62 @@ export default function AuditLogDetailModal({
                             )}
                         </div>
 
-                        {/* Network & Request Card */}
+                        {/* Network / Discord Server Context Card */}
                         <div className="p-3.5 rounded-xl bg-gray-50 dark:bg-slate-900 border border-gray-200/80 dark:border-slate-800 space-y-1">
-                            <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                                🌐 {tr('Jaringan & Permintaan', 'Network & Request')}
-                            </p>
-                            <p className="text-xs font-mono font-bold text-gray-900 dark:text-white">
-                                IP: {log.ip_address || '—'}
-                            </p>
-                            {(log.details?.http_method || log.details?.request_path) && (
-                                <p className="text-[11px] font-mono text-gray-600 dark:text-slate-300 break-all">
-                                    <span className="font-bold text-[#435ebe]">{String(log.details.http_method || '')}</span>{' '}
-                                    {String(log.details.request_path || '')}
-                                </p>
-                            )}
-                            {log.details?.http_status && (
-                                <p className="text-[11px] font-mono text-gray-500">
-                                    HTTP {String(log.details.http_status)}
-                                </p>
-                            )}
-                            {log.details?.user_agent && (
-                                <p className="text-[10px] text-gray-400 line-clamp-2 break-all" title={String(log.details.user_agent)}>
-                                    {String(log.details.user_agent)}
-                                </p>
+                            {isDiscordServerLog ? (
+                                <>
+                                    <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                                        🏰 {tr('Konteks Server Discord', 'Discord Server Context')}
+                                    </p>
+                                    <p className="text-xs font-bold text-gray-900 dark:text-white break-words">
+                                        {String(log.guild_name || log.details?.guild_name || 'Discord Server')}
+                                    </p>
+                                    {(log.guild_id || log.details?.guild_id) && (
+                                        <p className="text-[11px] font-mono text-gray-500 break-all">
+                                            Guild: {String(log.guild_id || log.details?.guild_id)}
+                                        </p>
+                                    )}
+                                    {log.details?.channel_name && (
+                                        <p className="text-[11px] font-mono text-violet-600 dark:text-violet-300">
+                                            #{String(log.details.channel_name)}
+                                        </p>
+                                    )}
+                                    {log.details?.reason && (
+                                        <p className="text-[11px] text-amber-700 dark:text-amber-300 break-words">
+                                            {tr('Alasan:', 'Reason:')} {String(log.details.reason)}
+                                        </p>
+                                    )}
+                                    {log.details?.discord_audit_entry_id && (
+                                        <p className="text-[10px] font-mono text-gray-400 break-all">
+                                            Entry: {String(log.details.discord_audit_entry_id)}
+                                        </p>
+                                    )}
+                                </>
+                            ) : (
+                                <>
+                                    <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                                        🌐 {tr('Jaringan & Permintaan', 'Network & Request')}
+                                    </p>
+                                    <p className="text-xs font-mono font-bold text-gray-900 dark:text-white">
+                                        IP: {log.ip_address || '—'}
+                                    </p>
+                                    {(log.details?.http_method || log.details?.request_path) && (
+                                        <p className="text-[11px] font-mono text-gray-600 dark:text-slate-300 break-all">
+                                            <span className="font-bold text-[#435ebe]">{String(log.details.http_method || '')}</span>{' '}
+                                            {String(log.details.request_path || '')}
+                                        </p>
+                                    )}
+                                    {log.details?.http_status && (
+                                        <p className="text-[11px] font-mono text-gray-500">
+                                            HTTP {String(log.details.http_status)}
+                                        </p>
+                                    )}
+                                    {log.details?.user_agent && (
+                                        <p className="text-[10px] text-gray-400 line-clamp-2 break-all" title={String(log.details.user_agent)}>
+                                            {String(log.details.user_agent)}
+                                        </p>
+                                    )}
+                                </>
                             )}
                         </div>
                     </div>

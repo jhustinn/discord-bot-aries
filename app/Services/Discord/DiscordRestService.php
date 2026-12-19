@@ -1685,4 +1685,215 @@ class DiscordRestService
             ],
         ];
     }
+
+    /**
+     * Fetch native Discord Server Audit Log entries (GET /guilds/{guildId}/audit-logs).
+     * Requires the bot role to have VIEW_AUDIT_LOG permission in the Discord server.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getGuildAuditLogs(
+        ?string $guildId = null,
+        int $limit = 100,
+        ?int $actionType = null,
+        bool $forceRefresh = false
+    ): array {
+        $this->setError(null);
+
+        if (!$this->isConfigured()) {
+            $this->setError('Discord Bot Token belum dikonfigurasi. Atur token di halaman Bot Monitor.');
+            return [];
+        }
+
+        $guildId = $guildId ? trim($guildId) : $this->getGuildId();
+        if (!$guildId || !BotConfigService::isValidSnowflake($guildId)) {
+            $this->setError('Server Discord belum dipilih atau Guild ID tidak valid.');
+            return [];
+        }
+
+        $limit = max(1, min(100, $limit));
+        $cacheKey = $this->guildCacheKey('audit_logs_' . $limit . '_' . ($actionType ?? 'all'), $guildId);
+
+        if (!$forceRefresh && $this->shouldUsePersistentCache()) {
+            $cached = Cache::get($cacheKey);
+            if (is_array($cached)) {
+                return $cached;
+            }
+        }
+
+        try {
+            $query = ['limit' => $limit];
+            if ($actionType !== null) {
+                $query['action_type'] = $actionType;
+            }
+
+            $res = $this->client()->get("/guilds/{$guildId}/audit-logs", $query);
+
+            if ($res->status() === 403) {
+                $this->setError('Bot tidak memiliki izin "View Audit Log" (VIEW_AUDIT_LOG) di server Discord ini. Aktifkan izin tersebut di Server Settings → Roles → Role Bot.');
+                return [];
+            }
+
+            if (!$res->successful()) {
+                $msg = $res->json('message') ?? "HTTP {$res->status()}";
+                $this->setError("Discord API gagal mengambil Audit Log Server (/guilds/{$guildId}/audit-logs): {$msg}");
+                Log::warning('Discord getGuildAuditLogs failed', [
+                    'guild_id' => $guildId,
+                    'status' => $res->status(),
+                    'body' => $res->body(),
+                ]);
+                return [];
+            }
+
+            $payload = $res->json();
+            if (!is_array($payload)) {
+                return [];
+            }
+
+            $usersMap = [];
+            foreach ($payload['users'] ?? [] as $u) {
+                if (!is_array($u) || empty($u['id'])) {
+                    continue;
+                }
+                $uid = (string) $u['id'];
+                $avatarHash = $u['avatar'] ?? null;
+                $avatarUrl = $avatarHash
+                    ? "https://cdn.discordapp.com/avatars/{$uid}/{$avatarHash}.png?size=64"
+                    : 'https://cdn.discordapp.com/embed/avatars/' . ((int) ((int) $uid % 5)) . '.png';
+                $usersMap[$uid] = [
+                    'id' => $uid,
+                    'username' => (string) ($u['username'] ?? $uid),
+                    'displayName' => (string) ($u['global_name'] ?? $u['username'] ?? $uid),
+                    'avatar' => $avatarUrl,
+                    'isBot' => (bool) ($u['bot'] ?? false),
+                ];
+            }
+
+            $webhooksMap = [];
+            foreach ($payload['webhooks'] ?? [] as $wh) {
+                if (is_array($wh) && !empty($wh['id'])) {
+                    $webhooksMap[(string) $wh['id']] = (string) ($wh['name'] ?? $wh['id']);
+                }
+            }
+
+            $threadsMap = [];
+            foreach ($payload['threads'] ?? [] as $th) {
+                if (is_array($th) && !empty($th['id'])) {
+                    $threadsMap[(string) $th['id']] = (string) ($th['name'] ?? $th['id']);
+                }
+            }
+
+            $eventsMap = [];
+            foreach ($payload['guild_scheduled_events'] ?? [] as $ev) {
+                if (is_array($ev) && !empty($ev['id'])) {
+                    $eventsMap[(string) $ev['id']] = (string) ($ev['name'] ?? $ev['id']);
+                }
+            }
+
+            $automodMap = [];
+            foreach ($payload['auto_moderation_rules'] ?? [] as $am) {
+                if (is_array($am) && !empty($am['id'])) {
+                    $automodMap[(string) $am['id']] = (string) ($am['name'] ?? $am['id']);
+                }
+            }
+
+            $guildName = \App\Models\DiscordGuild::withoutGlobalScope('departemen')
+                ->where('discord_guilds_id', $guildId)
+                ->value('name');
+            if (!$guildName) {
+                $guildName = $this->getGuild($guildId)['name'] ?? "Server {$guildId}";
+            }
+
+            $entries = [];
+            foreach ($payload['audit_log_entries'] ?? [] as $entry) {
+                if (!is_array($entry) || empty($entry['id'])) {
+                    continue;
+                }
+
+                $entryId = (string) $entry['id'];
+                $code = (int) ($entry['action_type'] ?? 0);
+                $meta = DiscordAuditActionMap::describe($code);
+                $executorId = isset($entry['user_id']) ? (string) $entry['user_id'] : '';
+                $executor = $usersMap[$executorId] ?? [
+                    'id' => $executorId !== '' ? $executorId : 'system',
+                    'username' => $executorId !== '' ? "User {$executorId}" : 'Discord System',
+                    'displayName' => $executorId !== '' ? "User {$executorId}" : 'Discord System',
+                    'avatar' => 'https://cdn.discordapp.com/embed/avatars/0.png',
+                    'isBot' => false,
+                ];
+
+                $targetId = isset($entry['target_id']) && $entry['target_id'] !== null && $entry['target_id'] !== ''
+                    ? (string) $entry['target_id']
+                    : null;
+
+                $rawChanges = is_array($entry['changes'] ?? null) ? $entry['changes'] : [];
+                $summary = DiscordAuditActionMap::summarizeChanges($rawChanges);
+
+                $targetName = null;
+                if ($targetId !== null) {
+                    if (isset($usersMap[$targetId])) {
+                        $targetName = $usersMap[$targetId]['displayName'] . ' (@' . $usersMap[$targetId]['username'] . ')';
+                    } elseif (isset($threadsMap[$targetId])) {
+                        $targetName = '#' . $threadsMap[$targetId];
+                    } elseif (isset($webhooksMap[$targetId])) {
+                        $targetName = $webhooksMap[$targetId];
+                    } elseif (isset($eventsMap[$targetId])) {
+                        $targetName = $eventsMap[$targetId];
+                    } elseif (isset($automodMap[$targetId])) {
+                        $targetName = $automodMap[$targetId];
+                    }
+                }
+                if ($targetName === null) {
+                    foreach ($summary['formatted_changes'] as $fc) {
+                        if ($fc['key'] === 'name') {
+                            $candidate = $fc['new_value'] ?? $fc['old_value'] ?? null;
+                            if (is_string($candidate) && $candidate !== '') {
+                                $targetName = $candidate;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if ($targetName === null && $targetId !== null) {
+                    $targetName = $targetId;
+                }
+
+                $entries[] = [
+                    'id' => $entryId,
+                    'guild_id' => $guildId,
+                    'guild_name' => (string) $guildName,
+                    'action_type' => $code,
+                    'action' => $meta['action'],
+                    'action_category' => $meta['category'],
+                    'label_id' => $meta['label_id'],
+                    'label_en' => $meta['label_en'],
+                    'status' => $meta['status'],
+                    'executor' => $executor,
+                    'target_id' => $targetId,
+                    'target_type' => $meta['target_type'],
+                    'target_name' => $targetName,
+                    'reason' => isset($entry['reason']) && $entry['reason'] !== '' ? (string) $entry['reason'] : null,
+                    'changes' => $summary['formatted_changes'],
+                    'options' => is_array($entry['options'] ?? null) ? $entry['options'] : [],
+                    'old_value' => $summary['old_value'] !== null
+                        ? json_encode($summary['old_value'], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+                        : null,
+                    'new_value' => $summary['new_value'] !== null
+                        ? json_encode($summary['new_value'], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+                        : null,
+                    'created_at' => DiscordAuditActionMap::snowflakeToIso8601($entryId),
+                ];
+            }
+
+            if ($this->shouldUsePersistentCache()) {
+                Cache::put($cacheKey, $entries, 15);
+            }
+
+            return $entries;
+        } catch (\Throwable $e) {
+            $this->setError('Gagal menghubungi Discord API untuk Audit Log: ' . $e->getMessage());
+            Log::warning('Discord getGuildAuditLogs exception', ['guild_id' => $guildId, 'error' => $e->getMessage()]);
+            return [];
+        }
+    }
 }
