@@ -240,6 +240,18 @@ export default function AuditLogDetailModal({
                                             Entry: {String(log.details.discord_audit_entry_id)}
                                         </p>
                                     )}
+                                    {log.details?.jump_url && (
+                                        <div className="pt-1">
+                                            <a
+                                                href={String(log.details.jump_url)}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#5865F2] hover:underline"
+                                            >
+                                                🔗 {tr('Buka di Discord ↗', 'Open in Discord ↗')}
+                                            </a>
+                                        </div>
+                                    )}
                                 </>
                             ) : (
                                 <>
@@ -331,6 +343,39 @@ export default function AuditLogDetailModal({
                                     </div>
                                 </div>
                             )}
+                        </div>
+                    )}
+
+                    {/* Attachments Strip */}
+                    {Array.isArray(log.details?.attachments) && log.details.attachments.length > 0 && (
+                        <div className="space-y-1.5">
+                            <p className="text-xs font-bold text-gray-800 dark:text-slate-200">
+                                📎 {tr('Lampiran File Discord', 'Discord Attachments')} ({log.details.attachments.length})
+                            </p>
+                            <div className="flex flex-wrap gap-2">
+                                {log.details.attachments.map((att: any, idx: number) => {
+                                    const url = String(att?.url || '');
+                                    const label = String(att?.filename || att?.name || `Attachment ${idx + 1}`);
+                                    return url ? (
+                                        <a
+                                            key={`${label}-${idx}`}
+                                            href={url}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="px-3 py-1.5 rounded-lg border border-sky-200 dark:border-sky-800/60 bg-sky-50/70 dark:bg-sky-950/30 text-xs font-semibold text-sky-700 dark:text-sky-300 hover:underline"
+                                        >
+                                            📎 {label} ↗
+                                        </a>
+                                    ) : (
+                                        <span
+                                            key={`${label}-${idx}`}
+                                            className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-slate-700 text-xs text-gray-500"
+                                        >
+                                            {label}
+                                        </span>
+                                    );
+                                })}
+                            </div>
                         </div>
                     )}
 

@@ -96,6 +96,7 @@ interface Props {
 
 const LOG_CATEGORIES = [
     'ALL',
+    'CHAT',
     'TICKETS',
     'MODERATION',
     'MEMBERS',
@@ -1182,16 +1183,24 @@ export default function TicketsIndex({
                                     )}
                                 </p>
                             </div>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setLogSource('discord_server');
-                                    setActiveTab('logs');
-                                }}
-                                className="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold whitespace-nowrap shrink-0"
-                            >
-                                🏰 {tr('Lihat Log Tersimpan', 'View Archived Logs')} ({computedStats.discord_server_logs ?? auditLogs.filter((l) => l.source === 'discord_server').length})
-                            </button>
+                            <div className="flex flex-wrap gap-2 shrink-0">
+                                <Link
+                                    href="/discord/logs"
+                                    className="px-3 py-1.5 rounded-lg bg-[#435ebe] hover:bg-[#3a51a8] text-white text-xs font-semibold whitespace-nowrap"
+                                >
+                                    ⚡ {tr('Buka Pusat Aktivitas Server ↗', 'Open Server Activity Center ↗')}
+                                </Link>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setLogSource('discord_server');
+                                        setActiveTab('logs');
+                                    }}
+                                    className="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold whitespace-nowrap"
+                                >
+                                    🏰 {tr('Lihat Log Tersimpan', 'View Archived Logs')} ({computedStats.discord_server_logs ?? auditLogs.filter((l) => l.source === 'discord_server').length})
+                                </button>
+                            </div>
                         </div>
 
                         {/* Top Controls Bar */}

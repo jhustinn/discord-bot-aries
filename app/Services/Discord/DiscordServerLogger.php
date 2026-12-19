@@ -141,8 +141,183 @@ class DiscordServerLogger
             return (string) ($member?->nick ?: ($u?->global_name ?? $u?->username ?? 'Unknown'));
         };
 
-        // ─── 1. MESSAGE EVENTS ───────────────────────────────────────────────
-        $discord->on(Event::MESSAGE_UPDATE, function ($message, Discord $discord, $oldMessage = null) use ($record, $guildNameOf, $channelNameOf, $memberDisplayOf) {
+        // ─── 1. MESSAGE & CHAT EVENTS ────────────────────────────────────────
+        $authorAvatarOf = static function ($author): ?string {
+            if (!$author || empty($author->id)) {
+                return null;
+            }
+            $avatar = $author->avatar ?? null;
+            if (is_string($avatar) && $avatar !== '') {
+                return str_starts_with($avatar, 'http')
+                    ? $avatar
+                    : "https://cdn.discordapp.com/avatars/{$author->id}/{$avatar}.png?size=64";
+            }
+            return 'https://cdn.discordapp.com/embed/avatars/' . ((int) ((int) $author->id % 5)) . '.png';
+        };
+
+        $discord->on(Event::MESSAGE_CREATE, function ($message, Discord $discord) use ($record, $guildNameOf, $channelNameOf, $memberDisplayOf, $authorAvatarOf) {
+            try {
+                $guildId = (string) ($message->guild_id ?? '');
+                if ($guildId === '') {
+                    return;
+                }
+                $author = $message->author ?? null;
+                if ($author && ($author->bot ?? false)) {
+                    return;
+                }
+
+                $content = trim((string) ($message->content ?? ''));
+                $attachments = [];
+                $attachmentNames = [];
+                if (isset($message->attachments) && is_iterable($message->attachments)) {
+                    foreach ($message->attachments as $att) {
+                        $fn = (string) ($att->filename ?? 'file');
+                        $attachmentNames[] = $fn;
+                        $attachments[] = [
+                            'filename' => $fn,
+                            'url' => (string) ($att->url ?? ''),
+                            'content_type' => (string) ($att->content_type ?? ''),
+                        ];
+                    }
+                }
+
+                $stickers = [];
+                if (isset($message->sticker_items) && is_iterable($message->sticker_items)) {
+                    foreach ($message->sticker_items as $st) {
+                        if (!empty($st->name)) {
+                            $stickers[] = (string) $st->name;
+                        }
+                    }
+                }
+
+                if ($content === '' && count($attachments) === 0 && count($stickers) === 0) {
+                    return;
+                }
+
+                $channelId = (string) ($message->channel_id ?? '');
+                $channelName = $channelNameOf($discord, $guildId, $channelId);
+                $messageId = (string) ($message->id ?? '');
+                $summaryText = $content !== ''
+                    ? $content
+                    : (count($attachmentNames) > 0
+                        ? '[Attachment: ' . implode(', ', $attachmentNames) . ']'
+                        : '[Sticker: ' . implode(', ', $stickers) . ']');
+
+                $record($guildId, [
+                    'action' => 'SERVER_MESSAGE_SENT',
+                    'action_category' => 'CHAT',
+                    'user_id' => (string) ($author?->id ?? 'unknown'),
+                    'username' => $memberDisplayOf($message->member ?? null, $author),
+                    'target_id' => $messageId,
+                    'target_type' => 'message',
+                    'target_name' => "#{$channelName}",
+                    'new_value' => $summaryText,
+                    'status' => 'success',
+                    'details' => [
+                        'guild_name' => $guildNameOf($discord, $guildId),
+                        'channel_id' => $channelId,
+                        'channel_name' => $channelName,
+                        'message_id' => $messageId,
+                        'discord_message_id' => $messageId,
+                        'author_username' => (string) ($author?->username ?? ''),
+                        'author_avatar' => $authorAvatarOf($author),
+                        'attachments' => $attachments,
+                        'stickers' => $stickers,
+                        'reply_to_message_id' => isset($message->message_reference->message_id) ? (string) $message->message_reference->message_id : null,
+                        'jump_url' => ($channelId !== '' && $messageId !== '') ? "https://discord.com/channels/{$guildId}/{$channelId}/{$messageId}" : null,
+                    ],
+                ]);
+            } catch (\Throwable) {
+            }
+        });
+
+        $discord->on(Event::MESSAGE_REACTION_ADD, function ($reaction, Discord $discord) use ($record, $guildNameOf, $channelNameOf, $memberDisplayOf, $authorAvatarOf) {
+            try {
+                $guildId = (string) ($reaction->guild_id ?? '');
+                if ($guildId === '') {
+                    return;
+                }
+                $user = $reaction->member?->user ?? ($reaction->user ?? null);
+                if ($user && ($user->bot ?? false)) {
+                    return;
+                }
+                $channelId = (string) ($reaction->channel_id ?? '');
+                $channelName = $channelNameOf($discord, $guildId, $channelId);
+                $messageId = (string) ($reaction->message_id ?? '');
+                $emojiName = (string) ($reaction->emoji?->name ?? 'emoji');
+                $emojiId = (string) ($reaction->emoji?->id ?? '');
+                $emojiLabel = $emojiId !== '' ? ":{$emojiName}:" : $emojiName;
+
+                $record($guildId, [
+                    'action' => 'SERVER_REACTION_ADDED',
+                    'action_category' => 'CHAT',
+                    'user_id' => (string) ($reaction->user_id ?? $user?->id ?? 'unknown'),
+                    'username' => $memberDisplayOf($reaction->member ?? null, $user),
+                    'target_id' => $messageId,
+                    'target_type' => 'message',
+                    'target_name' => "#{$channelName}",
+                    'new_value' => $emojiLabel,
+                    'status' => 'success',
+                    'details' => [
+                        'guild_name' => $guildNameOf($discord, $guildId),
+                        'channel_id' => $channelId,
+                        'channel_name' => $channelName,
+                        'message_id' => $messageId,
+                        'emoji' => $emojiName,
+                        'emoji_id' => $emojiId !== '' ? $emojiId : null,
+                        'author_username' => (string) ($user?->username ?? ''),
+                        'author_avatar' => $authorAvatarOf($user),
+                        'jump_url' => ($channelId !== '' && $messageId !== '') ? "https://discord.com/channels/{$guildId}/{$channelId}/{$messageId}" : null,
+                    ],
+                ]);
+            } catch (\Throwable) {
+            }
+        });
+
+        $discord->on(Event::MESSAGE_REACTION_REMOVE, function ($reaction, Discord $discord) use ($record, $guildNameOf, $channelNameOf, $memberDisplayOf, $authorAvatarOf) {
+            try {
+                $guildId = (string) ($reaction->guild_id ?? '');
+                if ($guildId === '') {
+                    return;
+                }
+                $user = $reaction->member?->user ?? ($reaction->user ?? null);
+                if ($user && ($user->bot ?? false)) {
+                    return;
+                }
+                $channelId = (string) ($reaction->channel_id ?? '');
+                $channelName = $channelNameOf($discord, $guildId, $channelId);
+                $messageId = (string) ($reaction->message_id ?? '');
+                $emojiName = (string) ($reaction->emoji?->name ?? 'emoji');
+                $emojiId = (string) ($reaction->emoji?->id ?? '');
+                $emojiLabel = $emojiId !== '' ? ":{$emojiName}:" : $emojiName;
+
+                $record($guildId, [
+                    'action' => 'SERVER_REACTION_REMOVED',
+                    'action_category' => 'CHAT',
+                    'user_id' => (string) ($reaction->user_id ?? $user?->id ?? 'unknown'),
+                    'username' => $memberDisplayOf($reaction->member ?? null, $user),
+                    'target_id' => $messageId,
+                    'target_type' => 'message',
+                    'target_name' => "#{$channelName}",
+                    'old_value' => $emojiLabel,
+                    'status' => 'success',
+                    'details' => [
+                        'guild_name' => $guildNameOf($discord, $guildId),
+                        'channel_id' => $channelId,
+                        'channel_name' => $channelName,
+                        'message_id' => $messageId,
+                        'emoji' => $emojiName,
+                        'emoji_id' => $emojiId !== '' ? $emojiId : null,
+                        'author_username' => (string) ($user?->username ?? ''),
+                        'author_avatar' => $authorAvatarOf($user),
+                        'jump_url' => ($channelId !== '' && $messageId !== '') ? "https://discord.com/channels/{$guildId}/{$channelId}/{$messageId}" : null,
+                    ],
+                ]);
+            } catch (\Throwable) {
+            }
+        });
+
+        $discord->on(Event::MESSAGE_UPDATE, function ($message, Discord $discord, $oldMessage = null) use ($record, $guildNameOf, $channelNameOf, $memberDisplayOf, $authorAvatarOf) {
             try {
                 $guildId = (string) ($message->guild_id ?? ($oldMessage->guild_id ?? ''));
                 if ($guildId === '') {
@@ -164,7 +339,7 @@ class DiscordServerLogger
 
                 $record($guildId, [
                     'action' => 'SERVER_MESSAGE_EDITED',
-                    'action_category' => 'DISCORD',
+                    'action_category' => 'CHAT',
                     'user_id' => (string) ($author?->id ?? 'unknown'),
                     'username' => $memberDisplayOf($message->member ?? null, $author),
                     'target_id' => $messageId,
@@ -178,13 +353,16 @@ class DiscordServerLogger
                         'channel_id' => $channelId,
                         'channel_name' => $channelName,
                         'message_id' => $messageId,
+                        'author_username' => (string) ($author?->username ?? ''),
+                        'author_avatar' => $authorAvatarOf($author),
+                        'jump_url' => ($channelId !== '' && $messageId !== '') ? "https://discord.com/channels/{$guildId}/{$channelId}/{$messageId}" : null,
                     ],
                 ]);
             } catch (\Throwable) {
             }
         });
 
-        $discord->on(Event::MESSAGE_DELETE, function ($message, Discord $discord) use ($record, $guildNameOf, $channelNameOf, $memberDisplayOf) {
+        $discord->on(Event::MESSAGE_DELETE, function ($message, Discord $discord) use ($record, $guildNameOf, $channelNameOf, $memberDisplayOf, $authorAvatarOf) {
             try {
                 $guildId = (string) ($message->guild_id ?? '');
                 if ($guildId === '') {
@@ -215,7 +393,7 @@ class DiscordServerLogger
 
                 $record($guildId, [
                     'action' => 'SERVER_MESSAGE_DELETED',
-                    'action_category' => 'DISCORD',
+                    'action_category' => 'CHAT',
                     'user_id' => (string) ($author?->id ?? 'unknown'),
                     'username' => $author ? $memberDisplayOf($message->member ?? null, $author) : 'Unknown Author',
                     'target_id' => $messageId,
@@ -229,6 +407,8 @@ class DiscordServerLogger
                         'channel_id' => $channelId,
                         'channel_name' => $channelName,
                         'message_id' => $messageId,
+                        'author_username' => (string) ($author?->username ?? ''),
+                        'author_avatar' => $authorAvatarOf($author),
                         'attachments' => $attachments,
                     ],
                 ]);
@@ -261,7 +441,7 @@ class DiscordServerLogger
 
                 $record($guildId, [
                     'action' => 'SERVER_MESSAGES_BULK_DELETED',
-                    'action_category' => 'DISCORD',
+                    'action_category' => 'CHAT',
                     'user_id' => 'discord',
                     'username' => 'Discord Server',
                     'target_id' => $channelId,
@@ -293,7 +473,7 @@ class DiscordServerLogger
 
                 $record($guildId, [
                     'action' => 'SERVER_CHANNEL_PINS_UPDATED',
-                    'action_category' => 'DISCORD',
+                    'action_category' => 'CHAT',
                     'user_id' => 'discord',
                     'username' => 'Discord Server',
                     'target_id' => $channelId,
@@ -605,7 +785,7 @@ class DiscordServerLogger
                     }
                 }
 
-                // Server mute / deaf moderation
+                // Server mute / deaf moderation + Stream / Camera toggles
                 if ($oldState) {
                     $oldMod = ['server_mute' => (bool) ($oldState->mute ?? false), 'server_deaf' => (bool) ($oldState->deaf ?? false)];
                     $newMod = ['server_mute' => (bool) ($state->mute ?? false), 'server_deaf' => (bool) ($state->deaf ?? false)];
@@ -622,6 +802,45 @@ class DiscordServerLogger
                             'new_value' => $newMod,
                             'status' => ($newMod['server_mute'] || $newMod['server_deaf']) ? 'warning' : 'success',
                             'details' => ['guild_name' => $guildName, 'channel_id' => $newChId ?: $oldChId],
+                        ]);
+                    }
+
+                    $activeChId = $newChId ?: $oldChId;
+                    $activeChName = $activeChId !== '' ? $channelNameOf($discord, $guildId, $activeChId) : 'voice';
+
+                    $oldStream = (bool) ($oldState->self_stream ?? false);
+                    $newStream = (bool) ($state->self_stream ?? false);
+                    if ($oldStream !== $newStream) {
+                        $record($guildId, [
+                            'action' => $newStream ? 'SERVER_VOICE_STREAM_STARTED' : 'SERVER_VOICE_STREAM_STOPPED',
+                            'action_category' => 'VOICE',
+                            'user_id' => $userId,
+                            'username' => $display,
+                            'target_id' => $activeChId,
+                            'target_type' => 'voice_channel',
+                            'target_name' => "#{$activeChName}",
+                            'old_value' => $oldStream ? 'Streaming' : 'Off',
+                            'new_value' => $newStream ? 'Streaming' : 'Off',
+                            'status' => 'success',
+                            'details' => ['guild_name' => $guildName, 'channel_id' => $activeChId, 'channel_name' => $activeChName],
+                        ]);
+                    }
+
+                    $oldVideo = (bool) ($oldState->self_video ?? false);
+                    $newVideo = (bool) ($state->self_video ?? false);
+                    if ($oldVideo !== $newVideo) {
+                        $record($guildId, [
+                            'action' => $newVideo ? 'SERVER_VOICE_VIDEO_STARTED' : 'SERVER_VOICE_VIDEO_STOPPED',
+                            'action_category' => 'VOICE',
+                            'user_id' => $userId,
+                            'username' => $display,
+                            'target_id' => $activeChId,
+                            'target_type' => 'voice_channel',
+                            'target_name' => "#{$activeChName}",
+                            'old_value' => $oldVideo ? 'Camera On' : 'Camera Off',
+                            'new_value' => $newVideo ? 'Camera On' : 'Camera Off',
+                            'status' => 'success',
+                            'details' => ['guild_name' => $guildName, 'channel_id' => $activeChId, 'channel_name' => $activeChName],
                         ]);
                     }
                 }
@@ -1074,6 +1293,86 @@ class DiscordServerLogger
             }
         });
 
+        // ─── 6b. SCHEDULED EVENTS, STAGE & STICKERS ──────────────────────────
+        foreach ([
+            Event::GUILD_SCHEDULED_EVENT_CREATE => ['SERVER_EVENT_CREATED', 'success'],
+            Event::GUILD_SCHEDULED_EVENT_UPDATE => ['SERVER_EVENT_UPDATED', 'success'],
+            Event::GUILD_SCHEDULED_EVENT_DELETE => ['SERVER_EVENT_DELETED', 'warning'],
+        ] as $evConst => [$actionName, $status]) {
+            $discord->on($evConst, function ($event, Discord $discord) use ($record, $guildNameOf, $actionName, $status) {
+                try {
+                    $guildId = (string) ($event->guild_id ?? '');
+                    if ($guildId === '') {
+                        return;
+                    }
+                    $record($guildId, [
+                        'action' => $actionName,
+                        'action_category' => 'DISCORD',
+                        'user_id' => (string) ($event->creator_id ?? 'discord'),
+                        'username' => 'Discord Server',
+                        'target_id' => (string) ($event->id ?? ''),
+                        'target_type' => 'event',
+                        'target_name' => (string) ($event->name ?? $event->id ?? 'Event'),
+                        'status' => $status,
+                        'details' => [
+                            'guild_name' => $guildNameOf($discord, $guildId),
+                            'scheduled_start_time' => $event->scheduled_start_time ?? null,
+                            'description' => isset($event->description) ? mb_substr((string) $event->description, 0, 250) : null,
+                        ],
+                    ]);
+                } catch (\Throwable) {
+                }
+            });
+        }
+
+        foreach ([
+            Event::STAGE_INSTANCE_CREATE => ['SERVER_STAGE_STARTED', 'success'],
+            Event::STAGE_INSTANCE_DELETE => ['SERVER_STAGE_ENDED', 'warning'],
+        ] as $stConst => [$actionName, $status]) {
+            $discord->on($stConst, function ($stage, Discord $discord) use ($record, $guildNameOf, $channelNameOf, $actionName, $status) {
+                try {
+                    $guildId = (string) ($stage->guild_id ?? '');
+                    if ($guildId === '') {
+                        return;
+                    }
+                    $chId = (string) ($stage->channel_id ?? '');
+                    $record($guildId, [
+                        'action' => $actionName,
+                        'action_category' => 'VOICE',
+                        'user_id' => 'discord',
+                        'username' => 'Discord Server',
+                        'target_id' => (string) ($stage->id ?? $chId),
+                        'target_type' => 'stage',
+                        'target_name' => (string) ($stage->topic ?? ($chId !== '' ? '#' . $channelNameOf($discord, $guildId, $chId) : 'Stage')),
+                        'status' => $status,
+                        'details' => ['guild_name' => $guildNameOf($discord, $guildId), 'channel_id' => $chId],
+                    ]);
+                } catch (\Throwable) {
+                }
+            });
+        }
+
+        $discord->on(Event::GUILD_STICKERS_UPDATE, function ($stickers, Discord $discord) use ($record, $guildNameOf) {
+            try {
+                $guildId = (string) ($stickers->guild_id ?? '');
+                if ($guildId === '') {
+                    return;
+                }
+                $record($guildId, [
+                    'action' => 'SERVER_STICKERS_UPDATED',
+                    'action_category' => 'DISCORD',
+                    'user_id' => 'discord',
+                    'username' => 'Discord Server',
+                    'target_id' => $guildId,
+                    'target_type' => 'sticker',
+                    'target_name' => $guildNameOf($discord, $guildId),
+                    'status' => 'success',
+                    'details' => ['guild_name' => $guildNameOf($discord, $guildId)],
+                ]);
+            } catch (\Throwable) {
+            }
+        });
+
         // ─── 7. REAL-TIME NATIVE DISCORD AUDIT LOG (WITH EXACT MODERATOR!) ───
         $discord->on(Event::GUILD_AUDIT_LOG_ENTRY_CREATE, function ($entry, Discord $discord) use ($record, $guildNameOf) {
             try {
@@ -1141,6 +1440,6 @@ class DiscordServerLogger
             }
         });
 
-        $emit('🛡️ DiscordServerLogger active (ALL server events + native audit log listener registered).');
+        $emit('🛡️ DiscordServerLogger active (Chat, Reactions, Voice/Stream, Members, Moderation, Channels, Roles, Invites, Events & Native Audit Log).');
     }
 }

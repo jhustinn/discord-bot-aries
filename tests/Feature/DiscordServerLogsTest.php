@@ -269,4 +269,146 @@ class DiscordServerLogsTest extends TestCase
         $this->assertSame(1, $countKick);
         $this->assertSame(1, $countRole);
     }
+
+    public function test_discord_logs_page_is_accessible_backward_compatibly_for_super_and_dept_admin(): void
+    {
+        [$dep, , $super] = $this->seedBotGuildAndSuperAdmin();
+
+        $plan = \App\Models\GlobalSubscriptionPlan::where('code', 'enterprise')->first()
+            ?? \App\Models\GlobalSubscriptionPlan::orderByDesc('sort_order')->first();
+        if ($plan && !\App\Models\GlobalDepartemenSubscription::where('global_departemen_id', $dep->global_departemen_id)->exists()) {
+            \App\Models\GlobalDepartemenSubscription::create([
+                'global_departemen_id' => $dep->global_departemen_id,
+                'global_subscription_plans_id' => $plan->global_subscription_plans_id,
+                'status' => \App\Models\GlobalDepartemenSubscription::STATUS_ACTIVE,
+                'billing_cycle' => 'lifetime',
+                'starts_at' => now(),
+            ]);
+        }
+
+        // Simulate legacy Dept Admin whose allowed_menus predates 'discord-logs'
+        $deptAdmin = User::create([
+            'global_departemen_id' => $dep->global_departemen_id,
+            'role' => User::ROLE_ADMIN,
+            'name' => 'Legacy Dept Admin',
+            'email' => 'legacy-dept@aries.test',
+            'password' => 'secret123',
+            'is_active' => true,
+            'allowed_menus' => ['dashboard', 'discord-members', 'channels', 'tickets'],
+        ]);
+
+        $this->actingAs($super)->get('/discord/logs')->assertOk()->assertSee('Discord\/Logs', false);
+        $this->actingAs($deptAdmin)->get('/discord/logs')->assertOk()->assertSee('Discord\/Logs', false);
+    }
+
+    public function test_discord_activity_sync_all_persists_audit_chat_and_members_and_deduplicates(): void
+    {
+        [, , $super] = $this->seedBotGuildAndSuperAdmin();
+
+        Http::fake([
+            'https://discord.com/api/v10/guilds/770004215678369883/audit-logs*' => Http::response([
+                'audit_log_entries' => [
+                    [
+                        'id' => '1330000000000000201',
+                        'action_type' => 20,
+                        'user_id' => '111111111111111111',
+                        'target_id' => '222222222222222222',
+                        'reason' => 'Raid cleanup',
+                    ],
+                ],
+                'users' => [
+                    ['id' => '111111111111111111', 'username' => 'mod_alice', 'global_name' => 'Alice Mod', 'avatar' => null],
+                    ['id' => '222222222222222222', 'username' => 'raider_x', 'global_name' => 'Raider X', 'avatar' => null],
+                ],
+            ], 200),
+            'https://discord.com/api/v10/guilds/770004215678369883/channels' => Http::response([
+                ['id' => '555555555555555555', 'name' => 'general-chat', 'type' => 0, 'position' => 1],
+            ], 200),
+            'https://discord.com/api/v10/channels/555555555555555555/messages*' => Http::response([
+                [
+                    'id' => '888888888888888801',
+                    'channel_id' => '555555555555555555',
+                    'content' => 'Halo semua, clan war jam 20:00!',
+                    'timestamp' => '2026-12-19T05:00:00+00:00',
+                    'author' => ['id' => '333333333333333333', 'username' => 'captain_jay', 'global_name' => 'Captain Jay', 'avatar' => null, 'bot' => false],
+                    'attachments' => [],
+                ],
+                [
+                    'id' => '888888888888888802',
+                    'channel_id' => '555555555555555555',
+                    'content' => 'Bot auto message ignored',
+                    'timestamp' => '2026-12-19T05:01:00+00:00',
+                    'author' => ['id' => '999000111222333444', 'username' => 'aries_bot', 'bot' => true],
+                    'attachments' => [],
+                ],
+            ], 200),
+            'https://discord.com/api/v10/guilds/770004215678369883/members*' => Http::response([
+                [
+                    'user' => ['id' => '444444444444444444', 'username' => 'new_recruit', 'global_name' => 'New Recruit', 'avatar' => null, 'bot' => false],
+                    'nick' => null,
+                    'joined_at' => '2026-12-18T12:00:00+00:00',
+                    'roles' => [],
+                ],
+            ], 200),
+        ]);
+
+        // First sync pulls audit + chat + member join
+        $this->actingAs($super)
+            ->post('/discord/logs/sync', ['guild_id' => '770004215678369883', 'scope' => 'all'])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertSame(1, AuditLog::withoutGlobalScope('departemen')->where('action', 'MEMBER_KICK')->count());
+        $chatLog = AuditLog::withoutGlobalScope('departemen')->where('action', 'SERVER_MESSAGE_SENT')->firstOrFail();
+        $this->assertSame('CHAT', $chatLog->action_category);
+        $this->assertSame('Halo semua, clan war jam 20:00!', $chatLog->new_value);
+        $this->assertSame(
+            'https://discord.com/channels/770004215678369883/555555555555555555/888888888888888801',
+            $chatLog->details['jump_url'] ?? null
+        );
+        $this->assertSame(1, AuditLog::withoutGlobalScope('departemen')->where('action', 'SERVER_MEMBER_JOINED')->count());
+
+        // Second sync MUST deduplicate all 3 record types
+        $this->actingAs($super)
+            ->post('/discord/logs/sync', ['guild_id' => '770004215678369883', 'scope' => 'all'])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertSame(1, AuditLog::withoutGlobalScope('departemen')->where('action', 'MEMBER_KICK')->count());
+        $this->assertSame(1, AuditLog::withoutGlobalScope('departemen')->where('action', 'SERVER_MESSAGE_SENT')->count());
+        $this->assertSame(1, AuditLog::withoutGlobalScope('departemen')->where('action', 'SERVER_MEMBER_JOINED')->count());
+    }
+
+    public function test_only_superadmin_can_clear_discord_server_logs(): void
+    {
+        [$dep, , $super] = $this->seedBotGuildAndSuperAdmin();
+
+        $deptAdmin = User::create([
+            'global_departemen_id' => $dep->global_departemen_id,
+            'role' => User::ROLE_ADMIN,
+            'name' => 'Clear Forbidden Admin',
+            'email' => 'clear-forbid@aries.test',
+            'password' => 'secret123',
+            'is_active' => true,
+            'allowed_menus' => ['discord-logs', 'channels'],
+        ]);
+
+        AuditLog::withoutGlobalScope('departemen')->create([
+            'global_departemen_id' => $dep->global_departemen_id,
+            'action' => 'SERVER_MESSAGE_SENT',
+            'action_category' => 'CHAT',
+            'user_id' => '333',
+            'username' => 'Tester',
+            'details' => ['source' => 'discord_server', 'guild_id' => '770004215678369883'],
+            'status' => 'success',
+        ]);
+
+        $this->actingAs($deptAdmin)->delete('/discord/logs/clear')->assertForbidden();
+        $this->actingAs($super)->delete('/discord/logs/clear', ['guild_id' => '770004215678369883', 'category' => 'CHAT'])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertSame(0, AuditLog::withoutGlobalScope('departemen')->where('action', 'SERVER_MESSAGE_SENT')->count());
+        $this->assertDatabaseHas('system.system_audit_logs', ['action' => 'DISCORD_SERVER_LOGS_CLEARED']);
+    }
 }

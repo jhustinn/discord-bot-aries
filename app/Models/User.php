@@ -29,6 +29,7 @@ class User extends Authenticatable
         'roles',
         'tickets',
         'bot-monitor',
+        'discord-logs',
         'discord-hooks',
         'discord-members',
         'channels',
@@ -48,6 +49,7 @@ class User extends Authenticatable
         'roles' => ['label' => 'RBAC & Roles', 'group' => 'Dashboard'],
         'tickets' => ['label' => 'Tickets & Logs', 'group' => 'Dashboard'],
         'bot-monitor' => ['label' => 'Bot Monitor', 'group' => 'Discord'],
+        'discord-logs' => ['label' => 'Discord Server Activity & Logs', 'group' => 'Discord'],
         'discord-hooks' => ['label' => 'Event Hooks & Webhooks', 'group' => 'Discord'],
         'discord-members' => ['label' => 'Discord Members & Moderation', 'group' => 'Discord'],
         'channels' => ['label' => 'Channels & Chat', 'group' => 'Discord'],
@@ -154,7 +156,15 @@ class User extends Authenticatable
                 default => $m,
             }, $this->allowed_menus);
 
-            return array_values(array_unique(array_intersect($mapped, self::DEPARTEMEN_MENUS)));
+            $resolved = array_values(array_unique(array_intersect($mapped, self::DEPARTEMEN_MENUS)));
+            if (
+                !in_array('discord-logs', $resolved, true)
+                && array_intersect(['discord-members', 'channels', 'tickets'], $resolved)
+            ) {
+                $resolved[] = 'discord-logs';
+            }
+
+            return $resolved;
         }
 
         return self::DEPARTEMEN_MENUS;

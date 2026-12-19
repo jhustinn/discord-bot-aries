@@ -6,6 +6,7 @@ use App\Http\Controllers\Web\BotMonitorController;
 use App\Http\Controllers\Web\ClanController;
 use App\Http\Controllers\Web\DashboardController;
 use App\Http\Controllers\Web\DepartemenController;
+use App\Http\Controllers\Web\DiscordActivityController;
 use App\Http\Controllers\Web\DiscordHookController;
 use App\Http\Controllers\Web\DiscordManagementController;
 use App\Http\Controllers\Web\LocaleController;
@@ -164,6 +165,13 @@ Route::middleware('auth')->group(function () {
         Route::put('/bot-monitor/commands/{id}', [BotMonitorController::class, 'updateCommand'])->name('bot-monitor.commands.update');
         Route::delete('/bot-monitor/commands/{id}', [BotMonitorController::class, 'destroyCommand'])->name('bot-monitor.commands.destroy');
         Route::delete('/bot-monitor/logs', [BotMonitorController::class, 'clearLogs'])->name('bot-monitor.logs.clear');
+    });
+
+    Route::middleware('rbac:menu,discord-logs')->group(function () {
+        Route::get('/discord/logs', [DiscordActivityController::class, 'index'])->name('discord.logs.index');
+        Route::post('/discord/logs/sync', [DiscordActivityController::class, 'sync'])->name('discord.logs.sync');
+        Route::post('/discord/logs/restart-bot', [DiscordActivityController::class, 'restartBot'])->name('discord.logs.restart-bot');
+        Route::delete('/discord/logs/clear', [DiscordActivityController::class, 'clear'])->name('discord.logs.clear');
     });
 
     Route::middleware('rbac:menu,discord-hooks')->group(function () {

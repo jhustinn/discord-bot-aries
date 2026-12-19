@@ -264,6 +264,9 @@ class SubscriptionGateService
 
         // Always keep billing & settings accessible so client admins can renew/upgrade
         $alwaysAllowed = ['billing', 'settings'];
+        if (array_intersect(['discord-members', 'channels', 'tickets'], $planMenus)) {
+            $alwaysAllowed[] = 'discord-logs';
+        }
         $allowedByPlan = array_unique(array_merge($planMenus, $alwaysAllowed));
 
         return array_values(array_intersect($rbacMenus, $allowedByPlan));
