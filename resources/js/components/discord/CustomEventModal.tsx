@@ -109,6 +109,37 @@ function buildCronFromVisual(
     return `${m} ${h} * * *`;
 }
 
+function tzShortLabel(tz: string): string {
+    if (tz === 'Asia/Jakarta') return 'WIB';
+    if (tz === 'Asia/Makassar') return 'WITA';
+    if (tz === 'Asia/Jayapura') return 'WIT';
+    return 'UTC';
+}
+
+function formatTimeInTimezone(tz: string, offsetMinutes = 0, baseTimestamp?: number): string {
+    try {
+        const dt = new Date((baseTimestamp ?? Date.now()) + offsetMinutes * 60_000);
+        const formatted = new Intl.DateTimeFormat('en-GB', {
+            timeZone: tz,
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false,
+            hourCycle: 'h23',
+        }).format(dt);
+        return formatted.replace(/^24:/, '00:');
+    } catch {
+        return '08:00';
+    }
+}
+
+function hourPeriodLabel(hour: number, isEn: boolean): string {
+    if (hour === 0) return isEn ? 'Midnight' : 'Tengah Malam';
+    if (hour <= 10) return isEn ? 'Morning' : 'Pagi';
+    if (hour <= 14) return isEn ? 'Noon' : 'Siang';
+    if (hour <= 17) return isEn ? 'Afternoon' : 'Sore';
+    return isEn ? 'Evening' : 'Malam';
+}
+
 export default function CustomEventModal({ open, onClose, editing }: CustomEventModalProps) {
     const { tr, locale } = useLanguage();
     const [keyEditedManually, setKeyEditedManually] = useState(false);
@@ -118,6 +149,7 @@ export default function CustomEventModal({ open, onClose, editing }: CustomEvent
     const [schedMonthDay, setSchedMonthDay] = useState<number>(1);
     const [schedIntervalCron, setSchedIntervalCron] = useState<string>('0 * * * *');
     const [showAdvancedCron, setShowAdvancedCron] = useState(false);
+    const [clockTick, setClockTick] = useState<number>(() => Date.now());
 
     const form = useForm({
         name: '',
@@ -188,6 +220,13 @@ export default function CustomEventModal({ open, onClose, editing }: CustomEvent
 
     useEffect(() => {
         if (!open) return;
+        setClockTick(Date.now());
+        const timer = window.setInterval(() => setClockTick(Date.now()), 15_000);
+        return () => window.clearInterval(timer);
+    }, [open]);
+
+    useEffect(() => {
+        if (!open) return;
         const onKey = (e: KeyboardEvent) => {
             if (e.key === 'Escape') onClose();
         };
@@ -196,6 +235,14 @@ export default function CustomEventModal({ open, onClose, editing }: CustomEvent
     }, [open, onClose]);
 
     if (!open) return null;
+
+    const tzShort = tzShortLabel(form.data.schedule_timezone);
+    const currentTzTime = formatTimeInTimezone(form.data.schedule_timezone, 0, clockTick);
+    const [rawH, rawM] = (schedTime || '20:00').split(':');
+    const parsedH = Math.min(23, Math.max(0, Number.isNaN(parseInt(rawH, 10)) ? 20 : parseInt(rawH, 10)));
+    const parsedM = Math.min(59, Math.max(0, Number.isNaN(parseInt(rawM, 10)) ? 0 : parseInt(rawM, 10)));
+    const schedHour = String(parsedH).padStart(2, '0');
+    const schedMinute = String(parsedM).padStart(2, '0');
 
     const slugify = (val: string) =>
         val
@@ -514,22 +561,66 @@ export default function CustomEventModal({ open, onClose, editing }: CustomEvent
                                         </div>
                                     )}
 
-                                    {/* Time + Timezone */}
+                                    {/* Time (24-hour) + Timezone */}
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                         <div>
-                                            <label className="block text-[11px] font-bold text-indigo-900 dark:text-indigo-200 mb-1">
-                                                🕒 {tr('Jam Eksekusi', 'Run at Time')}
-                                            </label>
-                                            <input
-                                                type="time"
-                                                value={schedTime}
-                                                onChange={(e) => {
-                                                    const val = e.target.value || '20:00';
-                                                    setSchedTime(val);
-                                                    syncVisualToCron(schedFreq, val, schedDays, schedMonthDay, schedIntervalCron);
-                                                }}
-                                                className="w-full px-3 py-2 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 text-sm font-bold text-gray-900 dark:text-white"
-                                            />
+                                            <div className="flex items-center justify-between gap-2 mb-1">
+                                                <label className="block text-[11px] font-bold text-indigo-900 dark:text-indigo-200">
+                                                    🕒 {tr('Jam Eksekusi (24 Jam)', 'Run at Time (24h)')}
+                                                </label>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        const target = formatTimeInTimezone(form.data.schedule_timezone, 2);
+                                                        setSchedTime(target);
+                                                        syncVisualToCron(schedFreq, target, schedDays, schedMonthDay, schedIntervalCron);
+                                                    }}
+                                                    className="px-2 py-0.5 rounded-md bg-indigo-100 hover:bg-indigo-200 dark:bg-indigo-900/60 dark:hover:bg-indigo-800/80 text-[10px] font-bold text-indigo-700 dark:text-indigo-200 transition-colors"
+                                                >
+                                                    +2m {tr('Tes', 'Test')}
+                                                </button>
+                                            </div>
+                                            <div className="flex items-center gap-1.5">
+                                                <select
+                                                    aria-label={tr('Jam (00-23)', 'Hour (00-23)')}
+                                                    value={schedHour}
+                                                    onChange={(e) => {
+                                                        const nextTime = `${e.target.value}:${schedMinute}`;
+                                                        setSchedTime(nextTime);
+                                                        syncVisualToCron(schedFreq, nextTime, schedDays, schedMonthDay, schedIntervalCron);
+                                                    }}
+                                                    className="flex-1 min-w-0 px-2.5 py-2 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 text-sm font-bold text-gray-900 dark:text-white"
+                                                >
+                                                    {Array.from({ length: 24 }, (_, h) => {
+                                                        const hh = String(h).padStart(2, '0');
+                                                        return (
+                                                            <option key={hh} value={hh}>
+                                                                {hh} — {hourPeriodLabel(h, locale === 'en')}
+                                                            </option>
+                                                        );
+                                                    })}
+                                                </select>
+                                                <span className="text-sm font-extrabold text-indigo-900 dark:text-indigo-200">:</span>
+                                                <select
+                                                    aria-label={tr('Menit (00-59)', 'Minute (00-59)')}
+                                                    value={schedMinute}
+                                                    onChange={(e) => {
+                                                        const nextTime = `${schedHour}:${e.target.value}`;
+                                                        setSchedTime(nextTime);
+                                                        syncVisualToCron(schedFreq, nextTime, schedDays, schedMonthDay, schedIntervalCron);
+                                                    }}
+                                                    className="w-20 px-2.5 py-2 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 text-sm font-bold text-gray-900 dark:text-white"
+                                                >
+                                                    {Array.from({ length: 60 }, (_, m) => {
+                                                        const mm = String(m).padStart(2, '0');
+                                                        return (
+                                                            <option key={mm} value={mm}>
+                                                                {mm}
+                                                            </option>
+                                                        );
+                                                    })}
+                                                </select>
+                                            </div>
                                         </div>
                                         <div>
                                             <label className="block text-[11px] font-bold text-indigo-900 dark:text-indigo-200 mb-1">
@@ -552,48 +643,42 @@ export default function CustomEventModal({ open, onClose, editing }: CustomEvent
 
                             {/* Human-Readable Live Schedule Summary */}
                             <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800/60 flex flex-wrap items-center justify-between gap-2">
-                                <div className="flex items-center gap-2 text-xs text-gray-800 dark:text-slate-200">
-                                    <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-                                    <span>
-                                        <strong>{tr('Jadwal aktif:', 'Will run:')}</strong>{' '}
-                                        {schedFreq === 'interval'
-                                            ? (() => {
-                                                  const found = INTERVAL_OPTIONS.find((o) => o.cron === schedIntervalCron);
-                                                  return found
-                                                      ? locale === 'en'
-                                                          ? found.labelEn
-                                                          : found.labelId
-                                                      : form.data.schedule_cron;
-                                              })()
-                                            : schedFreq === 'daily'
-                                            ? tr(`Setiap hari pukul ${schedTime}`, `Every day at ${schedTime}`)
-                                            : schedFreq === 'weekly'
-                                            ? tr(
-                                                  `Setiap ${WEEKDAYS.filter((d) => schedDays.includes(d.id))
-                                                      .map((d) => d.fullId)
-                                                      .join(', ')} pukul ${schedTime}`,
-                                                  `Every ${WEEKDAYS.filter((d) => schedDays.includes(d.id))
-                                                      .map((d) => d.fullEn)
-                                                      .join(', ')} at ${schedTime}`
-                                              )
-                                            : tr(
-                                                  `Setiap tanggal ${schedMonthDay} pukul ${schedTime}`,
-                                                  `Every month on day ${schedMonthDay} at ${schedTime}`
-                                              )}
-                                        {schedFreq !== 'interval' && (
-                                            <span className="text-gray-400">
-                                                {' '}
-                                                (
-                                                {form.data.schedule_timezone === 'Asia/Jakarta'
-                                                    ? 'WIB'
-                                                    : form.data.schedule_timezone === 'Asia/Makassar'
-                                                    ? 'WITA'
-                                                    : form.data.schedule_timezone === 'Asia/Jayapura'
-                                                    ? 'WIT'
-                                                    : 'UTC'}
-                                                )
-                                            </span>
-                                        )}
+                                <div className="flex flex-col gap-0.5 text-xs text-gray-800 dark:text-slate-200">
+                                    <div className="flex items-center gap-2">
+                                        <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                                        <span>
+                                            <strong>{tr('Jadwal aktif:', 'Will run:')}</strong>{' '}
+                                            {schedFreq === 'interval'
+                                                ? (() => {
+                                                      const found = INTERVAL_OPTIONS.find((o) => o.cron === schedIntervalCron);
+                                                      return found
+                                                          ? locale === 'en'
+                                                              ? found.labelEn
+                                                              : found.labelId
+                                                          : form.data.schedule_cron;
+                                                  })()
+                                                : schedFreq === 'daily'
+                                                ? tr(`Setiap hari pukul ${schedTime}`, `Every day at ${schedTime}`)
+                                                : schedFreq === 'weekly'
+                                                ? tr(
+                                                      `Setiap ${WEEKDAYS.filter((d) => schedDays.includes(d.id))
+                                                          .map((d) => d.fullId)
+                                                          .join(', ')} pukul ${schedTime}`,
+                                                      `Every ${WEEKDAYS.filter((d) => schedDays.includes(d.id))
+                                                          .map((d) => d.fullEn)
+                                                          .join(', ')} at ${schedTime}`
+                                                  )
+                                                : tr(
+                                                      `Setiap tanggal ${schedMonthDay} pukul ${schedTime}`,
+                                                      `Every month on day ${schedMonthDay} at ${schedTime}`
+                                                  )}
+                                            {schedFreq !== 'interval' && (
+                                                <span className="text-gray-400"> ({tzShort})</span>
+                                            )}
+                                        </span>
+                                    </div>
+                                    <span className="pl-4 text-[11px] font-medium text-indigo-600 dark:text-indigo-300">
+                                        🕒 {tr('Sekarang', 'Now')} ({tzShort}): <strong>{currentTzTime}</strong>
                                     </span>
                                 </div>
 

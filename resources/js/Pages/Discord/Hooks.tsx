@@ -785,7 +785,19 @@ export default function DiscordHooks({
                             </div>
                         ) : (
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                {customEvents.map((ce) => (
+                                {customEvents.map((ce) => {
+                                    const attachedAll = hooks.filter((h) => h.event_type === ce.full_event_type);
+                                    const attachedActive = attachedAll.filter((h) => h.is_enabled);
+                                    const tzShort =
+                                        ce.schedule_timezone === 'Asia/Jakarta'
+                                            ? 'WIB'
+                                            : ce.schedule_timezone === 'Asia/Makassar'
+                                            ? 'WITA'
+                                            : ce.schedule_timezone === 'Asia/Jayapura'
+                                            ? 'WIT'
+                                            : 'UTC';
+
+                                    return (
                                     <div
                                         key={ce.id}
                                         className="p-4 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 space-y-3 shadow-2xs"
@@ -800,11 +812,16 @@ export default function DiscordHooks({
                                                         <p className="text-sm font-bold text-gray-900 dark:text-white truncate">{ce.name}</p>
                                                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300">
                                                             {ce.trigger_mode === 'schedule'
-                                                                ? `⏰ ${ce.schedule_cron}`
+                                                                ? `⏰ ${ce.schedule_cron} (${tzShort})`
                                                                 : ce.trigger_mode === 'manual'
                                                                 ? '🖱️ MANUAL'
                                                                 : '🔗 WEBHOOK'}
                                                         </span>
+                                                        {!ce.is_enabled && (
+                                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400">
+                                                                ⏸️ {tr('Nonaktif', 'Disabled')}
+                                                            </span>
+                                                        )}
                                                     </div>
                                                     <p className="text-[11px] font-mono text-gray-400 mt-0.5">{ce.full_event_type}</p>
                                                     {ce.description && (
@@ -827,6 +844,31 @@ export default function DiscordHooks({
                                                 >
                                                     {copiedUrlId === ce.id ? '✓ Copied' : tr('Salin URL', 'Copy URL')}
                                                 </button>
+                                            </div>
+                                        )}
+
+                                        {/* Attached Hook Status */}
+                                        {attachedActive.length > 0 ? (
+                                            <div className="px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 flex items-center gap-2 flex-wrap text-[11px] text-emerald-700 dark:text-emerald-300">
+                                                <span className="font-semibold">
+                                                    ✅ {attachedActive.length} {tr('Event Hook aktif terpasang', 'active Hook(s) attached')}
+                                                </span>
+                                                <span className="text-emerald-600/80 dark:text-emerald-400/80 truncate">
+                                                    ({attachedActive.slice(0, 2).map((h) => h.name).join(', ')}
+                                                    {attachedActive.length > 2 ? ` +${attachedActive.length - 2}` : ''})
+                                                </span>
+                                            </div>
+                                        ) : attachedAll.length > 0 ? (
+                                            <div className="px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                                                ⏸️ {attachedAll.length} {tr('Hook terpasang sedang nonaktif (Paused)', 'attached Hook(s) currently paused')}
+                                            </div>
+                                        ) : (
+                                            <div className="px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                                                ⚠️{' '}
+                                                {tr(
+                                                    'Belum ada Event Hook terpasang — klik "⚡ Pasang ke Hook" agar pesan bisa terkirim ke Discord.',
+                                                    'No Event Hook attached yet — click "⚡ Attach Hook" so messages can be sent to Discord.'
+                                                )}
                                             </div>
                                         )}
 
@@ -869,7 +911,8 @@ export default function DiscordHooks({
                                             </div>
                                         </div>
                                     </div>
-                                ))}
+                                    );
+                                })}
                             </div>
                         )}
                     </div>

@@ -10,6 +10,8 @@ use App\Models\GlobalDepartemenSubscription;
 use App\Models\GlobalSubscriptionPlan;
 use App\Models\User;
 use App\Services\Discord\DiscordHookDispatcher;
+use App\Services\Discord\ScheduledEventRunner;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -379,5 +381,86 @@ class DiscordHooksTest extends TestCase
             $data = $req->data();
             return ($data['allowed_mentions']['parse'] ?? null) === ['users', 'roles', 'everyone'];
         });
+    }
+
+    public function test_scheduled_custom_event_runner_dispatches_due_event_and_prevents_same_minute_duplicate(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 12, 20, 8, 15, 10, 'Asia/Jakarta'));
+
+        try {
+            Http::fake([
+                'https://sched.example.test/*' => Http::response(['ok' => true], 200),
+            ]);
+
+            $dep = GlobalDepartemen::where('is_default', true)->firstOrFail();
+
+            $morning = DiscordCustomEvent::withoutGlobalScope('departemen')->create([
+                'global_departemen_id' => $dep->global_departemen_id,
+                'event_key' => 'morning_ping',
+                'name' => 'Morning Clan War Ping',
+                'icon' => '☀️',
+                'trigger_mode' => 'schedule',
+                'schedule_cron' => '15 8 * * *',
+                'schedule_timezone' => 'Asia/Jakarta',
+                'default_payload' => ['message' => 'Pagi! Clan War dimulai!'],
+                'is_enabled' => true,
+            ]);
+
+            $evening = DiscordCustomEvent::withoutGlobalScope('departemen')->create([
+                'global_departemen_id' => $dep->global_departemen_id,
+                'event_key' => 'evening_ping',
+                'name' => 'Evening Clan War Ping',
+                'icon' => '🌙',
+                'trigger_mode' => 'schedule',
+                'schedule_cron' => '15 20 * * *',
+                'schedule_timezone' => 'Asia/Jakarta',
+                'default_payload' => ['message' => 'Malam! Clan War dimulai!'],
+                'is_enabled' => true,
+            ]);
+
+            DiscordEventHook::withoutGlobalScope('departemen')->create([
+                'global_departemen_id' => $dep->global_departemen_id,
+                'name' => 'Morning Webhook Hook',
+                'event_type' => 'custom:morning_ping',
+                'action_type' => 'http_webhook',
+                'webhook_url' => 'https://sched.example.test/morning',
+                'message_template' => '{event_name}: {message}',
+                'is_enabled' => true,
+            ]);
+
+            DiscordEventHook::withoutGlobalScope('departemen')->create([
+                'global_departemen_id' => $dep->global_departemen_id,
+                'name' => 'Evening Webhook Hook',
+                'event_type' => 'custom:evening_ping',
+                'action_type' => 'http_webhook',
+                'webhook_url' => 'https://sched.example.test/evening',
+                'message_template' => '{event_name}: {message}',
+                'is_enabled' => true,
+            ]);
+
+            $runner = app(ScheduledEventRunner::class);
+            $firstCount = $runner->runDueEvents();
+            $this->assertSame(1, $firstCount);
+
+            Http::assertSentCount(1);
+            Http::assertSent(function ($req) {
+                return $req->url() === 'https://sched.example.test/morning'
+                    && str_contains($req->body(), 'Pagi! Clan War dimulai!');
+            });
+
+            $morning->refresh();
+            $evening->refresh();
+            $this->assertSame(1, $morning->trigger_count);
+            $this->assertNotNull($morning->last_triggered_at);
+            $this->assertSame(0, $evening->trigger_count);
+
+            // Second call and Artisan command in the same minute must be deduplicated
+            $secondCount = $runner->runDueEvents();
+            $this->assertSame(0, $secondCount);
+            $this->artisan('hooks:run-scheduled')->assertExitCode(0);
+            Http::assertSentCount(1);
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 }

@@ -117,6 +117,7 @@ class DiscordHookDispatcher
             app_path('Console/Commands/RunDiscordBot.php'),
             app_path('Services/Discord/DiscordHookDispatcher.php'),
             app_path('Services/Discord/DiscordServerLogger.php'),
+            app_path('Services/Discord/ScheduledEventRunner.php'),
         ];
         $parts = [];
         foreach ($files as $f) {

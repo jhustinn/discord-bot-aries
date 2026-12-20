@@ -20,6 +20,7 @@ use App\Services\Discord\BotConfigService;
 use App\Services\Discord\DiscordHookDispatcher;
 use App\Services\Discord\DiscordRestService;
 use App\Services\Discord\DiscordServerLogger;
+use App\Services\Discord\ScheduledEventRunner;
 use App\Services\MediaStorageService;
 use App\Services\OcrService;
 use Discord\Builders\Components\ActionRow;
@@ -174,6 +175,20 @@ class RunDiscordBot extends Command
                         }
                     } catch (\Throwable $e) {
                         // Never crash the event loop on transient cache/DB error
+                    }
+                });
+
+                $discord->getLoop()->addPeriodicTimer(15, function () {
+                    try {
+                        app(ScheduledEventRunner::class)->runDueEvents(
+                            fn (string $msg, bool $isError = false) => $isError ? $this->error($msg) : $this->info($msg)
+                        );
+                    } catch (\Throwable $e) {
+                        $this->warn("Scheduled event runner warning: {$e->getMessage()}");
+                        try {
+                            \Illuminate\Support\Facades\DB::reconnect();
+                        } catch (\Throwable) {
+                        }
                     }
                 });
 
