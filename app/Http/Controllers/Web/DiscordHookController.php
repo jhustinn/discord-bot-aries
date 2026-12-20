@@ -11,7 +11,9 @@ use App\Services\Discord\BotConfigService;
 use App\Services\Discord\BotProcessManager;
 use App\Services\Discord\DiscordHookDispatcher;
 use App\Services\Discord\DiscordRestService;
+use App\Services\Discord\ScheduledEventRunner;
 use App\Services\Subscription\SubscriptionGateService;
+use Carbon\Carbon;
 use Cron\CronExpression;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -95,7 +97,13 @@ class DiscordHookController extends Controller
         $currentCodeVer = DiscordHookDispatcher::currentCodeVersion();
         $runningCodeVer = is_array($heartbeat) ? ($heartbeat['code_version'] ?? null) : null;
         $supportsHooks = is_array($heartbeat) && !empty($heartbeat['supports_hooks']);
-        $needsRestart = $daemonRunning && (!$supportsHooks || $runningCodeVer !== $currentCodeVer);
+        $supportsScheduler = is_array($heartbeat) && !empty($heartbeat['supports_scheduler']);
+        $needsRestart = $daemonRunning && (!$supportsHooks || !$supportsScheduler || $runningCodeVer !== $currentCodeVer);
+
+        $scheduler = app(ScheduledEventRunner::class);
+        $schedCache = Cache::get('discord_scheduler_status');
+        $schedTickTs = is_array($schedCache) ? (int) ($schedCache['last_tick_ts'] ?? 0) : 0;
+        $schedulerActive = $schedTickTs > 0 && (time() - $schedTickTs) < 60;
 
         $customEventsRaw = Schema::hasTable('discord.discord_custom_events')
             ? DiscordCustomEvent::orderByDesc('created_at')->get()
@@ -116,6 +124,7 @@ class DiscordHookController extends Controller
             'is_enabled' => (bool) $ce->is_enabled,
             'trigger_count' => (int) $ce->trigger_count,
             'last_triggered_at' => $ce->last_triggered_at?->toIso8601String(),
+            'next_run_local' => $ce->trigger_mode === 'schedule' ? ($scheduler->nextRunInfo($ce)['next_run_local'] ?? null) : null,
         ])->values();
 
         $mergedEventCatalog = DiscordEventHook::EVENT_CATALOG;
@@ -222,6 +231,19 @@ class DiscordHookController extends Controller
                 'needs_restart' => $needsRestart,
                 'supports_hooks' => $supportsHooks,
                 'pid' => $daemonRunning ? ($heartbeat['pid'] ?? null) : null,
+            ],
+            'schedulerStatus' => [
+                'active' => $schedulerActive,
+                'last_tick_at' => is_array($schedCache) ? ($schedCache['last_tick_at'] ?? null) : null,
+                'last_tick_ago_sec' => $schedTickTs > 0 ? max(0, time() - $schedTickTs) : null,
+                'source' => is_array($schedCache) ? ($schedCache['source'] ?? null) : null,
+                'server_time_wib' => Carbon::now('Asia/Jakarta')->format('H:i:s'),
+                'server_date_wib' => Carbon::now('Asia/Jakarta')->format('d M Y'),
+                'server_time_utc' => Carbon::now('UTC')->format('H:i:s'),
+                'checked_events' => is_array($schedCache)
+                    ? (int) ($schedCache['checked_events'] ?? 0)
+                    : $customEventsRaw->where('trigger_mode', 'schedule')->where('is_enabled', true)->count(),
+                'last_error' => is_array($schedCache) ? ($schedCache['last_error'] ?? null) : null,
             ],
             'guildResources' => Inertia::defer(fn () => $loadAllGuildResources(), 'discord_resources'),
             'channels' => Inertia::defer(fn () => $activeGuildId ? ($loadAllGuildResources()[$activeGuildId]['channels'] ?? []) : [], 'discord_resources'),
@@ -405,6 +427,40 @@ class DiscordHookController extends Controller
         $ce->delete();
 
         return back()->with('success', "Custom Event '{$name}' berhasil dihapus.");
+    }
+
+    public function runScheduledNow(ScheduledEventRunner $scheduler)
+    {
+        $res = $scheduler->runDueEventsDetailed('web_manual_check');
+
+        if ($res['dispatched'] > 0) {
+            return back()->with(
+                'success',
+                "⏰ {$res['dispatched']} jadwal jatuh tempo berhasil dijalankan ({$res['hooks_succeeded']}/{$res['hooks_triggered']} hook OK) pada {$res['server_time_wib']} WIB."
+            );
+        }
+
+        $soonest = null;
+        $soonestIso = null;
+        if (Schema::hasTable('discord.discord_custom_events')) {
+            $scheduledEvents = DiscordCustomEvent::where('trigger_mode', 'schedule')
+                ->where('is_enabled', true)
+                ->get();
+
+            foreach ($scheduledEvents as $ce) {
+                $info = $scheduler->nextRunInfo($ce);
+                if (!empty($info['next_run_iso']) && ($soonestIso === null || $info['next_run_iso'] < $soonestIso)) {
+                    $soonestIso = $info['next_run_iso'];
+                    $soonest = "{$ce->name} ({$info['next_run_local']})";
+                }
+            }
+        }
+
+        $nextText = $soonest ? " Jadwal berikutnya: {$soonest}." : '';
+        return back()->with(
+            'success',
+            "🕒 Cek selesai pada {$res['server_time_wib']} WIB — {$res['checked']} jadwal aktif diperiksa, belum ada yang jatuh tempo menit ini.{$nextText}"
+        );
     }
 
     private function validateCustomEvent(Request $request, ?DiscordCustomEvent $existing = null): array

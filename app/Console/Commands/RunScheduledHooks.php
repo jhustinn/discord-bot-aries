@@ -13,7 +13,8 @@ class RunScheduledHooks extends Command
     public function handle(ScheduledEventRunner $runner): int
     {
         $runner->runDueEvents(
-            fn (string $msg, bool $isError = false) => $isError ? $this->error($msg) : $this->info($msg)
+            fn (string $msg, bool $isError = false) => $isError ? $this->error($msg) : $this->info($msg),
+            'artisan_schedule'
         );
 
         return self::SUCCESS;

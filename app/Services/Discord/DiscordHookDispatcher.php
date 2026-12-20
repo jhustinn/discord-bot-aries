@@ -145,7 +145,17 @@ class DiscordHookDispatcher
             $renderedText = $this->renderTemplate((string) ($hook->message_template ?? ''), $ctx);
             $guildId = $hook->discord_guilds_id ?: ($ctx['guild_id'] ?? null);
 
-            switch ($hook->action_type) {
+            $botConfig = app(BotConfigService::class);
+            $prevOverrideBotId = $botConfig->getOverrideBotId();
+            if ($guildId && BotConfigService::isValidSnowflake($guildId)) {
+                $resolvedBotId = $botConfig->resolveBotIdForGuild((string) $guildId, $hook->global_departemen_id);
+                if ($resolvedBotId !== null) {
+                    $botConfig->setOverrideBotId($resolvedBotId);
+                }
+            }
+
+            try {
+                switch ($hook->action_type) {
                 case 'send_embed':
                     $channelId = $hook->channel_id ?: ($ctx['channel_id'] ?? null);
                     $target = $channelId ? "#{$channelId}" : 'missing-channel';
@@ -335,6 +345,9 @@ class DiscordHookDispatcher
                 default:
                     throw new \RuntimeException("Action type '{$hook->action_type}' tidak dikenal.");
             }
+            } finally {
+                $botConfig->setOverrideBotId($prevOverrideBotId);
+            }
         } catch (\Throwable $e) {
             $ok = false;
             $summary = $e->getMessage();
@@ -347,11 +360,15 @@ class DiscordHookDispatcher
 
         $durationMs = (int) round((microtime(true) - $started) * 1000);
 
-        $hook->update([
+        $updateData = [
             'trigger_count' => $hook->trigger_count + 1,
             'last_triggered_at' => now(),
             'last_error' => $ok ? null : mb_substr($summary, 0, 500),
-        ]);
+        ];
+        DiscordEventHook::withoutGlobalScope('departemen')
+            ->where('discord_event_hooks_id', $hook->discord_event_hooks_id)
+            ->update($updateData);
+        $hook->fill($updateData);
 
         DiscordEventHookLog::withoutGlobalScope('departemen')->create([
             'global_departemen_id' => $hook->global_departemen_id,

@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\BotSetting;
+use App\Models\DiscordBotServer;
 use App\Models\DiscordCustomEvent;
 use App\Models\DiscordEventHook;
 use App\Models\DiscordEventHookLog;
@@ -13,6 +15,7 @@ use App\Services\Discord\DiscordHookDispatcher;
 use App\Services\Discord\ScheduledEventRunner;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -393,6 +396,7 @@ class DiscordHooksTest extends TestCase
             ]);
 
             $dep = GlobalDepartemen::where('is_default', true)->firstOrFail();
+            $super = $this->createSuperAdmin($dep);
 
             $morning = DiscordCustomEvent::withoutGlobalScope('departemen')->create([
                 'global_departemen_id' => $dep->global_departemen_id,
@@ -438,11 +442,18 @@ class DiscordHooksTest extends TestCase
                 'is_enabled' => true,
             ]);
 
+            // Prior manual trigger in the same minute must NOT block the scheduled run
+            $this->actingAs($super)
+                ->post("/discord/hooks/custom-events/{$morning->discord_custom_events_id}/trigger")
+                ->assertRedirect()
+                ->assertSessionHas('success');
+            Http::assertSentCount(1);
+
             $runner = app(ScheduledEventRunner::class);
-            $firstCount = $runner->runDueEvents();
+            $firstCount = $runner->runDueEvents(null, 'bot_daemon');
             $this->assertSame(1, $firstCount);
 
-            Http::assertSentCount(1);
+            Http::assertSentCount(2);
             Http::assertSent(function ($req) {
                 return $req->url() === 'https://sched.example.test/morning'
                     && str_contains($req->body(), 'Pagi! Clan War dimulai!');
@@ -450,17 +461,92 @@ class DiscordHooksTest extends TestCase
 
             $morning->refresh();
             $evening->refresh();
-            $this->assertSame(1, $morning->trigger_count);
+            $this->assertSame(2, $morning->trigger_count);
             $this->assertNotNull($morning->last_triggered_at);
             $this->assertSame(0, $evening->trigger_count);
 
-            // Second call and Artisan command in the same minute must be deduplicated
+            $telemetry = Cache::get('discord_scheduler_status');
+            $this->assertIsArray($telemetry);
+            $this->assertSame(2, $telemetry['checked_events'] ?? null);
+            $this->assertSame('bot_daemon', $telemetry['source'] ?? null);
+            $this->assertNotEmpty($telemetry['server_time_wib'] ?? null);
+
+            // Second call, Artisan command, and manual web scheduler check in the same minute must be deduplicated
             $secondCount = $runner->runDueEvents();
             $this->assertSame(0, $secondCount);
             $this->artisan('hooks:run-scheduled')->assertExitCode(0);
-            Http::assertSentCount(1);
+            $this->actingAs($super)
+                ->post('/discord/hooks/custom-events/run-scheduled')
+                ->assertRedirect()
+                ->assertSessionHas('success');
+            Http::assertSentCount(2);
         } finally {
             Carbon::setTestNow();
         }
+    }
+
+    public function test_hook_dispatcher_uses_secondary_bot_token_for_assigned_guild_in_cli(): void
+    {
+        $dep = GlobalDepartemen::where('is_default', true)->firstOrFail();
+
+        BotSetting::withoutGlobalScope('departemen')->create([
+            'global_departemen_id' => $dep->global_departemen_id,
+            'label' => 'Primary Bot',
+            'discord_token' => 'PRIMARY_BOT_TOKEN_TEST_123456',
+            'is_primary' => true,
+            'is_active' => true,
+        ]);
+
+        $secondaryBot = BotSetting::withoutGlobalScope('departemen')->create([
+            'global_departemen_id' => $dep->global_departemen_id,
+            'label' => 'Secondary Bot',
+            'discord_token' => 'SECONDARY_BOT_TOKEN_TEST_999999',
+            'is_primary' => false,
+            'is_active' => true,
+        ]);
+
+        DiscordBotServer::withoutGlobalScope('departemen')->create([
+            'global_departemen_id' => $dep->global_departemen_id,
+            'discord_bot_settings_id' => $secondaryBot->discord_bot_settings_id,
+            'discord_guilds_id' => '1543771156362952854',
+            'server_name' => 'Secondary Guild',
+            'is_active' => true,
+            'is_default_server' => true,
+        ]);
+
+        DiscordEventHook::withoutGlobalScope('departemen')->create([
+            'global_departemen_id' => $dep->global_departemen_id,
+            'discord_guilds_id' => '1543771156362952854',
+            'name' => 'Secondary Bot Channel Alert',
+            'event_type' => 'custom:secondary_sched',
+            'action_type' => 'send_message',
+            'channel_id' => '1543993464986009690',
+            'message_template' => '{message}',
+            'is_enabled' => true,
+        ]);
+
+        Http::fake([
+            'https://discord.com/api/v10/channels/1543993464986009690/messages' => Http::response([
+                'id' => '998877',
+                'content' => 'Hello secondary!',
+            ], 200),
+        ]);
+
+        $results = app(DiscordHookDispatcher::class)->dispatch(
+            'custom:secondary_sched',
+            ['message' => 'Hello secondary!'],
+            $dep->global_departemen_id
+        );
+
+        $this->assertCount(1, $results);
+        $this->assertTrue($results[0]['ok']);
+
+        Http::assertSent(function ($req) {
+            return $req->url() === 'https://discord.com/api/v10/channels/1543993464986009690/messages'
+                && $req->header('Authorization') === ['Bot SECONDARY_BOT_TOKEN_TEST_999999'];
+        });
+        Http::assertNotSent(function ($req) {
+            return $req->header('Authorization') === ['Bot PRIMARY_BOT_TOKEN_TEST_123456'];
+        });
     }
 }

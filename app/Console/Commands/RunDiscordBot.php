@@ -80,6 +80,38 @@ class RunDiscordBot extends Command
                 'storeMessages' => true,
             ]);
 
+            if (!$this->option('test')) {
+                // Start scheduled event runner and graceful stop watcher immediately on the event loop
+                // so schedules keep ticking even if Gateway init or guild sync is slow or throws.
+                $discord->getLoop()->addPeriodicTimer(10, function () {
+                    try {
+                        app(ScheduledEventRunner::class)->runDueEvents(
+                            fn (string $msg, bool $isError = false) => $isError ? $this->error($msg) : $this->info($msg),
+                            'bot_daemon'
+                        );
+                    } catch (\Throwable $e) {
+                        $this->warn("Scheduled event runner warning: {$e->getMessage()}");
+                        try {
+                            \Illuminate\Support\Facades\DB::reconnect();
+                        } catch (\Throwable) {
+                        }
+                    }
+                });
+
+                $discord->getLoop()->addPeriodicTimer(3, function () use ($discord) {
+                    try {
+                        $stopBefore = (int) (Cache::get('discord_bot_stop_before') ?? 0);
+                        if ($stopBefore > 0 && $this->startedAt <= $stopBefore) {
+                            $this->warn('Stop requested from Admin Panel. Disconnecting gracefully...');
+                            Cache::forget('discord_bot_heartbeat');
+                            $discord->close();
+                        }
+                    } catch (\Throwable $e) {
+                        // Never crash the event loop on transient cache/DB error
+                    }
+                });
+            }
+
             $discord->on('init', function (Discord $discord) use ($departemenContext, $discordRest) {
                 $this->newLine();
                 $this->info('======================================================');
@@ -88,42 +120,46 @@ class RunDiscordBot extends Command
                 $this->info("🏰 Guilds connected: {$discord->guilds->count()}");
 
                 foreach ($discord->guilds as $guild) {
-                    $dep = $departemenContext->setCurrentByGuild((string) $guild->id);
-                    $depLabel = $dep ? "{$dep->code}" : 'DEFAULT';
-                    $this->line("   - {$guild->name} (ID: {$guild->id}, Members: {$guild->member_count}, Client: {$depLabel})");
-                    DiscordGuild::withoutGlobalScope('departemen')->updateOrCreate(
-                        ['discord_guilds_id' => (string) $guild->id],
-                        [
-                            'global_departemen_id' => $dep?->global_departemen_id,
-                            'name' => (string) $guild->name,
-                            'icon' => $guild->icon ? (string) $guild->icon : null,
-                            'member_count' => (int) ($guild->member_count ?? 0),
-                            'is_active' => true,
-                        ]
-                    );
-
-                    // Sync all server members into discord.discord_users
-                    $syncedMembers = 0;
-                    foreach ($discordRest->getAllMembers((string) $guild->id) as $m) {
-                        if (empty($m['id'])) {
-                            continue;
-                        }
-                        DiscordUser::withoutGlobalScope('departemen')->updateOrCreate(
-                            ['discord_users_id' => (string) $m['id']],
+                    try {
+                        $dep = $departemenContext->setCurrentByGuild((string) $guild->id);
+                        $depLabel = $dep ? "{$dep->code}" : 'DEFAULT';
+                        $this->line("   - {$guild->name} (ID: {$guild->id}, Members: {$guild->member_count}, Client: {$depLabel})");
+                        DiscordGuild::withoutGlobalScope('departemen')->updateOrCreate(
+                            ['discord_guilds_id' => (string) $guild->id],
                             [
                                 'global_departemen_id' => $dep?->global_departemen_id,
-                                'username' => $m['username'] ?? (string) $m['id'],
-                                'global_name' => $m['displayName'] ?? null,
-                                'avatar' => $m['avatar'] ?? null,
-                                'is_bot' => (bool) ($m['isBot'] ?? false),
-                                'joined_at' => !empty($m['joinedAt']) ? $m['joinedAt'] : now(),
+                                'name' => (string) $guild->name,
+                                'icon' => $guild->icon ? (string) $guild->icon : null,
+                                'member_count' => (int) ($guild->member_count ?? 0),
+                                'is_active' => true,
                             ]
                         );
-                        $syncedMembers++;
-                    }
-                    $this->line("   ✅ Synced {$syncedMembers} server member(s) into discord.discord_users");
 
-                    $this->registerSlashCommands($discord->application->id, (string) $guild->id);
+                        // Sync all server members into discord.discord_users
+                        $syncedMembers = 0;
+                        foreach ($discordRest->getAllMembers((string) $guild->id) as $m) {
+                            if (empty($m['id'])) {
+                                continue;
+                            }
+                            DiscordUser::withoutGlobalScope('departemen')->updateOrCreate(
+                                ['discord_users_id' => (string) $m['id']],
+                                [
+                                    'global_departemen_id' => $dep?->global_departemen_id,
+                                    'username' => $m['username'] ?? (string) $m['id'],
+                                    'global_name' => $m['displayName'] ?? null,
+                                    'avatar' => $m['avatar'] ?? null,
+                                    'is_bot' => (bool) ($m['isBot'] ?? false),
+                                    'joined_at' => !empty($m['joinedAt']) ? $m['joinedAt'] : now(),
+                                ]
+                            );
+                            $syncedMembers++;
+                        }
+                        $this->line("   ✅ Synced {$syncedMembers} server member(s) into discord.discord_users");
+
+                        $this->registerSlashCommands($discord->application->id, (string) $guild->id);
+                    } catch (\Throwable $e) {
+                        $this->warn("Guild sync warning ({$guild->id}): {$e->getMessage()}");
+                    }
                 }
 
                 $this->info('📊 Direct Eloquent DB Stats:');
@@ -144,7 +180,17 @@ class RunDiscordBot extends Command
                     return;
                 }
 
-                // Periodic heartbeat every 15s + live presence refresh every 30s + graceful stop check every 3s
+                // One-shot immediate scheduler tick upon Gateway ready
+                try {
+                    app(ScheduledEventRunner::class)->runDueEvents(
+                        fn (string $msg, bool $isError = false) => $isError ? $this->error($msg) : $this->info($msg),
+                        'bot_daemon'
+                    );
+                } catch (\Throwable $e) {
+                    $this->warn("Initial scheduled event check warning: {$e->getMessage()}");
+                }
+
+                // Periodic heartbeat every 15s + live presence refresh every 30s
                 $discord->getLoop()->addPeriodicTimer(15, function () {
                     try {
                         $this->writeHeartbeat();
@@ -162,33 +208,6 @@ class RunDiscordBot extends Command
                         $this->applyBotPresence($discord);
                     } catch (\Throwable $e) {
                         $this->warn("Presence refresh warning: {$e->getMessage()}");
-                    }
-                });
-
-                $discord->getLoop()->addPeriodicTimer(3, function () use ($discord) {
-                    try {
-                        $stopBefore = (int) (Cache::get('discord_bot_stop_before') ?? 0);
-                        if ($stopBefore > 0 && $this->startedAt <= $stopBefore) {
-                            $this->warn('Stop requested from Admin Panel. Disconnecting gracefully...');
-                            Cache::forget('discord_bot_heartbeat');
-                            $discord->close();
-                        }
-                    } catch (\Throwable $e) {
-                        // Never crash the event loop on transient cache/DB error
-                    }
-                });
-
-                $discord->getLoop()->addPeriodicTimer(15, function () {
-                    try {
-                        app(ScheduledEventRunner::class)->runDueEvents(
-                            fn (string $msg, bool $isError = false) => $isError ? $this->error($msg) : $this->info($msg)
-                        );
-                    } catch (\Throwable $e) {
-                        $this->warn("Scheduled event runner warning: {$e->getMessage()}");
-                        try {
-                            \Illuminate\Support\Facades\DB::reconnect();
-                        } catch (\Throwable) {
-                        }
                     }
                 });
 
@@ -630,6 +649,7 @@ class RunDiscordBot extends Command
             'active_tickets' => count($this->activeTickets),
             'code_version' => $this->bootCodeVersion,
             'supports_hooks' => true,
+            'supports_scheduler' => true,
         ], 120);
     }
 

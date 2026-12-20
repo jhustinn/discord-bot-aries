@@ -17,6 +17,7 @@ export interface CustomEventItem {
     is_enabled: boolean;
     trigger_count: number;
     last_triggered_at?: string | null;
+    next_run_local?: string | null;
 }
 
 interface CustomEventModalProps {

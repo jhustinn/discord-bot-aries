@@ -186,6 +186,7 @@ Route::middleware('auth')->group(function () {
 
         // Custom Events (Incoming Webhook / Scheduled Cron / Manual Trigger)
         Route::post('/discord/hooks/custom-events', [DiscordHookController::class, 'storeCustomEvent'])->name('discord.hooks.custom-events.store');
+        Route::post('/discord/hooks/custom-events/run-scheduled', [DiscordHookController::class, 'runScheduledNow'])->name('discord.hooks.custom-events.run-scheduled');
         Route::put('/discord/hooks/custom-events/{id}', [DiscordHookController::class, 'updateCustomEvent'])->name('discord.hooks.custom-events.update');
         Route::post('/discord/hooks/custom-events/{id}/trigger', [DiscordHookController::class, 'triggerCustomEvent'])->name('discord.hooks.custom-events.trigger');
         Route::delete('/discord/hooks/custom-events/{id}', [DiscordHookController::class, 'destroyCustomEvent'])->name('discord.hooks.custom-events.destroy');

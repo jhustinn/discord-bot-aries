@@ -129,6 +129,17 @@ interface Props {
         supports_hooks: boolean;
         pid?: number | null;
     };
+    schedulerStatus?: {
+        active: boolean;
+        last_tick_at?: string | null;
+        last_tick_ago_sec?: number | null;
+        source?: string | null;
+        server_time_wib: string;
+        server_date_wib: string;
+        server_time_utc: string;
+        checked_events: number;
+        last_error?: string | null;
+    };
 }
 
 export default function DiscordHooks({
@@ -146,6 +157,7 @@ export default function DiscordHooks({
     actionCatalog,
     hasFeature,
     botDaemonState,
+    schedulerStatus,
 }: Props) {
     const { tr, locale } = useLanguage();
     const [activeTab, setActiveTab] = useState<'hooks' | 'custom_events' | 'logs'>('hooks');
@@ -155,6 +167,7 @@ export default function DiscordHooks({
     const [editingCustomEvent, setEditingCustomEvent] = useState<CustomEventItem | null>(null);
     const [copiedUrlId, setCopiedUrlId] = useState<string | null>(null);
     const [triggeringCustomId, setTriggeringCustomId] = useState<string | null>(null);
+    const [runningScheduler, setRunningScheduler] = useState(false);
     const [testingId, setTestingId] = useState<string | null>(null);
     const [restartingBot, setRestartingBot] = useState(false);
 
@@ -164,8 +177,16 @@ export default function DiscordHooks({
             preserveScroll: true,
             onFinish: () => {
                 setRestartingBot(false);
-                setTimeout(() => router.reload({ only: ['botDaemonState'] }), 4500);
+                setTimeout(() => router.reload({ only: ['botDaemonState', 'schedulerStatus'] }), 4500);
             },
+        });
+    };
+
+    const handleRunScheduledNow = () => {
+        setRunningScheduler(true);
+        router.post('/discord/hooks/custom-events/run-scheduled', {}, {
+            preserveScroll: true,
+            onFinish: () => setRunningScheduler(false),
         });
     };
 
@@ -770,6 +791,60 @@ export default function DiscordHooks({
                             </button>
                         </div>
 
+                        {/* Live Scheduler Diagnostics & Server Clock Bar */}
+                        {schedulerStatus && (
+                            <div
+                                className={`p-3.5 rounded-xl border flex flex-wrap items-center justify-between gap-3 text-xs ${
+                                    schedulerStatus.active
+                                        ? 'bg-emerald-50/70 dark:bg-emerald-950/25 border-emerald-200 dark:border-emerald-800/50 text-emerald-900 dark:text-emerald-200'
+                                        : 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-200'
+                                }`}
+                            >
+                                <div className="space-y-1 min-w-0">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                        <span className="font-bold">
+                                            {schedulerStatus.active
+                                                ? tr(
+                                                      `✅ Scheduler Aktif (cek ${schedulerStatus.last_tick_ago_sec ?? 0} dtk lalu)`,
+                                                      `✅ Scheduler Active (ticked ${schedulerStatus.last_tick_ago_sec ?? 0}s ago)`
+                                                  )
+                                                : tr(
+                                                      '⚠️ Scheduler belum berjalan di Bot Daemon — klik "Restart Bot Sekarang" di atas',
+                                                      '⚠️ Scheduler is not ticking in Bot Daemon yet — click "Restart Bot Now" above'
+                                                  )}
+                                        </span>
+                                        {schedulerStatus.source && schedulerStatus.active && (
+                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-100/80 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300">
+                                                {schedulerStatus.source}
+                                            </span>
+                                        )}
+                                    </div>
+                                    <div className="flex items-center gap-3 flex-wrap text-[11px] opacity-90">
+                                        <span>
+                                            🕒 {tr('Jam Server:', 'Server Time:')}{' '}
+                                            <strong>{schedulerStatus.server_time_wib} WIB</strong> ({schedulerStatus.server_time_utc} UTC)
+                                        </span>
+                                        <span>• {tr(`${schedulerStatus.checked_events} jadwal aktif diperiksa`, `${schedulerStatus.checked_events} active schedule(s) checked`)}</span>
+                                    </div>
+                                    {schedulerStatus.last_error && (
+                                        <p className="text-[11px] font-semibold text-red-700 dark:text-red-300 truncate">
+                                            ❌ {tr('Error Scheduler terakhir:', 'Last Scheduler error:')} {schedulerStatus.last_error}
+                                        </p>
+                                    )}
+                                </div>
+                                <button
+                                    type="button"
+                                    disabled={runningScheduler}
+                                    onClick={handleRunScheduledNow}
+                                    className="px-3.5 py-2 rounded-lg bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 hover:border-[#435ebe] text-gray-800 dark:text-gray-100 font-semibold text-xs shrink-0 disabled:opacity-50 shadow-2xs"
+                                >
+                                    {runningScheduler
+                                        ? `⏳ ${tr('Mengecek...', 'Checking...')}`
+                                        : `⏰ ${tr('Cek Jadwal Sekarang', 'Check Schedules Now')}`}
+                                </button>
+                            </div>
+                        )}
+
                         {customEvents.length === 0 ? (
                             <div className="p-10 rounded-xl bg-white dark:bg-gray-900 border border-dashed border-gray-300 dark:border-gray-700 text-center space-y-2">
                                 <div className="text-3xl">✨</div>
@@ -788,6 +863,7 @@ export default function DiscordHooks({
                                 {customEvents.map((ce) => {
                                     const attachedAll = hooks.filter((h) => h.event_type === ce.full_event_type);
                                     const attachedActive = attachedAll.filter((h) => h.is_enabled);
+                                    const hookErrors = attachedAll.filter((h) => h.last_error);
                                     const tzShort =
                                         ce.schedule_timezone === 'Asia/Jakarta'
                                             ? 'WIB'
@@ -824,6 +900,11 @@ export default function DiscordHooks({
                                                         )}
                                                     </div>
                                                     <p className="text-[11px] font-mono text-gray-400 mt-0.5">{ce.full_event_type}</p>
+                                                    {ce.trigger_mode === 'schedule' && ce.next_run_local && (
+                                                        <p className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-300 mt-0.5">
+                                                            ⏭️ {tr('Berikutnya:', 'Next run:')} {ce.next_run_local}
+                                                        </p>
+                                                    )}
                                                     {ce.description && (
                                                         <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{ce.description}</p>
                                                     )}
@@ -869,6 +950,16 @@ export default function DiscordHooks({
                                                     'Belum ada Event Hook terpasang — klik "⚡ Pasang ke Hook" agar pesan bisa terkirim ke Discord.',
                                                     'No Event Hook attached yet — click "⚡ Attach Hook" so messages can be sent to Discord.'
                                                 )}
+                                            </div>
+                                        )}
+
+                                        {hookErrors.length > 0 && (
+                                            <div className="px-2.5 py-1.5 rounded-lg bg-red-50 dark:bg-red-950/35 border border-red-200 dark:border-red-800/60 text-[11px] text-red-700 dark:text-red-300">
+                                                ❌{' '}
+                                                <strong>
+                                                    {tr('Error Hook terakhir', 'Last Hook error')} ({hookErrors[0].name}):
+                                                </strong>{' '}
+                                                {hookErrors[0].last_error}
                                             </div>
                                         )}
 

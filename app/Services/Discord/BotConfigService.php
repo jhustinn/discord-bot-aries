@@ -32,6 +32,8 @@ class BotConfigService
     /** @var array<string, ?DiscordBotServer> In-request memoization for activeServer() */
     private array $memoServers = [];
 
+    private ?int $overrideBotId = null;
+
     public static function flushMemo(): void
     {
         if (app()->bound(self::class)) {
@@ -43,6 +45,39 @@ class BotConfigService
     {
         $this->memoBots = [];
         $this->memoServers = [];
+    }
+
+    public function setOverrideBotId(?int $botId): void
+    {
+        $this->overrideBotId = $botId;
+        $this->resetMemo();
+    }
+
+    public function getOverrideBotId(): ?int
+    {
+        return $this->overrideBotId;
+    }
+
+    public function resolveBotIdForGuild(?string $guildId, ?string $departemenId = null): ?int
+    {
+        if (!$guildId || !self::isValidSnowflake($guildId)) {
+            return null;
+        }
+
+        try {
+            $query = DiscordBotServer::withoutGlobalScope('departemen')
+                ->where('discord_guilds_id', trim($guildId))
+                ->where('is_active', true);
+
+            if ($departemenId) {
+                $query->where('global_departemen_id', $departemenId);
+            }
+
+            $botId = $query->orderByDesc('is_default_server')->value('discord_bot_settings_id');
+            return $botId ? (int) $botId : null;
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     public static function isValidSnowflake(mixed $value): bool
@@ -199,7 +234,8 @@ class BotConfigService
             $sessionBotId = ($botId === null && app()->bound('session') && Session::isStarted())
                 ? (string) Session::get($this->botSessionKey(), '')
                 : '';
-            $memoKey = "{$depId}:{$sessionBotId}:" . ($botId ?? 'auto');
+            $overrideKey = $this->overrideBotId ?? 'none';
+            $memoKey = "{$depId}:{$sessionBotId}:{$overrideKey}:" . ($botId ?? 'auto');
 
             if (array_key_exists($memoKey, $this->memoBots)) {
                 return $this->memoBots[$memoKey];
@@ -207,6 +243,15 @@ class BotConfigService
 
             if ($botId !== null) {
                 return $this->memoBots[$memoKey] = BotSetting::where('discord_bot_settings_id', $botId)->first();
+            }
+
+            if ($this->overrideBotId !== null) {
+                $found = BotSetting::withoutGlobalScope('departemen')
+                    ->where('discord_bot_settings_id', $this->overrideBotId)
+                    ->first();
+                if ($found) {
+                    return $this->memoBots[$memoKey] = $found;
+                }
             }
 
             if ($sessionBotId !== '') {
