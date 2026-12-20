@@ -270,29 +270,81 @@ export default function HookFormModal({
 
     const isLoadingResources = guildResources === undefined && channels === undefined;
 
-    const resolvedResources = useMemo(() => {
+    const allKnownResources = useMemo(() => {
         const serverNameById: Record<string, string> = {};
         servers.forEach((s) => {
             serverNameById[s.id] = s.name;
         });
+        const roleMap = new Map<string, HookRoleItem & { guildId: string; serverName: string }>();
+        const memberMap = new Map<string, HookMemberItem & { guildId: string; serverName: string }>();
+        const channelMap = new Map<string, HookChannelItem & { guildId: string; serverName: string }>();
 
-        const guildId = data.discord_guilds_id;
+        if (guildResources) {
+            Object.entries(guildResources).forEach(([gid, b]) => {
+                const sName = serverNameById[gid] || gid;
+                (b?.roles || []).forEach((r) => {
+                    if (!roleMap.has(r.id)) roleMap.set(r.id, { ...r, guildId: gid, serverName: sName });
+                });
+                (b?.members || []).forEach((m) => {
+                    if (!memberMap.has(m.id)) memberMap.set(m.id, { ...m, guildId: gid, serverName: sName });
+                });
+                [...(b?.channels || []), ...(b?.voiceChannels || [])].forEach((c) => {
+                    if (!channelMap.has(c.id)) channelMap.set(c.id, { ...c, guildId: gid, serverName: sName });
+                });
+            });
+        }
+        (roles || []).forEach((r) => {
+            if (!roleMap.has(r.id)) {
+                roleMap.set(r.id, {
+                    ...r,
+                    guildId: activeGuildId || '',
+                    serverName: (activeGuildId && serverNameById[activeGuildId]) || '',
+                });
+            }
+        });
+        [...(channels || []), ...(voiceChannels || [])].forEach((c) => {
+            if (!channelMap.has(c.id)) {
+                channelMap.set(c.id, {
+                    ...c,
+                    guildId: activeGuildId || '',
+                    serverName: (activeGuildId && serverNameById[activeGuildId]) || '',
+                });
+            }
+        });
+
+        return { roleMap, memberMap, channelMap, serverNameById };
+    }, [guildResources, roles, channels, voiceChannels, servers, activeGuildId]);
+
+    const resolvedResources = useMemo(() => {
+        const serverNameById = allKnownResources.serverNameById;
+        const inferredGuildId =
+            !data.discord_guilds_id && data.channel_id
+                ? allKnownResources.channelMap.get(data.channel_id)?.guildId || ''
+                : '';
+        const guildId = data.discord_guilds_id || inferredGuildId;
+
         if (guildId) {
             const bundle = guildResources?.[guildId];
             if (bundle) {
                 return {
-                    channels: bundle.channels.map((c) => ({ ...c, serverName: serverNameById[guildId] })),
+                    effectiveGuildId: guildId,
+                    channels: data.discord_guilds_id
+                        ? bundle.channels.map((c) => ({ ...c, serverName: serverNameById[guildId] }))
+                        : Object.entries(guildResources || {}).flatMap(([gid, b]) =>
+                              (b?.channels || []).map((c) => ({ ...c, serverName: serverNameById[gid] || gid }))
+                          ),
                     voiceChannels: bundle.voiceChannels.map((c) => ({ ...c, serverName: serverNameById[guildId] })),
                     roles: bundle.roles.filter((r) => !r.managed).map((r) => ({ ...r, serverName: serverNameById[guildId] })),
                     allRoles: bundle.roles.map((r) => ({ ...r, serverName: serverNameById[guildId] })),
                     members: (bundle.members || []).map((m) => ({ ...m, serverName: serverNameById[guildId] })),
                     emojis: bundle.emojis || [],
                     error: bundle.error || null,
-                    multiServer: false,
+                    multiServer: !data.discord_guilds_id && Object.keys(guildResources || {}).length > 1,
                 };
             }
             if (guildId === activeGuildId) {
                 return {
+                    effectiveGuildId: guildId,
                     channels: (channels || []).map((c) => ({ ...c, serverName: serverNameById[guildId] })),
                     voiceChannels: (voiceChannels || []).map((c) => ({ ...c, serverName: serverNameById[guildId] })),
                     roles: (roles || []).filter((r) => !r.managed).map((r) => ({ ...r, serverName: serverNameById[guildId] })),
@@ -304,6 +356,7 @@ export default function HookFormModal({
                 };
             }
             return {
+                effectiveGuildId: guildId,
                 channels: (channels || []).map((c) => ({ ...c, serverName: activeGuildId ? serverNameById[activeGuildId] : undefined })),
                 voiceChannels: (voiceChannels || []).map((c) => ({ ...c, serverName: activeGuildId ? serverNameById[activeGuildId] : undefined })),
                 roles: (roles || []).filter((r) => !r.managed).map((r) => ({ ...r, serverName: activeGuildId ? serverNameById[activeGuildId] : undefined })),
@@ -315,7 +368,7 @@ export default function HookFormModal({
             };
         }
 
-        // "All Active Servers": merge across all guildResources if available
+        // "All Active Servers" (and no channel chosen yet): merge across all guildResources
         if (guildResources && Object.keys(guildResources).length > 0) {
             const guildKeys = Object.keys(guildResources);
             const multiServer = guildKeys.length > 1;
@@ -372,6 +425,7 @@ export default function HookFormModal({
             });
 
             return {
+                effectiveGuildId: '',
                 channels: mergedChannels,
                 voiceChannels: mergedVoice,
                 roles: mergedRoles,
@@ -384,6 +438,7 @@ export default function HookFormModal({
         }
 
         return {
+            effectiveGuildId: activeGuildId || '',
             channels: (channels || []).map((c) => ({ ...c, serverName: undefined })),
             voiceChannels: (voiceChannels || []).map((c) => ({ ...c, serverName: undefined })),
             roles: (roles || []).filter((r) => !r.managed).map((r) => ({ ...r, serverName: undefined })),
@@ -393,7 +448,7 @@ export default function HookFormModal({
             error: discordError || null,
             multiServer: false,
         };
-    }, [data.discord_guilds_id, guildResources, activeGuildId, channels, voiceChannels, roles, servers, discordError]);
+    }, [data.discord_guilds_id, data.channel_id, guildResources, activeGuildId, channels, voiceChannels, roles, allKnownResources, discordError]);
 
     const channelOptions = useMemo<CustomSelectOption<string>[]>(() => {
         const opts: CustomSelectOption<string>[] = resolvedResources.channels.map((c) => ({
@@ -584,6 +639,72 @@ export default function HookFormModal({
         setAcIndex(0);
     }, [triggerMatch?.symbol, triggerMatch?.query]);
 
+    const detectedMentions = useMemo(() => {
+        const tpl = data.message_template || '';
+        const matches = tpl.match(/<@&\d+>|<@!?\d+>|<#\d+>/g) || [];
+        const unique = Array.from(new Set(matches));
+        const targetGuild = resolvedResources.effectiveGuildId;
+
+        return unique.map((raw) => {
+            if (raw.startsWith('<@&')) {
+                const id = raw.slice(3, -1);
+                const localRole = resolvedResources.allRoles.find((r) => r.id === id);
+                const anyRole = allKnownResources.roleMap.get(id);
+                const role = localRole || anyRole;
+                const hex = role?.color && role.color.toLowerCase() !== '#000000' && role.color.toUpperCase() !== '#99AAB5'
+                    ? role.color
+                    : '#c9cdfb';
+                const mismatch = Boolean(!localRole && anyRole && targetGuild && anyRole.guildId && anyRole.guildId !== targetGuild);
+                return {
+                    raw,
+                    kind: 'role' as const,
+                    id,
+                    label: role ? `@${role.name}` : `@role-${id.slice(-4)}`,
+                    color: hex,
+                    found: Boolean(role),
+                    mismatch,
+                    actualServer: anyRole?.serverName || '',
+                };
+            }
+            if (raw.startsWith('<#')) {
+                const id = raw.slice(2, -1);
+                const localCh = [...resolvedResources.channels, ...resolvedResources.voiceChannels].find((c) => c.id === id);
+                const anyCh = allKnownResources.channelMap.get(id);
+                const ch = localCh || anyCh;
+                const mismatch = Boolean(!localCh && anyCh && targetGuild && anyCh.guildId && anyCh.guildId !== targetGuild);
+                return {
+                    raw,
+                    kind: 'channel' as const,
+                    id,
+                    label: ch ? `#${ch.name}` : `#${id.slice(-4)}`,
+                    color: '#c9cdfb',
+                    found: Boolean(ch),
+                    mismatch,
+                    actualServer: anyCh?.serverName || '',
+                };
+            }
+            const id = raw.replace(/^<@!?/, '').slice(0, -1);
+            const localMb = resolvedResources.members.find((m) => m.id === id);
+            const anyMb = allKnownResources.memberMap.get(id);
+            const mb = localMb || anyMb;
+            return {
+                raw,
+                kind: 'user' as const,
+                id,
+                label: mb ? `@${mb.displayName}` : `@user-${id.slice(-4)}`,
+                color: '#c9cdfb',
+                found: Boolean(mb),
+                mismatch: false,
+                actualServer: anyMb?.serverName || '',
+            };
+        });
+    }, [data.message_template, resolvedResources, allKnownResources]);
+
+    const mismatchedMentions = useMemo(
+        () => detectedMentions.filter((m) => m.mismatch),
+        [detectedMentions]
+    );
+
     // Close popup/autocomplete first on Escape, otherwise close modal
     useEffect(() => {
         if (!open) return;
@@ -712,21 +833,49 @@ export default function HookFormModal({
             .replace(/\{player_name\}/g, 'CommanderDemo')
             .replace(/\{timestamp\}/g, new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
 
-    const renderDiscordMarkdown = (text: string) => {
-        const rendered = renderPreviewText(text);
+    const normalizeRolePreviewColor = (hex?: string | null) => {
+        if (!hex) return '#c9cdfb';
+        const lower = hex.toLowerCase();
+        if (lower === '#000000' || lower === '#99aab5') return '#c9cdfb';
+        return hex;
+    };
+
+    const renderReadablePreviewText = (tpl: string) =>
+        renderPreviewText(tpl)
+            .replace(/<@&(\d+)>/g, (_, rid) => {
+                const role =
+                    resolvedResources.allRoles.find((r) => r.id === rid) || allKnownResources.roleMap.get(rid);
+                return role ? `@${role.name}` : `@role-${rid.slice(-4)}`;
+            })
+            .replace(/<@!?(\d+)>/g, (_, uid) => {
+                const mb =
+                    resolvedResources.members.find((m) => m.id === uid) || allKnownResources.memberMap.get(uid);
+                return mb ? `@${mb.displayName}` : `@user-${uid.slice(-4)}`;
+            })
+            .replace(/<#(\d+)>/g, (_, cid) => {
+                const ch =
+                    [...resolvedResources.channels, ...resolvedResources.voiceChannels].find((c) => c.id === cid) ||
+                    allKnownResources.channelMap.get(cid);
+                return ch ? `#${ch.name}` : `#${cid.slice(-4)}`;
+            });
+
+    const renderDiscordMarkdown = (text: string, depth = 0): React.ReactNode => {
+        const rendered = depth === 0 ? renderPreviewText(text) : text;
         const tokenRe =
-            /(<@&\d+>|<@!?\d+>|<#\d+>|<a?:[a-zA-Z0-9_]+:\d+>|@everyone|@here|\*\*[^*]+\*\*|`[^`]+`|@CommanderDemo)/g;
+            /(<@&\d+>|<@!?\d+>|<#\d+>|<a?:[a-zA-Z0-9_]+:\d+>|@everyone|@here|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|`[^`]+`|\*[^*\n]+\*|@CommanderDemo)/g;
         const parts = rendered.split(tokenRe);
         const allCh = [...resolvedResources.channels, ...resolvedResources.voiceChannels];
 
         return parts.map((part, idx) => {
+            if (!part) return null;
             if (part.startsWith('<@&') && part.endsWith('>')) {
                 const rid = part.slice(3, -1);
-                const role = resolvedResources.allRoles.find((r) => r.id === rid);
-                const color = role?.color || '#5865F2';
+                const role =
+                    resolvedResources.allRoles.find((r) => r.id === rid) || allKnownResources.roleMap.get(rid);
+                const color = normalizeRolePreviewColor(role?.color);
                 return (
                     <span
-                        key={idx}
+                        key={`${depth}-${idx}`}
                         className="px-1 rounded font-medium inline-block"
                         style={{ backgroundColor: `${color}2E`, color }}
                     >
@@ -736,18 +885,19 @@ export default function HookFormModal({
             }
             if ((part.startsWith('<@!') || part.startsWith('<@')) && part.endsWith('>')) {
                 const uid = part.replace(/^<@!?/, '').slice(0, -1);
-                const member = resolvedResources.members.find((m) => m.id === uid);
+                const member =
+                    resolvedResources.members.find((m) => m.id === uid) || allKnownResources.memberMap.get(uid);
                 return (
-                    <span key={idx} className="px-1 rounded bg-[#5865F2]/30 text-[#c9cdfb] font-medium">
+                    <span key={`${depth}-${idx}`} className="px-1 rounded bg-[#5865F2]/30 text-[#c9cdfb] font-medium">
                         @{member ? member.displayName : `user-${uid.slice(-4)}`}
                     </span>
                 );
             }
             if (part.startsWith('<#') && part.endsWith('>')) {
                 const cid = part.slice(2, -1);
-                const ch = allCh.find((c) => c.id === cid);
+                const ch = allCh.find((c) => c.id === cid) || allKnownResources.channelMap.get(cid);
                 return (
-                    <span key={idx} className="px-1 rounded bg-[#5865F2]/25 text-[#c9cdfb] font-medium">
+                    <span key={`${depth}-${idx}`} className="px-1 rounded bg-[#5865F2]/25 text-[#c9cdfb] font-medium">
                         #{ch ? ch.name : cid.slice(-4)}
                     </span>
                 );
@@ -760,7 +910,7 @@ export default function HookFormModal({
                 const ext = animated ? 'gif' : 'webp';
                 return (
                     <img
-                        key={idx}
+                        key={`${depth}-${idx}`}
                         src={`https://cdn.discordapp.com/emojis/${id}.${ext}?size=32`}
                         alt={`:${name}:`}
                         title={`:${name}:`}
@@ -770,33 +920,54 @@ export default function HookFormModal({
             }
             if (part === '@everyone' || part === '@here') {
                 return (
-                    <span key={idx} className="px-1 rounded bg-[#f0b232]/25 text-[#fbd37d] font-semibold">
+                    <span key={`${depth}-${idx}`} className="px-1 rounded bg-[#f0b232]/25 text-[#fbd37d] font-semibold">
                         {part}
                     </span>
                 );
             }
-            if (part.startsWith('**') && part.endsWith('**')) {
+            if (part.startsWith('**') && part.endsWith('**') && part.length > 4 && depth < 3) {
                 return (
-                    <strong key={idx} className="font-semibold text-white">
-                        {part.slice(2, -2)}
+                    <strong key={`${depth}-${idx}`} className="font-semibold text-white">
+                        {renderDiscordMarkdown(part.slice(2, -2), depth + 1)}
                     </strong>
+                );
+            }
+            if (part.startsWith('__') && part.endsWith('__') && part.length > 4 && depth < 3) {
+                return (
+                    <span key={`${depth}-${idx}`} className="underline">
+                        {renderDiscordMarkdown(part.slice(2, -2), depth + 1)}
+                    </span>
+                );
+            }
+            if (part.startsWith('~~') && part.endsWith('~~') && part.length > 4 && depth < 3) {
+                return (
+                    <span key={`${depth}-${idx}`} className="line-through opacity-80">
+                        {renderDiscordMarkdown(part.slice(2, -2), depth + 1)}
+                    </span>
+                );
+            }
+            if (part.startsWith('*') && part.endsWith('*') && part.length > 2 && depth < 3) {
+                return (
+                    <em key={`${depth}-${idx}`} className="italic">
+                        {renderDiscordMarkdown(part.slice(1, -1), depth + 1)}
+                    </em>
                 );
             }
             if (part.startsWith('`') && part.endsWith('`')) {
                 return (
-                    <code key={idx} className="px-1 py-0.5 rounded bg-[#1e1f22] text-[11px] font-mono text-gray-200">
+                    <code key={`${depth}-${idx}`} className="px-1 py-0.5 rounded bg-[#1e1f22] text-[11px] font-mono text-gray-200">
                         {part.slice(1, -1)}
                     </code>
                 );
             }
             if (part === '@CommanderDemo') {
                 return (
-                    <span key={idx} className="px-1 rounded bg-[#5865F2]/30 text-[#c9cdfb] font-medium">
+                    <span key={`${depth}-${idx}`} className="px-1 rounded bg-[#5865F2]/30 text-[#c9cdfb] font-medium">
                         @CommanderDemo
                     </span>
                 );
             }
-            return <React.Fragment key={idx}>{part}</React.Fragment>;
+            return <React.Fragment key={`${depth}-${idx}`}>{part}</React.Fragment>;
         });
     };
 
@@ -1592,6 +1763,11 @@ export default function HookFormModal({
                                                             placeholder={tr('Contoh: 👋 Selamat Datang, {display_name}!', 'e.g. 👋 Welcome, {display_name}!')}
                                                             className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#435ebe]/30 focus:border-[#435ebe]"
                                                         />
+                                                        {/<@&?\d+>|<@!\d+>/.test(data.embed_config.title || '') && (
+                                                            <p className="text-[10px] font-semibold text-amber-600 dark:text-amber-300 mt-1">
+                                                                ⚠️ {tr('Discord tidak merender mention (@role/@user) di Judul Embed — pindahkan ke Isi Pesan.', 'Discord does not render @role/@user mentions inside Embed Titles — move them to Message Content.')}
+                                                            </p>
+                                                        )}
                                                     </div>
 
                                                     {/* Color Swatches + Mention Toggle */}
@@ -1908,6 +2084,64 @@ export default function HookFormModal({
                                                     />
                                                 </div>
 
+                                                {/* Live Visual Mention Decoder Strip + Cross-Server Warning */}
+                                                {detectedMentions.length > 0 && (
+                                                    <div className="p-2.5 rounded-xl bg-[#5865F2]/8 dark:bg-[#5865F2]/12 border border-[#5865F2]/25 space-y-1.5">
+                                                        <div className="flex flex-wrap items-center gap-1.5">
+                                                            <span className="text-[10px] font-bold uppercase tracking-wider text-[#5865F2] dark:text-[#c9cdfb]">
+                                                                ✨ {tr('Terbaca di Discord:', 'Renders in Discord as:')}
+                                                            </span>
+                                                            {detectedMentions.map((m) => (
+                                                                <span
+                                                                    key={m.raw}
+                                                                    title={`${m.raw}${m.actualServer ? ` (${m.actualServer})` : ''}`}
+                                                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border"
+                                                                    style={{
+                                                                        backgroundColor: m.mismatch ? 'rgba(245, 158, 11, 0.16)' : `${m.color}24`,
+                                                                        borderColor: m.mismatch ? 'rgba(245, 158, 11, 0.5)' : `${m.color}55`,
+                                                                        color: m.mismatch ? '#f59e0b' : m.color,
+                                                                    }}
+                                                                >
+                                                                    <span>{m.label}</span>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            const cleaned = (data.message_template || '')
+                                                                                .replaceAll(m.raw, '')
+                                                                                .replace(/\s{2,}/g, ' ')
+                                                                                .trimStart();
+                                                                            setData('message_template', cleaned);
+                                                                        }}
+                                                                        className="opacity-70 hover:opacity-100 leading-none ml-0.5"
+                                                                        title={tr('Hapus tag ini', 'Remove this tag')}
+                                                                    >
+                                                                        ×
+                                                                    </button>
+                                                                </span>
+                                                            ))}
+                                                        </div>
+                                                        <p className="text-[10px] text-gray-500 dark:text-slate-400">
+                                                            {tr(
+                                                                'Kode seperti <@&ID> di kotak teks adalah format ping resmi Discord dan otomatis berubah menjadi @NamaRole saat dikirim.',
+                                                                'Codes like <@&ID> inside the box are Discord\'s official ping format and automatically display as @RoleName when sent.'
+                                                            )}
+                                                        </p>
+                                                        {mismatchedMentions.length > 0 && (
+                                                            <p className="text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                                                                ⚠️{' '}
+                                                                {mismatchedMentions
+                                                                    .map((m) =>
+                                                                        tr(
+                                                                            `${m.label} berasal dari server "${m.actualServer}" — mungkin tampil sebagai @deleted-role di server tujuan!`,
+                                                                            `${m.label} belongs to server "${m.actualServer}" — it may show as @deleted-role in the target server!`
+                                                                        )
+                                                                    )
+                                                                    .join(' • ')}
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                )}
+
                                                 {/* Clickable Smart Variable Chips */}
                                                 <div className="space-y-1.5">
                                                     <div className="flex flex-wrap items-center gap-1.5">
@@ -2188,7 +2422,7 @@ export default function HookFormModal({
                                                             <div className="flex items-start justify-between gap-2.5">
                                                                 <div className="space-y-1 min-w-0 flex-1">
                                                                     <p className="text-[13px] font-bold text-white break-words">
-                                                                        {renderPreviewText(data.embed_config.title || data.name || tr('Judul Embed', 'Embed Title'))}
+                                                                        {renderReadablePreviewText(data.embed_config.title || data.name || tr('Judul Embed', 'Embed Title'))}
                                                                     </p>
                                                                     <p className="text-xs text-gray-300 whitespace-pre-wrap leading-relaxed break-words">
                                                                         {data.message_template
@@ -2212,7 +2446,7 @@ export default function HookFormModal({
                                                             )}
                                                             {data.embed_config.footer && (
                                                                 <p className="text-[10px] text-gray-400 pt-0.5">
-                                                                    {renderPreviewText(data.embed_config.footer)}
+                                                                    {renderReadablePreviewText(data.embed_config.footer)}
                                                                 </p>
                                                             )}
                                                         </div>
@@ -2269,7 +2503,7 @@ export default function HookFormModal({
                                                     event: data.event_type,
                                                     server: previewServerName,
                                                     user: 'commanderdemo',
-                                                    message: renderPreviewText(data.message_template || 'Event triggered'),
+                                                    message: renderReadablePreviewText(data.message_template || 'Event triggered'),
                                                 },
                                                 null,
                                                 2
