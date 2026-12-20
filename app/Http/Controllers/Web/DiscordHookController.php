@@ -146,6 +146,8 @@ class DiscordHookController extends Controller
                 $channelErr = empty($rawChannels) ? $discord->getLastError() : null;
                 $rawRoles = $discord->getRoles($gid, $forceRefresh);
                 $roleErr = empty($rawRoles) ? $discord->getLastError() : null;
+                $rawMembers = $discord->getAllMembers($gid, 1, $forceRefresh);
+                $rawEmojis = $discord->getGuildEmojis($gid, $forceRefresh);
 
                 $guildResourcesCache[$gid] = [
                     'channels' => collect($rawChannels)
@@ -167,11 +169,35 @@ class DiscordHookController extends Controller
                         ->values()
                         ->all(),
                     'roles' => collect($rawRoles)
-                        ->filter(fn ($r) => ($r['name'] ?? '') !== '@everyone' && empty($r['managed']))
+                        ->filter(fn ($r) => ($r['name'] ?? '') !== '@everyone')
                         ->map(fn ($r) => [
                             'id' => (string) $r['id'],
                             'name' => (string) $r['name'],
                             'color' => $r['color'] ?? '#5865F2',
+                            'managed' => !empty($r['managed']),
+                        ])
+                        ->values()
+                        ->all(),
+                    'members' => collect($rawMembers)
+                        ->filter(fn ($m) => !empty($m['id']))
+                        ->sortBy(fn ($m) => !empty($m['isBot']) ? 1 : 0)
+                        ->take(250)
+                        ->map(fn ($m) => [
+                            'id' => (string) $m['id'],
+                            'username' => (string) ($m['username'] ?? $m['id']),
+                            'displayName' => (string) ($m['displayName'] ?? $m['username'] ?? $m['id']),
+                            'avatar' => (string) ($m['avatar'] ?? 'https://cdn.discordapp.com/embed/avatars/0.png'),
+                            'isBot' => !empty($m['isBot']),
+                        ])
+                        ->values()
+                        ->all(),
+                    'emojis' => collect($rawEmojis)
+                        ->filter(fn ($e) => !empty($e['id']) && !empty($e['name']))
+                        ->map(fn ($e) => [
+                            'id' => (string) $e['id'],
+                            'name' => (string) $e['name'],
+                            'animated' => !empty($e['animated']),
+                            'url' => (string) ($e['url'] ?? ''),
                         ])
                         ->values()
                         ->all(),
@@ -200,7 +226,12 @@ class DiscordHookController extends Controller
             'guildResources' => Inertia::defer(fn () => $loadAllGuildResources(), 'discord_resources'),
             'channels' => Inertia::defer(fn () => $activeGuildId ? ($loadAllGuildResources()[$activeGuildId]['channels'] ?? []) : [], 'discord_resources'),
             'voiceChannels' => Inertia::defer(fn () => $activeGuildId ? ($loadAllGuildResources()[$activeGuildId]['voiceChannels'] ?? []) : [], 'discord_resources'),
-            'roles' => Inertia::defer(fn () => $activeGuildId ? ($loadAllGuildResources()[$activeGuildId]['roles'] ?? []) : [], 'discord_resources'),
+            'roles' => Inertia::defer(fn () => $activeGuildId
+                ? collect($loadAllGuildResources()[$activeGuildId]['roles'] ?? [])
+                    ->filter(fn ($r) => empty($r['managed']))
+                    ->values()
+                    ->all()
+                : [], 'discord_resources'),
             'discordError' => Inertia::defer(fn () => $activeGuildId ? ($loadAllGuildResources()[$activeGuildId]['error'] ?? null) : null, 'discord_resources'),
         ]);
     }

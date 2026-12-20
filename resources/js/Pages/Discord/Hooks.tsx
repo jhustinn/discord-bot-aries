@@ -24,6 +24,22 @@ interface RoleItem {
     id: string;
     name: string;
     color: string;
+    managed?: boolean;
+}
+
+interface MemberItem {
+    id: string;
+    username: string;
+    displayName: string;
+    avatar: string;
+    isBot?: boolean;
+}
+
+interface EmojiItem {
+    id: string;
+    name: string;
+    animated: boolean;
+    url: string;
 }
 
 interface HookItem {
@@ -87,6 +103,8 @@ interface GuildResourceBundle {
     channels: ChannelItem[];
     voiceChannels: ChannelItem[];
     roles: RoleItem[];
+    members?: MemberItem[];
+    emojis?: EmojiItem[];
     error?: string | null;
 }
 

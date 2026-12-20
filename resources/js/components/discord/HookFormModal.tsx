@@ -19,7 +19,63 @@ export interface HookRoleItem {
     id: string;
     name: string;
     color: string;
+    managed?: boolean;
 }
+
+export interface HookMemberItem {
+    id: string;
+    username: string;
+    displayName: string;
+    avatar: string;
+    isBot?: boolean;
+}
+
+export interface HookEmojiItem {
+    id: string;
+    name: string;
+    animated: boolean;
+    url: string;
+}
+
+interface AutocompleteItem {
+    id: string;
+    kind: 'everyone' | 'role' | 'member' | 'channel' | 'custom_emoji' | 'unicode_emoji';
+    label: string;
+    sublabel?: string;
+    insertText: string;
+    avatar?: string;
+    color?: string;
+    emojiUrl?: string;
+    unicodeChar?: string;
+    icon?: string;
+}
+
+const QUICK_UNICODE_EMOJIS: Array<{ char: string; name: string }> = [
+    { char: '🔥', name: 'fire' },
+    { char: '⚔️', name: 'war' },
+    { char: '🎉', name: 'party' },
+    { char: '👋', name: 'wave' },
+    { char: '✅', name: 'check' },
+    { char: '❌', name: 'cross' },
+    { char: '⚠️', name: 'warn' },
+    { char: '🔔', name: 'bell' },
+    { char: '📢', name: 'megaphone' },
+    { char: '🏆', name: 'trophy' },
+    { char: '🚢', name: 'ship' },
+    { char: '🚀', name: 'rocket' },
+    { char: '⭐', name: 'star' },
+    { char: '🛡️', name: 'shield' },
+    { char: '⏰', name: 'clock' },
+    { char: '🎯', name: 'target' },
+    { char: '💎', name: 'gem' },
+    { char: '👑', name: 'crown' },
+    { char: '❤️', name: 'heart' },
+    { char: '👍', name: 'thumbsup' },
+    { char: '🎮', name: 'game' },
+    { char: '📌', name: 'pin' },
+    { char: '💬', name: 'chat' },
+    { char: '⚡', name: 'zap' },
+];
 
 export interface HookCatalogMeta {
     icon: string;
@@ -76,6 +132,8 @@ export interface HookGuildResources {
     channels: HookChannelItem[];
     voiceChannels: HookChannelItem[];
     roles: HookRoleItem[];
+    members?: HookMemberItem[];
+    emojis?: HookEmojiItem[];
     error?: string | null;
 }
 
@@ -165,6 +223,9 @@ export default function HookFormModal({
     const [showAdvancedEmbed, setShowAdvancedEmbed] = useState(false);
     const [showExtraVars, setShowExtraVars] = useState(false);
     const [showWebhookSecret, setShowWebhookSecret] = useState(false);
+    const [cursorPos, setCursorPos] = useState(0);
+    const [acIndex, setAcIndex] = useState(0);
+    const [emojiPopoverOpen, setEmojiPopoverOpen] = useState(false);
     const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
     // Sync local keyword pills whenever modal opens or preset changes
@@ -179,22 +240,13 @@ export default function HookFormModal({
         if (open) {
             setStep(1);
             setShowManualChannelId(false);
+            setEmojiPopoverOpen(false);
             setShowAdvancedEmbed(
                 Boolean(data.embed_config?.footer || data.embed_config?.image_url || data.embed_config?.thumbnail_mode === 'custom')
             );
             setShowWebhookSecret(Boolean(editing?.has_webhook_secret));
         }
     }, [open, editing?.id]);
-
-    // Close on Escape key
-    useEffect(() => {
-        if (!open) return;
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') onClose();
-        };
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
-    }, [open, onClose]);
 
     const serverOptions = useMemo<CustomSelectOption<string>[]>(
         () => [
@@ -231,7 +283,10 @@ export default function HookFormModal({
                 return {
                     channels: bundle.channels.map((c) => ({ ...c, serverName: serverNameById[guildId] })),
                     voiceChannels: bundle.voiceChannels.map((c) => ({ ...c, serverName: serverNameById[guildId] })),
-                    roles: bundle.roles.map((r) => ({ ...r, serverName: serverNameById[guildId] })),
+                    roles: bundle.roles.filter((r) => !r.managed).map((r) => ({ ...r, serverName: serverNameById[guildId] })),
+                    allRoles: bundle.roles.map((r) => ({ ...r, serverName: serverNameById[guildId] })),
+                    members: (bundle.members || []).map((m) => ({ ...m, serverName: serverNameById[guildId] })),
+                    emojis: bundle.emojis || [],
                     error: bundle.error || null,
                     multiServer: false,
                 };
@@ -240,7 +295,10 @@ export default function HookFormModal({
                 return {
                     channels: (channels || []).map((c) => ({ ...c, serverName: serverNameById[guildId] })),
                     voiceChannels: (voiceChannels || []).map((c) => ({ ...c, serverName: serverNameById[guildId] })),
-                    roles: (roles || []).map((r) => ({ ...r, serverName: serverNameById[guildId] })),
+                    roles: (roles || []).filter((r) => !r.managed).map((r) => ({ ...r, serverName: serverNameById[guildId] })),
+                    allRoles: (roles || []).map((r) => ({ ...r, serverName: serverNameById[guildId] })),
+                    members: [] as Array<HookMemberItem & { serverName?: string }>,
+                    emojis: [] as HookEmojiItem[],
                     error: discordError || null,
                     multiServer: false,
                 };
@@ -248,7 +306,10 @@ export default function HookFormModal({
             return {
                 channels: (channels || []).map((c) => ({ ...c, serverName: activeGuildId ? serverNameById[activeGuildId] : undefined })),
                 voiceChannels: (voiceChannels || []).map((c) => ({ ...c, serverName: activeGuildId ? serverNameById[activeGuildId] : undefined })),
-                roles: (roles || []).map((r) => ({ ...r, serverName: activeGuildId ? serverNameById[activeGuildId] : undefined })),
+                roles: (roles || []).filter((r) => !r.managed).map((r) => ({ ...r, serverName: activeGuildId ? serverNameById[activeGuildId] : undefined })),
+                allRoles: (roles || []).map((r) => ({ ...r, serverName: activeGuildId ? serverNameById[activeGuildId] : undefined })),
+                members: [] as Array<HookMemberItem & { serverName?: string }>,
+                emojis: [] as HookEmojiItem[],
                 error: discordError || null,
                 multiServer: false,
             };
@@ -261,9 +322,14 @@ export default function HookFormModal({
             const mergedChannels: Array<HookChannelItem & { serverName?: string }> = [];
             const mergedVoice: Array<HookChannelItem & { serverName?: string }> = [];
             const mergedRoles: Array<HookRoleItem & { serverName?: string }> = [];
+            const mergedAllRoles: Array<HookRoleItem & { serverName?: string }> = [];
+            const mergedMembers: Array<HookMemberItem & { serverName?: string }> = [];
+            const mergedEmojis: HookEmojiItem[] = [];
             const seenCh = new Set<string>();
             const seenVc = new Set<string>();
             const seenRl = new Set<string>();
+            const seenMb = new Set<string>();
+            const seenEm = new Set<string>();
             let firstError: string | null = null;
 
             guildKeys.forEach((gid) => {
@@ -285,7 +351,22 @@ export default function HookFormModal({
                 (b?.roles || []).forEach((r) => {
                     if (!seenRl.has(r.id)) {
                         seenRl.add(r.id);
-                        mergedRoles.push({ ...r, serverName: sName });
+                        mergedAllRoles.push({ ...r, serverName: sName });
+                        if (!r.managed) {
+                            mergedRoles.push({ ...r, serverName: sName });
+                        }
+                    }
+                });
+                (b?.members || []).forEach((m) => {
+                    if (!seenMb.has(m.id)) {
+                        seenMb.add(m.id);
+                        mergedMembers.push({ ...m, serverName: sName });
+                    }
+                });
+                (b?.emojis || []).forEach((em) => {
+                    if (!seenEm.has(em.id)) {
+                        seenEm.add(em.id);
+                        mergedEmojis.push(em);
                     }
                 });
             });
@@ -294,6 +375,9 @@ export default function HookFormModal({
                 channels: mergedChannels,
                 voiceChannels: mergedVoice,
                 roles: mergedRoles,
+                allRoles: mergedAllRoles,
+                members: mergedMembers,
+                emojis: mergedEmojis,
                 error: mergedChannels.length === 0 ? firstError || discordError : null,
                 multiServer,
             };
@@ -302,7 +386,10 @@ export default function HookFormModal({
         return {
             channels: (channels || []).map((c) => ({ ...c, serverName: undefined })),
             voiceChannels: (voiceChannels || []).map((c) => ({ ...c, serverName: undefined })),
-            roles: (roles || []).map((r) => ({ ...r, serverName: undefined })),
+            roles: (roles || []).filter((r) => !r.managed).map((r) => ({ ...r, serverName: undefined })),
+            allRoles: (roles || []).map((r) => ({ ...r, serverName: undefined })),
+            members: [] as Array<HookMemberItem & { serverName?: string }>,
+            emojis: [] as HookEmojiItem[],
             error: discordError || null,
             multiServer: false,
         };
@@ -371,6 +458,150 @@ export default function HookFormModal({
         return Array.from(new Set([...keywords, ...draftItems]));
     }, [keywords, keywordDraft]);
 
+    // Detect `@`, `#`, `:` trigger token right before cursor in Message Content
+    const triggerMatch = useMemo(() => {
+        if (!open || step !== 3) return null;
+        const tpl = data.message_template || '';
+        const safeCursor = Math.min(cursorPos, tpl.length);
+        const before = tpl.slice(0, safeCursor);
+        const m = before.match(/(?:^|\s)([@#:])([^\s@#:]*)$/);
+        if (!m) return null;
+        const symbol = m[1] as '@' | '#' | ':';
+        const query = m[2].toLowerCase();
+        if (symbol === ':' && query.length < 1) return null;
+        const startOffset = before.length - m[2].length - 1;
+        return { symbol, query, startOffset, endOffset: safeCursor };
+    }, [open, step, data.message_template, cursorPos]);
+
+    const autocompleteItems = useMemo<AutocompleteItem[]>(() => {
+        if (!triggerMatch) return [];
+        const { symbol, query } = triggerMatch;
+
+        if (symbol === '@') {
+            const list: AutocompleteItem[] = [];
+            if ('everyone'.includes(query)) {
+                list.push({
+                    id: 'everyone',
+                    kind: 'everyone',
+                    label: '@everyone',
+                    sublabel: tr('Notifikasi semua member server', 'Notify everyone in this server'),
+                    insertText: '@everyone ',
+                    color: '#f0b232',
+                });
+            }
+            if ('here'.includes(query)) {
+                list.push({
+                    id: 'here',
+                    kind: 'everyone',
+                    label: '@here',
+                    sublabel: tr('Notifikasi member yang sedang online', 'Notify online members here'),
+                    insertText: '@here ',
+                    color: '#f0b232',
+                });
+            }
+
+            resolvedResources.allRoles
+                .filter((r) => !query || r.name.toLowerCase().includes(query))
+                .slice(0, 12)
+                .forEach((r) => {
+                    list.push({
+                        id: `role:${r.id}`,
+                        kind: 'role',
+                        label: `@${r.name}`,
+                        sublabel: resolvedResources.multiServer && r.serverName ? `ROLE • ${r.serverName}` : 'ROLE',
+                        insertText: `<@&${r.id}> `,
+                        color: r.color || '#5865F2',
+                    });
+                });
+
+            resolvedResources.members
+                .filter(
+                    (m) =>
+                        !query ||
+                        m.displayName.toLowerCase().includes(query) ||
+                        m.username.toLowerCase().includes(query)
+                )
+                .slice(0, 15)
+                .forEach((m) => {
+                    list.push({
+                        id: `member:${m.id}`,
+                        kind: 'member',
+                        label: m.displayName,
+                        sublabel: `@${m.username}${m.isBot ? ' • BOT' : ''}`,
+                        insertText: `<@${m.id}> `,
+                        avatar: m.avatar,
+                    });
+                });
+
+            return list;
+        }
+
+        if (symbol === '#') {
+            const allChannels = [...resolvedResources.channels, ...resolvedResources.voiceChannels];
+            return allChannels
+                .filter((c) => !query || c.name.toLowerCase().includes(query))
+                .slice(0, 20)
+                .map((c) => ({
+                    id: `ch:${c.id}`,
+                    kind: 'channel',
+                    label: `#${c.name}`,
+                    sublabel: resolvedResources.multiServer && c.serverName ? c.serverName : c.id,
+                    insertText: `<#${c.id}> `,
+                    icon: c.type === 2 || c.type === 13 ? '🔊' : c.type === 5 ? '📢' : '💬',
+                }));
+        }
+
+        // ':' emoji autocomplete (custom server emojis + curated unicode)
+        const emojiList: AutocompleteItem[] = [];
+        resolvedResources.emojis
+            .filter((e) => e.name.toLowerCase().includes(query))
+            .slice(0, 12)
+            .forEach((e) => {
+                emojiList.push({
+                    id: `emoji:${e.id}`,
+                    kind: 'custom_emoji',
+                    label: `:${e.name}:`,
+                    sublabel: tr('Emoji Server', 'Server Emoji'),
+                    insertText: `<${e.animated ? 'a' : ''}:${e.name}:${e.id}> `,
+                    emojiUrl: e.url,
+                });
+            });
+        QUICK_UNICODE_EMOJIS.filter((e) => e.name.includes(query))
+            .slice(0, 10)
+            .forEach((e) => {
+                emojiList.push({
+                    id: `uni:${e.name}`,
+                    kind: 'unicode_emoji',
+                    label: `:${e.name}:`,
+                    insertText: `${e.char} `,
+                    unicodeChar: e.char,
+                });
+            });
+        return emojiList;
+    }, [triggerMatch, resolvedResources, locale]);
+
+    useEffect(() => {
+        setAcIndex(0);
+    }, [triggerMatch?.symbol, triggerMatch?.query]);
+
+    // Close popup/autocomplete first on Escape, otherwise close modal
+    useEffect(() => {
+        if (!open) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                if (autocompleteItems.length > 0) {
+                    setCursorPos(0);
+                } else if (emojiPopoverOpen) {
+                    setEmojiPopoverOpen(false);
+                } else {
+                    onClose();
+                }
+            }
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [open, onClose, autocompleteItems.length, emojiPopoverOpen]);
+
     if (!open) return null;
 
     const addKeywordsFromText = (raw: string) => {
@@ -395,17 +626,60 @@ export default function HookFormModal({
         const el = textareaRef.current;
         const current = data.message_template || '';
         if (!el) {
-            setData('message_template', `${current}${current ? ' ' : ''}${token}`);
+            const next = `${current}${current ? ' ' : ''}${token}`;
+            setData('message_template', next);
+            setCursorPos(next.length);
             return;
         }
         const start = el.selectionStart ?? current.length;
         const end = el.selectionEnd ?? current.length;
         const next = current.slice(0, start) + token + current.slice(end);
+        const pos = start + token.length;
         setData('message_template', next);
+        setCursorPos(pos);
         requestAnimationFrame(() => {
             el.focus();
-            const pos = start + token.length;
             el.setSelectionRange(pos, pos);
+        });
+    };
+
+    const applyAutocomplete = (item: AutocompleteItem) => {
+        if (!triggerMatch) return;
+        const el = textareaRef.current;
+        const current = data.message_template || '';
+        const next =
+            current.slice(0, triggerMatch.startOffset) +
+            item.insertText +
+            current.slice(triggerMatch.endOffset);
+        const pos = triggerMatch.startOffset + item.insertText.length;
+        setData('message_template', next);
+        setCursorPos(pos);
+        requestAnimationFrame(() => {
+            if (el) {
+                el.focus();
+                el.setSelectionRange(pos, pos);
+            }
+        });
+    };
+
+    const triggerQuickPrefix = (prefix: '@' | '#') => {
+        setEmojiPopoverOpen(false);
+        const el = textareaRef.current;
+        const current = data.message_template || '';
+        const start = el?.selectionStart ?? current.length;
+        const end = el?.selectionEnd ?? current.length;
+        const prevChar = start > 0 ? current[start - 1] : '';
+        const needsSpace = prevChar !== '' && !/\s/.test(prevChar);
+        const chunk = `${needsSpace ? ' ' : ''}${prefix}`;
+        const next = current.slice(0, start) + chunk + current.slice(end);
+        const pos = start + chunk.length;
+        setData('message_template', next);
+        setCursorPos(pos);
+        requestAnimationFrame(() => {
+            if (el) {
+                el.focus();
+                el.setSelectionRange(pos, pos);
+            }
         });
     };
 
@@ -440,8 +714,67 @@ export default function HookFormModal({
 
     const renderDiscordMarkdown = (text: string) => {
         const rendered = renderPreviewText(text);
-        const parts = rendered.split(/(\*\*[^*]+\*\*|`[^`]+`|@CommanderDemo)/g);
+        const tokenRe =
+            /(<@&\d+>|<@!?\d+>|<#\d+>|<a?:[a-zA-Z0-9_]+:\d+>|@everyone|@here|\*\*[^*]+\*\*|`[^`]+`|@CommanderDemo)/g;
+        const parts = rendered.split(tokenRe);
+        const allCh = [...resolvedResources.channels, ...resolvedResources.voiceChannels];
+
         return parts.map((part, idx) => {
+            if (part.startsWith('<@&') && part.endsWith('>')) {
+                const rid = part.slice(3, -1);
+                const role = resolvedResources.allRoles.find((r) => r.id === rid);
+                const color = role?.color || '#5865F2';
+                return (
+                    <span
+                        key={idx}
+                        className="px-1 rounded font-medium inline-block"
+                        style={{ backgroundColor: `${color}2E`, color }}
+                    >
+                        @{role ? role.name : `role-${rid.slice(-4)}`}
+                    </span>
+                );
+            }
+            if ((part.startsWith('<@!') || part.startsWith('<@')) && part.endsWith('>')) {
+                const uid = part.replace(/^<@!?/, '').slice(0, -1);
+                const member = resolvedResources.members.find((m) => m.id === uid);
+                return (
+                    <span key={idx} className="px-1 rounded bg-[#5865F2]/30 text-[#c9cdfb] font-medium">
+                        @{member ? member.displayName : `user-${uid.slice(-4)}`}
+                    </span>
+                );
+            }
+            if (part.startsWith('<#') && part.endsWith('>')) {
+                const cid = part.slice(2, -1);
+                const ch = allCh.find((c) => c.id === cid);
+                return (
+                    <span key={idx} className="px-1 rounded bg-[#5865F2]/25 text-[#c9cdfb] font-medium">
+                        #{ch ? ch.name : cid.slice(-4)}
+                    </span>
+                );
+            }
+            const customEmojiMatch = part.match(/^<(a?):([a-zA-Z0-9_]+):(\d+)>$/);
+            if (customEmojiMatch) {
+                const animated = customEmojiMatch[1] === 'a';
+                const name = customEmojiMatch[2];
+                const id = customEmojiMatch[3];
+                const ext = animated ? 'gif' : 'webp';
+                return (
+                    <img
+                        key={idx}
+                        src={`https://cdn.discordapp.com/emojis/${id}.${ext}?size=32`}
+                        alt={`:${name}:`}
+                        title={`:${name}:`}
+                        className="inline-block w-5 h-5 align-text-bottom mx-0.5"
+                    />
+                );
+            }
+            if (part === '@everyone' || part === '@here') {
+                return (
+                    <span key={idx} className="px-1 rounded bg-[#f0b232]/25 text-[#fbd37d] font-semibold">
+                        {part}
+                    </span>
+                );
+            }
             if (part.startsWith('**') && part.endsWith('**')) {
                 return (
                     <strong key={idx} className="font-semibold text-white">
@@ -1349,20 +1682,231 @@ export default function HookFormModal({
                                                             : tr('Isi Pesan', 'Message Content')}
                                                     </label>
                                                     <span className="text-[11px] text-gray-400">
-                                                        {tr('Mendukung **tebal** & `kode`', 'Supports **bold** & `code`')}
+                                                        {tr('Ketik @ # : atau **tebal** `kode`', 'Type @ # : or **bold** `code`')}
                                                     </span>
                                                 </div>
-                                                <textarea
-                                                    ref={textareaRef}
-                                                    rows={4}
-                                                    value={data.message_template}
-                                                    onChange={(e) => setData('message_template', e.target.value)}
-                                                    placeholder={tr(
-                                                        'Halo {user}! Selamat datang di **{server}**! 🎉',
-                                                        'Hey {user}! Welcome to **{server}**! 🎉'
+
+                                                {/* Quick Mention & Emoji Toolbar */}
+                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => triggerQuickPrefix('@')}
+                                                        className="px-2 py-1 rounded-lg bg-[#5865F2]/10 hover:bg-[#5865F2] text-[#5865F2] hover:text-white dark:bg-[#5865F2]/20 dark:text-[#c9cdfb] text-[11px] font-semibold transition-colors"
+                                                    >
+                                                        @ {tr('Member / Role', 'Member / Role')}
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => insertVarAtCursor('@everyone ')}
+                                                        className="px-2 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500 text-amber-700 hover:text-white dark:text-amber-300 text-[11px] font-semibold transition-colors"
+                                                    >
+                                                        @everyone
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => insertVarAtCursor('@here ')}
+                                                        className="px-2 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500 text-amber-700 hover:text-white dark:text-amber-300 text-[11px] font-semibold transition-colors"
+                                                    >
+                                                        @here
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => triggerQuickPrefix('#')}
+                                                        className="px-2 py-1 rounded-lg bg-sky-500/10 hover:bg-sky-600 text-sky-700 hover:text-white dark:text-sky-300 text-[11px] font-semibold transition-colors"
+                                                    >
+                                                        # Channel
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setEmojiPopoverOpen((v) => !v)}
+                                                        className={`px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                                                            emojiPopoverOpen
+                                                                ? 'bg-emerald-600 text-white'
+                                                                : 'bg-emerald-500/10 hover:bg-emerald-600 text-emerald-700 hover:text-white dark:text-emerald-300'
+                                                        }`}
+                                                    >
+                                                        😀 Emoji
+                                                    </button>
+                                                </div>
+
+                                                <div className="relative">
+                                                    {/* Floating Discord @ / # / : Autocomplete Popup */}
+                                                    {autocompleteItems.length > 0 && (
+                                                        <div className="absolute left-0 right-0 bottom-full mb-1.5 z-40 rounded-xl bg-white dark:bg-[#1e1f22] border border-gray-200 dark:border-slate-700 shadow-2xl overflow-hidden">
+                                                            <div className="px-3 py-1.5 bg-gray-50 dark:bg-[#2b2d31] border-b border-gray-100 dark:border-slate-700/80 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400">
+                                                                <span>
+                                                                    {triggerMatch?.symbol === '@'
+                                                                        ? tr('Tag Member / Role', 'Mention Member / Role')
+                                                                        : triggerMatch?.symbol === '#'
+                                                                        ? tr('Tag Channel', 'Mention Channel')
+                                                                        : tr('Sisipkan Emoji', 'Insert Emoji')}
+                                                                </span>
+                                                                <span>{tr('↑↓ pilih • Enter sisipkan • Esc tutup', '↑↓ pick • Enter insert • Esc close')}</span>
+                                                            </div>
+                                                            <div className="max-h-56 overflow-y-auto py-1">
+                                                                {autocompleteItems.map((item, idx) => {
+                                                                    const active = idx === acIndex;
+                                                                    return (
+                                                                        <button
+                                                                            key={item.id}
+                                                                            type="button"
+                                                                            onMouseEnter={() => setAcIndex(idx)}
+                                                                            onMouseDown={(e) => {
+                                                                                e.preventDefault();
+                                                                                applyAutocomplete(item);
+                                                                            }}
+                                                                            className={`w-full px-3 py-2 flex items-center gap-2.5 text-left text-xs transition-colors ${
+                                                                                active
+                                                                                    ? 'bg-[#435ebe]/15 dark:bg-[#404249] text-gray-900 dark:text-white'
+                                                                                    : 'text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-[#35373c]'
+                                                                            }`}
+                                                                        >
+                                                                            {item.kind === 'member' && item.avatar && (
+                                                                                <img
+                                                                                    src={item.avatar}
+                                                                                    alt={item.label}
+                                                                                    className="w-6 h-6 rounded-full object-cover shrink-0"
+                                                                                />
+                                                                            )}
+                                                                            {item.kind === 'role' && (
+                                                                                <span
+                                                                                    className="w-3 h-3 rounded-full shrink-0"
+                                                                                    style={{ backgroundColor: item.color || '#5865F2' }}
+                                                                                />
+                                                                            )}
+                                                                            {item.kind === 'everyone' && (
+                                                                                <span className="w-6 h-6 rounded-full bg-amber-500/20 text-amber-500 flex items-center justify-center font-bold text-xs shrink-0">
+                                                                                    @
+                                                                                </span>
+                                                                            )}
+                                                                            {item.kind === 'channel' && (
+                                                                                <span className="text-sm shrink-0">{item.icon}</span>
+                                                                            )}
+                                                                            {item.kind === 'custom_emoji' && item.emojiUrl && (
+                                                                                <img
+                                                                                    src={item.emojiUrl}
+                                                                                    alt={item.label}
+                                                                                    className="w-5 h-5 object-contain shrink-0"
+                                                                                />
+                                                                            )}
+                                                                            {item.kind === 'unicode_emoji' && (
+                                                                                <span className="text-base leading-none shrink-0">{item.unicodeChar}</span>
+                                                                            )}
+
+                                                                            <span
+                                                                                className="font-semibold truncate"
+                                                                                style={item.kind === 'role' ? { color: item.color } : undefined}
+                                                                            >
+                                                                                {item.label}
+                                                                            </span>
+                                                                            {item.sublabel && (
+                                                                                <span className="ml-auto text-[10px] text-gray-400 truncate max-w-[160px]">
+                                                                                    {item.sublabel}
+                                                                                </span>
+                                                                            )}
+                                                                        </button>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        </div>
                                                     )}
-                                                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#435ebe]/30 focus:border-[#435ebe] leading-relaxed"
-                                                />
+
+                                                    {/* Inline Emoji Quick-Picker */}
+                                                    {emojiPopoverOpen && (
+                                                        <div className="absolute left-0 right-0 bottom-full mb-1.5 z-40 rounded-xl bg-white dark:bg-[#1e1f22] border border-gray-200 dark:border-slate-700 shadow-2xl p-3 space-y-2.5">
+                                                            <div className="flex items-center justify-between">
+                                                                <span className="text-[11px] font-bold text-gray-700 dark:text-slate-200">
+                                                                    😀 {tr('Pilih Emoji Cepat', 'Quick Emoji Picker')}
+                                                                </span>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setEmojiPopoverOpen(false)}
+                                                                    className="text-xs text-gray-400 hover:text-gray-700 dark:hover:text-white"
+                                                                >
+                                                                    ✕
+                                                                </button>
+                                                            </div>
+                                                            {resolvedResources.emojis.length > 0 && (
+                                                                <div className="space-y-1">
+                                                                    <p className="text-[10px] font-bold uppercase text-gray-400">
+                                                                        {tr('Emoji Server Discord', 'Server Custom Emojis')}
+                                                                    </p>
+                                                                    <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto">
+                                                                        {resolvedResources.emojis.map((em) => (
+                                                                            <button
+                                                                                key={em.id}
+                                                                                type="button"
+                                                                                title={`:${em.name}:`}
+                                                                                onClick={() => {
+                                                                                    insertVarAtCursor(`<${em.animated ? 'a' : ''}:${em.name}:${em.id}> `);
+                                                                                    setEmojiPopoverOpen(false);
+                                                                                }}
+                                                                                className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-[#2b2d31]"
+                                                                            >
+                                                                                <img src={em.url} alt={em.name} className="w-6 h-6 object-contain" />
+                                                                            </button>
+                                                                        ))}
+                                                                    </div>
+                                                                </div>
+                                                            )}
+                                                            <div className="space-y-1">
+                                                                <p className="text-[10px] font-bold uppercase text-gray-400">
+                                                                    {tr('Emoji Populer', 'Popular Emojis')}
+                                                                </p>
+                                                                <div className="flex flex-wrap gap-1">
+                                                                    {QUICK_UNICODE_EMOJIS.map((em) => (
+                                                                        <button
+                                                                            key={em.name}
+                                                                            type="button"
+                                                                            title={`:${em.name}:`}
+                                                                            onClick={() => {
+                                                                                insertVarAtCursor(`${em.char} `);
+                                                                                setEmojiPopoverOpen(false);
+                                                                            }}
+                                                                            className="w-8 h-8 rounded-lg hover:bg-gray-100 dark:hover:bg-[#2b2d31] text-lg flex items-center justify-center"
+                                                                        >
+                                                                            {em.char}
+                                                                        </button>
+                                                                    ))}
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    )}
+
+                                                    <textarea
+                                                        ref={textareaRef}
+                                                        rows={4}
+                                                        value={data.message_template}
+                                                        onChange={(e) => {
+                                                            setData('message_template', e.target.value);
+                                                            setCursorPos(e.target.selectionStart ?? e.target.value.length);
+                                                        }}
+                                                        onClick={(e) => setCursorPos(e.currentTarget.selectionStart ?? 0)}
+                                                        onKeyUp={(e) => setCursorPos(e.currentTarget.selectionStart ?? 0)}
+                                                        onKeyDown={(e) => {
+                                                            if (autocompleteItems.length === 0) return;
+                                                            if (e.key === 'ArrowDown') {
+                                                                e.preventDefault();
+                                                                setAcIndex((i) => (i + 1) % autocompleteItems.length);
+                                                            } else if (e.key === 'ArrowUp') {
+                                                                e.preventDefault();
+                                                                setAcIndex((i) => (i - 1 + autocompleteItems.length) % autocompleteItems.length);
+                                                            } else if (e.key === 'Enter' || e.key === 'Tab') {
+                                                                e.preventDefault();
+                                                                applyAutocomplete(autocompleteItems[acIndex] ?? autocompleteItems[0]);
+                                                            } else if (e.key === 'Escape') {
+                                                                e.preventDefault();
+                                                                e.stopPropagation();
+                                                                setCursorPos(0);
+                                                            }
+                                                        }}
+                                                        placeholder={tr(
+                                                            'Halo @role atau @member! Cek #channel untuk info terbaru 🎉',
+                                                            'Hey @role or @member! Check #channel for the latest update 🎉'
+                                                        )}
+                                                        className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#435ebe]/30 focus:border-[#435ebe] leading-relaxed"
+                                                    />
+                                                </div>
 
                                                 {/* Clickable Smart Variable Chips */}
                                                 <div className="space-y-1.5">

@@ -316,6 +316,28 @@ class DiscordHooksTest extends TestCase
             'https://discord.com/api/v10/guilds/1543771156362952854/roles' => Http::response([
                 ['id' => '1543999', 'name' => 'Captain', 'color' => 0x10b981, 'managed' => false],
             ], 200),
+            'https://discord.com/api/v10/guilds/770004215678369883/members*' => Http::response([
+                [
+                    'user' => ['id' => '88001', 'username' => 'admiral_one', 'global_name' => 'Admiral One', 'avatar' => null, 'bot' => false],
+                    'roles' => [],
+                ],
+            ], 200),
+            'https://discord.com/api/v10/guilds/1543771156362952854/members*' => Http::response([
+                [
+                    'user' => ['id' => '88002', 'username' => 'capt_aries', 'global_name' => 'Captain ARIES', 'avatar' => null, 'bot' => false],
+                    'roles' => ['1543999'],
+                ],
+            ], 200),
+            'https://discord.com/api/v10/guilds/770004215678369883/emojis' => Http::response([
+                ['id' => '99001', 'name' => 'aries_salute', 'animated' => false, 'available' => true],
+            ], 200),
+            'https://discord.com/api/v10/guilds/1543771156362952854/emojis' => Http::response([
+                ['id' => '99002', 'name' => 'war_fire', 'animated' => true, 'available' => true],
+            ], 200),
+            'https://discord.com/api/v10/channels/1543993464986009690/messages' => Http::response([
+                'id' => '7771',
+                'content' => 'Hello <@&1543999> @everyone!',
+            ], 200),
         ]);
 
         // 1. Stale/unassigned guild_id must recover to bot's default active server
@@ -327,7 +349,7 @@ class DiscordHooksTest extends TestCase
         preg_match('/"version":"([^"]+)"/', $pageRes->getContent(), $matches);
         $inertiaVersion = $matches[1] ?? '';
 
-        // 2. Deferred partial reload returns guildResources for BOTH servers
+        // 2. Deferred partial reload returns guildResources for BOTH servers (incl. members & emojis)
         $partial = $this->actingAs($super)
             ->withHeaders([
                 'X-Inertia' => 'true',
@@ -343,5 +365,19 @@ class DiscordHooksTest extends TestCase
         $this->assertSame('official-chat', $json['guildResources']['770004215678369883']['channels'][0]['name'] ?? null);
         $this->assertSame('clan-wars-alert', $json['guildResources']['1543771156362952854']['channels'][0]['name'] ?? null);
         $this->assertSame('Captain', $json['guildResources']['1543771156362952854']['roles'][0]['name'] ?? null);
+        $this->assertSame('Captain ARIES', $json['guildResources']['1543771156362952854']['members'][0]['displayName'] ?? null);
+        $this->assertSame('war_fire', $json['guildResources']['1543771156362952854']['emojis'][0]['name'] ?? null);
+
+        // 3. sendChannelMessage explicitly enables allowed_mentions for users, roles & everyone
+        app(\App\Services\Discord\DiscordRestService::class)->sendChannelMessage('1543993464986009690', [
+            'content' => 'Hello <@&1543999> @everyone!',
+        ]);
+        Http::assertSent(function ($req) {
+            if ($req->url() !== 'https://discord.com/api/v10/channels/1543993464986009690/messages') {
+                return false;
+            }
+            $data = $req->data();
+            return ($data['allowed_mentions']['parse'] ?? null) === ['users', 'roles', 'everyone'];
+        });
     }
 }

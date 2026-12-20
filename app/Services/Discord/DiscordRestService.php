@@ -1051,6 +1051,10 @@ class DiscordRestService
                 'parse' => ['users', 'roles', 'everyone'],
                 'replied_user' => array_key_exists('reply_ping', $payload) ? (bool) $payload['reply_ping'] : true,
             ];
+        } elseif (isset($body['content']) && !isset($body['allowed_mentions'])) {
+            $body['allowed_mentions'] = [
+                'parse' => ['users', 'roles', 'everyone'],
+            ];
         }
 
         if (count($files) > 0) {
