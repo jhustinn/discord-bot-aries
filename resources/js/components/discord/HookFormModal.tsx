@@ -72,6 +72,13 @@ export interface EditingHookMeta {
     webhook_secret_preview?: string | null;
 }
 
+export interface HookGuildResources {
+    channels: HookChannelItem[];
+    voiceChannels: HookChannelItem[];
+    roles: HookRoleItem[];
+    error?: string | null;
+}
+
 interface HookFormModalProps {
     open: boolean;
     onClose: () => void;
@@ -84,9 +91,12 @@ interface HookFormModalProps {
     onApplyPreset: (preset: 'welcome' | 'farewell' | 'autorole' | 'keyword' | 'webhook') => void;
     servers: HookServerItem[];
     activeGuildId?: string | null;
+    guildResources?: Record<string, HookGuildResources>;
     channels?: HookChannelItem[];
     voiceChannels?: HookChannelItem[];
     roles?: HookRoleItem[];
+    discordError?: string | null;
+    onReloadResources?: () => void;
     eventCatalog: Record<string, HookCatalogMeta>;
     actionCatalog: Record<string, HookCatalogMeta>;
     onCreateCustomEvent?: () => void;
@@ -137,9 +147,12 @@ export default function HookFormModal({
     onApplyPreset,
     servers,
     activeGuildId,
+    guildResources,
     channels,
     voiceChannels,
     roles,
+    discordError = null,
+    onReloadResources,
     eventCatalog,
     actionCatalog,
     onCreateCustomEvent,
@@ -203,38 +216,152 @@ export default function HookFormModal({
         [servers, locale]
     );
 
-    const channelOptions = useMemo<CustomSelectOption<string>[]>(
-        () =>
-            (channels || []).map((c) => ({
-                value: c.id,
-                label: `#${c.name}`,
-                subtitle: c.id,
-                icon: c.type === 5 ? '📢' : '💬',
-            })),
-        [channels]
-    );
+    const isLoadingResources = guildResources === undefined && channels === undefined;
 
-    const voiceChannelOptions = useMemo<CustomSelectOption<string>[]>(
-        () =>
-            (voiceChannels || []).map((c) => ({
-                value: c.id,
-                label: `🔊 ${c.name}`,
-                subtitle: c.id,
+    const resolvedResources = useMemo(() => {
+        const serverNameById: Record<string, string> = {};
+        servers.forEach((s) => {
+            serverNameById[s.id] = s.name;
+        });
+
+        const guildId = data.discord_guilds_id;
+        if (guildId) {
+            const bundle = guildResources?.[guildId];
+            if (bundle) {
+                return {
+                    channels: bundle.channels.map((c) => ({ ...c, serverName: serverNameById[guildId] })),
+                    voiceChannels: bundle.voiceChannels.map((c) => ({ ...c, serverName: serverNameById[guildId] })),
+                    roles: bundle.roles.map((r) => ({ ...r, serverName: serverNameById[guildId] })),
+                    error: bundle.error || null,
+                    multiServer: false,
+                };
+            }
+            if (guildId === activeGuildId) {
+                return {
+                    channels: (channels || []).map((c) => ({ ...c, serverName: serverNameById[guildId] })),
+                    voiceChannels: (voiceChannels || []).map((c) => ({ ...c, serverName: serverNameById[guildId] })),
+                    roles: (roles || []).map((r) => ({ ...r, serverName: serverNameById[guildId] })),
+                    error: discordError || null,
+                    multiServer: false,
+                };
+            }
+            return {
+                channels: (channels || []).map((c) => ({ ...c, serverName: activeGuildId ? serverNameById[activeGuildId] : undefined })),
+                voiceChannels: (voiceChannels || []).map((c) => ({ ...c, serverName: activeGuildId ? serverNameById[activeGuildId] : undefined })),
+                roles: (roles || []).map((r) => ({ ...r, serverName: activeGuildId ? serverNameById[activeGuildId] : undefined })),
+                error: discordError || null,
+                multiServer: false,
+            };
+        }
+
+        // "All Active Servers": merge across all guildResources if available
+        if (guildResources && Object.keys(guildResources).length > 0) {
+            const guildKeys = Object.keys(guildResources);
+            const multiServer = guildKeys.length > 1;
+            const mergedChannels: Array<HookChannelItem & { serverName?: string }> = [];
+            const mergedVoice: Array<HookChannelItem & { serverName?: string }> = [];
+            const mergedRoles: Array<HookRoleItem & { serverName?: string }> = [];
+            const seenCh = new Set<string>();
+            const seenVc = new Set<string>();
+            const seenRl = new Set<string>();
+            let firstError: string | null = null;
+
+            guildKeys.forEach((gid) => {
+                const b = guildResources[gid];
+                const sName = serverNameById[gid] || gid;
+                if (!firstError && b?.error) firstError = b.error;
+                (b?.channels || []).forEach((c) => {
+                    if (!seenCh.has(c.id)) {
+                        seenCh.add(c.id);
+                        mergedChannels.push({ ...c, serverName: sName });
+                    }
+                });
+                (b?.voiceChannels || []).forEach((c) => {
+                    if (!seenVc.has(c.id)) {
+                        seenVc.add(c.id);
+                        mergedVoice.push({ ...c, serverName: sName });
+                    }
+                });
+                (b?.roles || []).forEach((r) => {
+                    if (!seenRl.has(r.id)) {
+                        seenRl.add(r.id);
+                        mergedRoles.push({ ...r, serverName: sName });
+                    }
+                });
+            });
+
+            return {
+                channels: mergedChannels,
+                voiceChannels: mergedVoice,
+                roles: mergedRoles,
+                error: mergedChannels.length === 0 ? firstError || discordError : null,
+                multiServer,
+            };
+        }
+
+        return {
+            channels: (channels || []).map((c) => ({ ...c, serverName: undefined })),
+            voiceChannels: (voiceChannels || []).map((c) => ({ ...c, serverName: undefined })),
+            roles: (roles || []).map((r) => ({ ...r, serverName: undefined })),
+            error: discordError || null,
+            multiServer: false,
+        };
+    }, [data.discord_guilds_id, guildResources, activeGuildId, channels, voiceChannels, roles, servers, discordError]);
+
+    const channelOptions = useMemo<CustomSelectOption<string>[]>(() => {
+        const opts: CustomSelectOption<string>[] = resolvedResources.channels.map((c) => ({
+            value: c.id,
+            label: `#${c.name}`,
+            subtitle: resolvedResources.multiServer && c.serverName ? `${c.serverName} • ${c.id}` : c.id,
+            icon: c.type === 5 ? '📢' : '💬',
+        }));
+        if (data.channel_id && !opts.some((o) => o.value === data.channel_id)) {
+            opts.unshift({
+                value: data.channel_id,
+                label: `#${data.channel_id}`,
+                subtitle: tr('ID channel tersimpan', 'Saved channel ID'),
+                icon: '💬',
+            });
+        }
+        return opts;
+    }, [resolvedResources, data.channel_id, locale]);
+
+    const voiceChannelOptions = useMemo<CustomSelectOption<string>[]>(() => {
+        const opts: CustomSelectOption<string>[] = resolvedResources.voiceChannels.map((c) => ({
+            value: c.id,
+            label: `🔊 ${c.name}`,
+            subtitle: resolvedResources.multiServer && c.serverName ? `${c.serverName} • ${c.id}` : c.id,
+            icon: '🎙️',
+        }));
+        const savedVcId = data.filter_config?.voice_channel_id;
+        if (savedVcId && !opts.some((o) => o.value === savedVcId)) {
+            opts.unshift({
+                value: savedVcId,
+                label: `🔊 ${savedVcId}`,
+                subtitle: tr('ID voice tersimpan', 'Saved voice channel ID'),
                 icon: '🎙️',
-            })),
-        [voiceChannels]
-    );
+            });
+        }
+        return opts;
+    }, [resolvedResources, data.filter_config?.voice_channel_id, locale]);
 
-    const roleOptions = useMemo<CustomSelectOption<string>[]>(
-        () =>
-            (roles || []).map((r) => ({
-                value: r.id,
-                label: `@${r.name}`,
-                subtitle: r.id,
-                color: r.color || '#5865F2',
-            })),
-        [roles]
-    );
+    const roleOptions = useMemo<CustomSelectOption<string>[]>(() => {
+        const opts: CustomSelectOption<string>[] = resolvedResources.roles.map((r) => ({
+            value: r.id,
+            label: `@${r.name}`,
+            subtitle: resolvedResources.multiServer && r.serverName ? `${r.serverName} • ${r.id}` : r.id,
+            color: r.color || '#5865F2',
+        }));
+        if (data.role_id && !opts.some((o) => o.value === data.role_id)) {
+            opts.unshift({
+                value: data.role_id,
+                label: `@${data.role_id}`,
+                subtitle: tr('ID role tersimpan', 'Saved role ID'),
+                color: '#5865F2',
+            });
+        }
+        return opts;
+    }, [resolvedResources, data.role_id, locale]);
 
     const effectiveKeywords = useMemo(() => {
         const draftItems = keywordDraft
@@ -289,8 +416,8 @@ export default function HookFormModal({
         servers[0]?.name ||
         'ARIES Server';
 
-    const selectedChannel = (channels || []).find((c) => c.id === data.channel_id);
-    const selectedRole = (roles || []).find((r) => r.id === data.role_id);
+    const selectedChannel = resolvedResources.channels.find((c) => c.id === data.channel_id);
+    const selectedRole = resolvedResources.roles.find((r) => r.id === data.role_id);
 
     const eventMeta = eventCatalog[data.event_type];
     const actionMeta = actionCatalog[data.action_type];
@@ -930,18 +1057,57 @@ export default function HookFormModal({
                                             </div>
 
                                             {!showManualChannelId ? (
-                                                <CustomSelect
-                                                    options={channelOptions}
-                                                    value={data.channel_id}
-                                                    onChange={(val: string) => setData('channel_id', val)}
-                                                    placeholder={
-                                                        data.event_type === 'message_keyword'
-                                                            ? tr('Kosongkan = balas di channel asal chat member', 'Leave empty = reply in the same channel')
-                                                            : tr('Pilih channel teks...', 'Select a text channel...')
-                                                    }
-                                                    searchable
-                                                    clearable
-                                                />
+                                                <div className="space-y-2">
+                                                    <CustomSelect
+                                                        options={channelOptions}
+                                                        value={data.channel_id}
+                                                        onChange={(val: string) => setData('channel_id', val)}
+                                                        placeholder={
+                                                            isLoadingResources
+                                                                ? tr('⏳ Memuat channel dari Discord...', '⏳ Loading channels from Discord...')
+                                                                : data.event_type === 'message_keyword'
+                                                                ? tr('Kosongkan = balas di channel asal chat member', 'Leave empty = reply in the same channel')
+                                                                : tr('Pilih channel teks...', 'Select a text channel...')
+                                                        }
+                                                        searchable
+                                                        clearable
+                                                    />
+                                                    {isLoadingResources && (
+                                                        <p className="text-[11px] text-indigo-600 dark:text-indigo-300 animate-pulse">
+                                                            ⏳ {tr('Sedang mengambil daftar channel server Discord...', 'Fetching Discord server channels...')}
+                                                        </p>
+                                                    )}
+                                                    {!isLoadingResources && resolvedResources.channels.length === 0 && (
+                                                        <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-[11px] text-amber-800 dark:text-amber-200 space-y-2">
+                                                            <p>
+                                                                ⚠️{' '}
+                                                                {resolvedResources.error ||
+                                                                    tr(
+                                                                        'Daftar channel belum tersedia untuk server ini. Pastikan bot sudah berada di server & punya izin View Channels.',
+                                                                        'No channels loaded for this server yet. Ensure the bot is in this server with View Channels permission.'
+                                                                    )}
+                                                            </p>
+                                                            <div className="flex flex-wrap gap-2">
+                                                                {onReloadResources && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={onReloadResources}
+                                                                        className="px-2.5 py-1 rounded-md bg-amber-600 hover:bg-amber-700 text-white font-semibold"
+                                                                    >
+                                                                        🔄 {tr('Muat Ulang Channel', 'Reload Channels')}
+                                                                    </button>
+                                                                )}
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setShowManualChannelId(true)}
+                                                                    className="px-2.5 py-1 rounded-md border border-amber-300 dark:border-amber-700 font-semibold hover:bg-amber-100 dark:hover:bg-amber-900/40"
+                                                                >
+                                                                    ✏️ {tr('Isi ID Manual', 'Enter ID Manually')}
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                </div>
                                             ) : (
                                                 <input
                                                     type="text"

@@ -83,15 +83,24 @@ interface CatalogMeta {
     custom_event_id?: string;
 }
 
+interface GuildResourceBundle {
+    channels: ChannelItem[];
+    voiceChannels: ChannelItem[];
+    roles: RoleItem[];
+    error?: string | null;
+}
+
 interface Props {
     hooks: HookItem[];
     logs: HookLogItem[];
     customEvents?: CustomEventItem[];
     servers: ServerItem[];
     activeGuildId?: string | null;
+    guildResources?: Record<string, GuildResourceBundle>;
     channels?: ChannelItem[];
     voiceChannels?: ChannelItem[];
     roles?: RoleItem[];
+    discordError?: string | null;
     eventCatalog: Record<string, CatalogMeta>;
     actionCatalog: Record<string, CatalogMeta>;
     hasFeature: boolean;
@@ -110,9 +119,11 @@ export default function DiscordHooks({
     customEvents = [],
     servers,
     activeGuildId,
+    guildResources,
     channels,
     voiceChannels,
     roles,
+    discordError = null,
     eventCatalog,
     actionCatalog,
     hasFeature,
@@ -186,7 +197,19 @@ export default function DiscordHooks({
     );
 
     const selectServerContext = (guildId: string) => {
-        router.get('/discord/hooks', { guild_id: guildId }, { preserveState: true, preserveScroll: true });
+        router.get('/discord/hooks', { guild_id: guildId }, { preserveScroll: true });
+    };
+
+    const reloadDiscordResources = () => {
+        router.get(
+            '/discord/hooks',
+            { ...(activeGuildId ? { guild_id: activeGuildId } : {}), refresh: 1 },
+            {
+                only: ['guildResources', 'channels', 'voiceChannels', 'roles', 'discordError', 'servers', 'activeGuildId'],
+                preserveState: true,
+                preserveScroll: true,
+            }
+        );
     };
 
     const applyPresetToForm = (preset: 'welcome' | 'farewell' | 'autorole' | 'keyword' | 'webhook') => {
@@ -1104,9 +1127,12 @@ export default function DiscordHooks({
                 onApplyPreset={applyPresetToForm}
                 servers={servers}
                 activeGuildId={activeGuildId}
+                guildResources={guildResources}
                 channels={channels}
                 voiceChannels={voiceChannels}
                 roles={roles}
+                discordError={discordError}
+                onReloadResources={reloadDiscordResources}
                 eventCatalog={eventCatalog}
                 actionCatalog={actionCatalog}
                 onCreateCustomEvent={() => {

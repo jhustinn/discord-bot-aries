@@ -258,4 +258,90 @@ class DiscordHooksTest extends TestCase
         $this->assertCount(1, $res);
         $this->assertTrue($res[0]['ok']);
     }
+
+    public function test_hooks_recovers_from_stale_guild_id_and_loads_multi_guild_channels(): void
+    {
+        $dep = GlobalDepartemen::where('is_default', true)->firstOrFail();
+        $super = $this->createSuperAdmin($dep);
+
+        $bot = \App\Models\BotSetting::withoutGlobalScope('departemen')->create([
+            'global_departemen_id' => $dep->global_departemen_id,
+            'label' => 'Multi-Server Hook Bot',
+            'discord_application_id' => '999000111222333444',
+            'discord_token' => 'MTUyODk0OTYzNjc0NjcwNjk0NQ.test.discord_token_value',
+            'guild_id' => '770004215678369883',
+            'is_active' => true,
+            'is_primary' => true,
+        ]);
+
+        \App\Models\DiscordBotServer::withoutGlobalScope('departemen')->create([
+            'global_departemen_id' => $dep->global_departemen_id,
+            'discord_bot_settings_id' => $bot->discord_bot_settings_id,
+            'discord_guilds_id' => '770004215678369883',
+            'server_name' => 'Aries Official',
+            'is_active' => true,
+            'is_default_server' => true,
+        ]);
+
+        \App\Models\DiscordBotServer::withoutGlobalScope('departemen')->create([
+            'global_departemen_id' => $dep->global_departemen_id,
+            'discord_bot_settings_id' => $bot->discord_bot_settings_id,
+            'discord_guilds_id' => '1543771156362952854',
+            'server_name' => 'Project ARIES',
+            'is_active' => true,
+            'is_default_server' => false,
+        ]);
+
+        DiscordEventHook::withoutGlobalScope('departemen')->create([
+            'global_departemen_id' => $dep->global_departemen_id,
+            'discord_guilds_id' => '1543771156362952854',
+            'name' => '1 UTC Clan Wars',
+            'event_type' => 'member_join',
+            'action_type' => 'send_message',
+            'channel_id' => '1543993464986009690',
+            'message_template' => 'Clan Wars starting!',
+            'is_enabled' => true,
+        ]);
+
+        Http::fake([
+            'https://discord.com/api/v10/guilds/770004215678369883/channels' => Http::response([
+                ['id' => '7701', 'name' => 'official-chat', 'type' => 0, 'position' => 1],
+            ], 200),
+            'https://discord.com/api/v10/guilds/770004215678369883/roles' => Http::response([
+                ['id' => '7791', 'name' => 'Member', 'color' => 0x5865f2, 'managed' => false],
+            ], 200),
+            'https://discord.com/api/v10/guilds/1543771156362952854/channels' => Http::response([
+                ['id' => '1543993464986009690', 'name' => 'clan-wars-alert', 'type' => 0, 'position' => 1],
+            ], 200),
+            'https://discord.com/api/v10/guilds/1543771156362952854/roles' => Http::response([
+                ['id' => '1543999', 'name' => 'Captain', 'color' => 0x10b981, 'managed' => false],
+            ], 200),
+        ]);
+
+        // 1. Stale/unassigned guild_id must recover to bot's default active server
+        $pageRes = $this->actingAs($super)->get('/discord/hooks?guild_id=1230512877606277130');
+        $pageRes->assertOk();
+        $pageRes->assertSee('"activeGuildId":"770004215678369883"', false);
+        $pageRes->assertDontSee('"activeGuildId":"1230512877606277130"', false);
+
+        preg_match('/"version":"([^"]+)"/', $pageRes->getContent(), $matches);
+        $inertiaVersion = $matches[1] ?? '';
+
+        // 2. Deferred partial reload returns guildResources for BOTH servers
+        $partial = $this->actingAs($super)
+            ->withHeaders([
+                'X-Inertia' => 'true',
+                'X-Inertia-Version' => $inertiaVersion,
+                'X-Inertia-Partial-Component' => 'Discord/Hooks',
+                'X-Inertia-Partial-Data' => 'guildResources,channels,roles',
+            ])
+            ->get('/discord/hooks?guild_id=1230512877606277130');
+
+        $partial->assertOk();
+        $json = $partial->json('props');
+        $this->assertSame('official-chat', $json['channels'][0]['name'] ?? null);
+        $this->assertSame('official-chat', $json['guildResources']['770004215678369883']['channels'][0]['name'] ?? null);
+        $this->assertSame('clan-wars-alert', $json['guildResources']['1543771156362952854']['channels'][0]['name'] ?? null);
+        $this->assertSame('Captain', $json['guildResources']['1543771156362952854']['roles'][0]['name'] ?? null);
+    }
 }

@@ -27,22 +27,24 @@ class DiscordHookController extends Controller
         DiscordRestService $discord,
         SubscriptionGateService $gate
     ) {
-        $servers = DiscordBotServer::where('is_active', true)
-            ->orderByDesc('is_default_server')
-            ->orderBy('server_name')
-            ->get()
+        $servers = collect($botConfig->activeServersForSelector($discord))
             ->map(fn ($s) => [
-                'id' => (string) $s->discord_guilds_id,
-                'name' => $s->server_name ?: ('Server ' . $s->discord_guilds_id),
-                'icon' => $s->server_icon,
-                'is_default' => (bool) $s->is_default_server,
+                'id' => (string) ($s['id'] ?? ''),
+                'name' => (string) ($s['name'] ?? ('Server ' . ($s['id'] ?? ''))),
+                'icon' => $s['icon'] ?? null,
+                'is_default' => (bool) ($s['is_default'] ?? false),
             ])
+            ->filter(fn ($s) => $s['id'] !== '')
             ->values();
 
-        $requestedGuild = trim((string) $request->query('guild_id', ''));
-        $activeGuildId = $requestedGuild !== ''
-            ? $requestedGuild
-            : ($discord->getGuildId() ?: ($servers->first()['id'] ?? null));
+        $validServerIds = $servers->pluck('id')->all();
+        $requestedGuild = trim((string) ($request->query('guild_id') ?: $request->query('guild', '')));
+        if ($requestedGuild !== '' && (empty($validServerIds) || in_array($requestedGuild, $validServerIds, true))) {
+            $activeGuildId = $requestedGuild;
+        } else {
+            $activeGuildId = $botConfig->resolveSelectedGuildId(null, $discord) ?: ($servers->first()['id'] ?? null);
+        }
+        $forceRefresh = $request->boolean('refresh', false);
 
         $hooks = DiscordEventHook::orderByDesc('is_enabled')
             ->orderByDesc('created_at')
@@ -121,6 +123,64 @@ class DiscordHookController extends Controller
             $mergedEventCatalog[$ce->fullEventType()] = $ce->toCatalogEntry();
         }
 
+        $targetGuildIds = collect($servers)->pluck('id')
+            ->merge([$activeGuildId])
+            ->merge($hooks->pluck('discord_guilds_id'))
+            ->filter(fn ($id) => is_string($id) && BotConfigService::isValidSnowflake($id))
+            ->unique()
+            ->take(10)
+            ->values()
+            ->all();
+
+        $guildResourcesCache = null;
+        $loadAllGuildResources = function () use (&$guildResourcesCache, $discord, $targetGuildIds, $forceRefresh): array {
+            if ($guildResourcesCache !== null) {
+                return $guildResourcesCache;
+            }
+            $guildResourcesCache = [];
+            if (!$discord->isConfigured()) {
+                return $guildResourcesCache;
+            }
+            foreach ($targetGuildIds as $gid) {
+                $rawChannels = $discord->getChannels($gid, $forceRefresh);
+                $channelErr = empty($rawChannels) ? $discord->getLastError() : null;
+                $rawRoles = $discord->getRoles($gid, $forceRefresh);
+                $roleErr = empty($rawRoles) ? $discord->getLastError() : null;
+
+                $guildResourcesCache[$gid] = [
+                    'channels' => collect($rawChannels)
+                        ->filter(fn ($c) => in_array((int) ($c['type'] ?? 0), [0, 5], true))
+                        ->map(fn ($c) => [
+                            'id' => (string) $c['id'],
+                            'name' => (string) $c['name'],
+                            'type' => (int) ($c['type'] ?? 0),
+                        ])
+                        ->values()
+                        ->all(),
+                    'voiceChannels' => collect($rawChannels)
+                        ->filter(fn ($c) => in_array((int) ($c['type'] ?? 0), [2, 13], true))
+                        ->map(fn ($c) => [
+                            'id' => (string) $c['id'],
+                            'name' => (string) $c['name'],
+                            'type' => (int) ($c['type'] ?? 0),
+                        ])
+                        ->values()
+                        ->all(),
+                    'roles' => collect($rawRoles)
+                        ->filter(fn ($r) => ($r['name'] ?? '') !== '@everyone' && empty($r['managed']))
+                        ->map(fn ($r) => [
+                            'id' => (string) $r['id'],
+                            'name' => (string) $r['name'],
+                            'color' => $r['color'] ?? '#5865F2',
+                        ])
+                        ->values()
+                        ->all(),
+                    'error' => $channelErr ?: $roleErr,
+                ];
+            }
+            return $guildResourcesCache;
+        };
+
         return Inertia::render('Discord/Hooks', [
             'hooks' => $hooks,
             'logs' => $logs,
@@ -137,48 +197,11 @@ class DiscordHookController extends Controller
                 'supports_hooks' => $supportsHooks,
                 'pid' => $daemonRunning ? ($heartbeat['pid'] ?? null) : null,
             ],
-            'channels' => Inertia::defer(function () use ($discord, $activeGuildId) {
-                if (!$discord->isConfigured() || !$activeGuildId) {
-                    return [];
-                }
-                return collect($discord->getChannels($activeGuildId))
-                    ->filter(fn ($c) => in_array((int) ($c['type'] ?? 0), [0, 5], true))
-                    ->map(fn ($c) => [
-                        'id' => (string) $c['id'],
-                        'name' => (string) $c['name'],
-                        'type' => (int) ($c['type'] ?? 0),
-                    ])
-                    ->values()
-                    ->all();
-            }),
-            'voiceChannels' => Inertia::defer(function () use ($discord, $activeGuildId) {
-                if (!$discord->isConfigured() || !$activeGuildId) {
-                    return [];
-                }
-                return collect($discord->getChannels($activeGuildId))
-                    ->filter(fn ($c) => in_array((int) ($c['type'] ?? 0), [2, 13], true))
-                    ->map(fn ($c) => [
-                        'id' => (string) $c['id'],
-                        'name' => (string) $c['name'],
-                        'type' => (int) ($c['type'] ?? 0),
-                    ])
-                    ->values()
-                    ->all();
-            }),
-            'roles' => Inertia::defer(function () use ($discord, $activeGuildId) {
-                if (!$discord->isConfigured() || !$activeGuildId) {
-                    return [];
-                }
-                return collect($discord->getRoles($activeGuildId))
-                    ->filter(fn ($r) => ($r['name'] ?? '') !== '@everyone' && empty($r['managed']))
-                    ->map(fn ($r) => [
-                        'id' => (string) $r['id'],
-                        'name' => (string) $r['name'],
-                        'color' => $r['color'] ?? '#5865F2',
-                    ])
-                    ->values()
-                    ->all();
-            }),
+            'guildResources' => Inertia::defer(fn () => $loadAllGuildResources(), 'discord_resources'),
+            'channels' => Inertia::defer(fn () => $activeGuildId ? ($loadAllGuildResources()[$activeGuildId]['channels'] ?? []) : [], 'discord_resources'),
+            'voiceChannels' => Inertia::defer(fn () => $activeGuildId ? ($loadAllGuildResources()[$activeGuildId]['voiceChannels'] ?? []) : [], 'discord_resources'),
+            'roles' => Inertia::defer(fn () => $activeGuildId ? ($loadAllGuildResources()[$activeGuildId]['roles'] ?? []) : [], 'discord_resources'),
+            'discordError' => Inertia::defer(fn () => $activeGuildId ? ($loadAllGuildResources()[$activeGuildId]['error'] ?? null) : null, 'discord_resources'),
         ]);
     }
 
